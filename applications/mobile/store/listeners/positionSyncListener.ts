@@ -8,7 +8,9 @@ import { areLocatorsEqual } from "@/modules/readium"
 import { serverPositionUpdated } from "@/store/actions"
 import { type AppDispatch } from "@/store/appState"
 import { localApi } from "@/store/localApi"
+import { getIsPlaying } from "@/store/selectors/bookshelfSelectors"
 import { serverApi } from "@/store/serverApi"
+import { bookshelfSlice } from "@/store/slices/bookshelfSlice"
 
 import { startAppListening } from "./listenerMiddleware"
 
@@ -123,16 +125,51 @@ export async function syncPositions(dispatch: AppDispatch) {
   }
 }
 
+let syncInFlight: Promise<void> | null = null
+let syncRequestedAgain = false
+
+/**
+ * Runs syncPositions, coalescing overlapping requests: if a sync is already
+ * running, one more run is queued after it instead of running two at once.
+ */
+export function requestPositionSync(dispatch: AppDispatch): Promise<void> {
+  if (syncInFlight) {
+    syncRequestedAgain = true
+    return syncInFlight
+  }
+
+  syncInFlight = (async () => {
+    try {
+      do {
+        syncRequestedAgain = false
+        await syncPositions(dispatch)
+      } while (syncRequestedAgain)
+    } finally {
+      syncInFlight = null
+    }
+  })()
+
+  return syncInFlight
+}
+
 startAppListening({
   predicate: () => true,
   effect: async (_, listenerApi) => {
     listenerApi.unsubscribe()
 
+    // Push the latest position as soon as the app leaves the screen, and
+    // catch up as soon as it comes back, rather than waiting for the loop.
+    AppState.addEventListener("change", (appState) => {
+      if (appState === "background" || appState === "active") {
+        void requestPositionSync(listenerApi.dispatch)
+      }
+    })
+
     const { result } = listenerApi.fork(async (forkApi) => {
       // eslint-disable-next-line no-constant-condition
       while (true) {
         if (AppState.currentState === "active") {
-          await syncPositions(listenerApi.dispatch)
+          await requestPositionSync(listenerApi.dispatch)
         }
 
         await forkApi.delay(3_000)
@@ -144,8 +181,22 @@ startAppListening({
 })
 
 startAppListening({
+  actionCreator: bookshelfSlice.actions.isPlayingChanged,
+  effect: async (action, listenerApi) => {
+    if (!action.payload.isPlaying) return
+    if (getIsPlaying(listenerApi.getOriginalState())) return
+
+    // Check the server before this device records new progress. If another
+    // device (e.g. an e-reader) moved further since our last sync, the server
+    // answers 409 and syncPositions moves playback to that newer position.
+    logger.debug("Playback started, syncing positions first")
+    await requestPositionSync(listenerApi.dispatch)
+  },
+})
+
+startAppListening({
   matcher: localApi.endpoints.updateStatus.matchFulfilled,
   effect: async (_, listenerApi) => {
-    await syncPositions(listenerApi.dispatch)
+    await requestPositionSync(listenerApi.dispatch)
   },
 })

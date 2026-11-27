@@ -127,6 +127,12 @@ export const playerClipChanged = createAction(
   }),
 )
 
+/**
+ * Dispatched about once a minute while audio plays with the app in the
+ * background, when the per-clip position listeners are detached.
+ */
+export const backgroundPlaybackTick = createAction("backgroundPlaybackTick")
+
 export const nextTrackPressed = createAction("nextTrackPressed")
 
 export const prevTrackPressed = createAction("prevTrackPressed")

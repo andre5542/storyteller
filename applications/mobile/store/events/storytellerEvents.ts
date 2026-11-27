@@ -1,9 +1,11 @@
 import { AppState } from "react-native"
 
 import { Storyteller } from "@/modules/readium"
-import { playerClipChanged } from "@/store/actions"
+import { backgroundPlaybackTick, playerClipChanged } from "@/store/actions"
 import { type AppStore } from "@/store/appState"
 import { bookshelfSlice } from "@/store/slices/bookshelfSlice"
+
+const BACKGROUND_SYNC_INTERVAL_MS = 60_000
 
 function listenWhenActive(...args: Parameters<typeof Storyteller.addListener>) {
   AppState.addEventListener("change", (appState) => {
@@ -33,6 +35,24 @@ export function addStorytellerEventListeners(store: AppStore) {
     store.dispatch(
       bookshelfSlice.actions.audioTrackChanged({ track, position, index }),
     )
+  })
+
+  // The listeners above detach in the background, and React Native pauses JS
+  // timers there, so nothing would save progress until playback pauses. The
+  // native player keeps sending position events while it plays, so use them
+  // as a clock to save and sync about once a minute.
+  let lastBackgroundTick = Date.now()
+  Storyteller.addListener("positionChanged", () => {
+    if (AppState.currentState === "active") {
+      lastBackgroundTick = Date.now()
+      return
+    }
+
+    const now = Date.now()
+    if (now - lastBackgroundTick < BACKGROUND_SYNC_INTERVAL_MS) return
+
+    lastBackgroundTick = now
+    store.dispatch(backgroundPlaybackTick())
   })
 
   Storyteller.addListener("isPlayingChanged", ({ isPlaying }) => {

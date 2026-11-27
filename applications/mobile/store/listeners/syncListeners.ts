@@ -10,7 +10,9 @@ import {
   type ReadiumLocator,
   type StorytellerTrack,
 } from "@/modules/readium/src/Readium.types"
+import { logger } from "@/logger"
 import {
+  backgroundPlaybackTick,
   bookDoubleTapped,
   bookLocatorChanged,
   bookmarkPressed,
@@ -25,6 +27,7 @@ import {
   returnToPreviousPosition,
   serverPositionUpdated,
 } from "@/store/actions"
+import { type AppDispatch, type RootState } from "@/store/appState"
 import { localApi } from "@/store/localApi"
 import {
   getCurrentlyPlayingBookUuid,
@@ -36,6 +39,7 @@ import { bookshelfSlice } from "@/store/slices/bookshelfSlice"
 import { type UUID } from "@/uuid"
 
 import { startAppListening } from "./listenerMiddleware"
+import { requestPositionSync } from "./positionSyncListener"
 
 const matchReaderLocatorUpdate = isAnyOf(
   bookDoubleTapped,
@@ -202,6 +206,47 @@ async function getLocatorFromTrackPosition(
   return buildAudiobookLocator(tracks, track, position)
 }
 
+/**
+ * Reads the player's current position and saves it as the local position of
+ * the playing book. Returns false if nothing was saved.
+ */
+async function saveCurrentPlaybackPosition(
+  dispatch: AppDispatch,
+  getState: () => RootState,
+): Promise<boolean> {
+  const currentTrack = await Storyteller.getCurrentTrack()
+  if (!currentTrack) return false
+
+  const position = await Storyteller.getPosition()
+
+  const currentBookUuid = getCurrentlyPlayingBookUuid(getState())
+  if (!currentBookUuid) return false
+
+  const format = getCurrentlyPlayingFormat(getState())
+  if (!format) return false
+
+  const locator = await getLocatorFromTrackPosition(
+    currentBookUuid,
+    format,
+    currentTrack,
+    position,
+  )
+
+  if (!locator) return false
+
+  const payload = {
+    bookUuid: currentBookUuid,
+    locator: locator,
+    timestamp: Date.now(),
+  }
+
+  await dispatch(
+    localApi.endpoints.updatePosition.initiate(payload, { track: false }),
+  ).unwrap()
+
+  return true
+}
+
 startAppListening({
   actionCreator: bookshelfSlice.actions.isPlayingChanged,
   effect: async (action, listenerApi) => {
@@ -214,39 +259,32 @@ startAppListening({
 
     listenerApi.unsubscribe()
     try {
-      const currentTrack = await Storyteller.getCurrentTrack()
-      if (!currentTrack) return
-
-      const position = await Storyteller.getPosition()
-
-      const currentBookUuid = getCurrentlyPlayingBookUuid(
-        listenerApi.getState(),
+      const saved = await saveCurrentPlaybackPosition(
+        listenerApi.dispatch,
+        listenerApi.getState,
       )
-      if (!currentBookUuid) return
+      // Push right away: after a pause (often from headphones or the lock
+      // screen) the app may stay in the background for a long time.
+      if (saved) await requestPositionSync(listenerApi.dispatch)
+    } finally {
+      listenerApi.subscribe()
+    }
+  },
+})
 
-      const format = getCurrentlyPlayingFormat(listenerApi.getState())
-      if (!format) return
+startAppListening({
+  actionCreator: backgroundPlaybackTick,
+  effect: async (_, listenerApi) => {
+    if (!getIsPlaying(listenerApi.getState())) return
 
-      const locator = await getLocatorFromTrackPosition(
-        currentBookUuid,
-        format,
-        currentTrack,
-        position,
+    listenerApi.unsubscribe()
+    try {
+      logger.debug("Background playback tick, saving and syncing position")
+      const saved = await saveCurrentPlaybackPosition(
+        listenerApi.dispatch,
+        listenerApi.getState,
       )
-
-      if (!locator) return
-
-      const payload = {
-        bookUuid: currentBookUuid,
-        locator: locator,
-        timestamp: Date.now(),
-      }
-
-      await listenerApi
-        .dispatch(
-          localApi.endpoints.updatePosition.initiate(payload, { track: false }),
-        )
-        .unwrap()
+      if (saved) await requestPositionSync(listenerApi.dispatch)
     } finally {
       listenerApi.subscribe()
     }
