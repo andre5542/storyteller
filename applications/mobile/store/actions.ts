@@ -133,6 +133,17 @@ export const playerClipChanged = createAction(
  */
 export const backgroundPlaybackTick = createAction("backgroundPlaybackTick")
 
+/**
+ * Dispatched when playback speed was changed outside the app, e.g. with the
+ * speed button in Android Auto or the media notification.
+ */
+export const playerSpeedChangedExternally = createAction(
+  "playerSpeedChangedExternally",
+  (payload: { speed: number }) => ({
+    payload,
+  }),
+)
+
 export const nextTrackPressed = createAction("nextTrackPressed")
 
 export const prevTrackPressed = createAction("prevTrackPressed")

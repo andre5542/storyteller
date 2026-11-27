@@ -1,7 +1,11 @@
-import { AppState } from "react-native"
+import { AppState, Platform } from "react-native"
 
 import { Storyteller } from "@/modules/readium"
-import { backgroundPlaybackTick, playerClipChanged } from "@/store/actions"
+import {
+  backgroundPlaybackTick,
+  playerClipChanged,
+  playerSpeedChangedExternally,
+} from "@/store/actions"
 import { type AppStore } from "@/store/appState"
 import { bookshelfSlice } from "@/store/slices/bookshelfSlice"
 
@@ -54,6 +58,14 @@ export function addStorytellerEventListeners(store: AppStore) {
     lastBackgroundTick = now
     store.dispatch(backgroundPlaybackTick())
   })
+
+  // Not tied to the app being active: the speed button is mostly used from
+  // Android Auto, while the app is in the background.
+  if (Platform.OS === "android") {
+    Storyteller.addListener("playbackSpeedChangedExternally", ({ speed }) => {
+      store.dispatch(playerSpeedChangedExternally({ speed }))
+    })
+  }
 
   Storyteller.addListener("isPlayingChanged", ({ isPlaying }) => {
     store.dispatch(bookshelfSlice.actions.isPlayingChanged({ isPlaying }))

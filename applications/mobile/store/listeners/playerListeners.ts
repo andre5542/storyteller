@@ -15,7 +15,11 @@ import {
   getNextFragment,
   getPreviousFragment,
 } from "@/modules/readium"
-import { nextFragmentPressed, previousFragmentPressed } from "@/store/actions"
+import {
+  nextFragmentPressed,
+  playerSpeedChangedExternally,
+  previousFragmentPressed,
+} from "@/store/actions"
 import { localApi } from "@/store/localApi"
 import {
   getCurrentlyPlayingBookUuid,
@@ -72,6 +76,43 @@ startAppListening({
       `Playback speed changed for current book, updating to ${speed}`,
     )
     await Storyteller.setRate(speed)
+  },
+})
+
+startAppListening({
+  actionCreator: playerSpeedChangedExternally,
+  effect: async (action, listenerApi) => {
+    const bookUuid = getCurrentlyPlayingBookUuid(listenerApi.getState())
+    if (!bookUuid) return
+
+    const bookPreferences = await listenerApi
+      .dispatch(
+        localApi.endpoints.getBookPreferences.initiate(
+          { uuid: bookUuid },
+          { subscribe: false },
+        ),
+      )
+      .unwrap()
+
+    // Float32 from the native side, e.g. 1.2000000476837158
+    const speed = Math.round(action.payload.speed * 100) / 100
+    // Save it where the speed menu would: the readaloud speed while reading
+    // along, the listening speed otherwise.
+    const key =
+      listenerApi.getState().bookshelf.playbackSpeedContext === "reading"
+        ? "readaloudSpeed"
+        : "speed"
+
+    logger.debug(`Playback speed changed outside the app, saving ${speed}`)
+    await listenerApi
+      .dispatch(
+        localApi.endpoints.updateBookPreference.initiate({
+          bookUuid,
+          name: "audio",
+          value: { ...bookPreferences.audio, [key]: speed },
+        }),
+      )
+      .unwrap()
   },
 })
 

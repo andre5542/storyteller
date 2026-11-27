@@ -18,6 +18,8 @@ interface ReadiumEvents extends EventsMap {
   clipChanged(clip: ReadiumClip): void
   isPlayingChanged(event: { isPlaying: boolean }): void
   positionChanged(event: { position: number }): void
+  /** Android only: speed changed from Android Auto or the media notification */
+  playbackSpeedChangedExternally(event: { speed: number }): void
   sleepTimerExpired(event: { deadline: number }): void
   trackChanged(event: {
     track: StorytellerTrack

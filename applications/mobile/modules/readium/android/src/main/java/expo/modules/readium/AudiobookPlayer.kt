@@ -28,6 +28,7 @@ import kotlin.math.roundToLong
 import androidx.core.net.toUri
 import androidx.media3.common.AudioAttributes
 import androidx.media3.common.C
+import androidx.media3.common.PlaybackParameters
 import androidx.media3.common.Player
 import androidx.media3.common.Timeline
 import androidx.media3.common.util.UnstableApi
@@ -143,10 +144,45 @@ interface Listener : Player.Listener {
     fun onPositionChanged(position: Double)
     fun onSleepTimerExpired(deadline: Double)
     fun onTrackChanged(track: Track, position: Double, index: Int)
+
+    /** Speed was changed from the session (Android Auto, media notification). */
+    fun onPlaybackSpeedChangedExternally(speed: Double) {}
 }
 
 val interruptionInterval = 5.minutes
 private const val SCHEDULED_CLIP_EVENT_IMMEDIATE_THRESHOLD_MS = 50L
+
+// Session command sent by the speed button in Android Auto and the media
+// notification, and the broadcast that tells the app to save the new speed.
+const val CYCLE_SPEED_COMMAND = "CYCLE_SPEED"
+const val SPEED_CHANGED_COMMAND = "SPEED_CHANGED"
+
+// Speeds the speed button cycles through. These match media3's built-in
+// speed icons, so the button always shows the actual speed.
+@androidx.annotation.OptIn(UnstableApi::class)
+private val speedButtonPresets = listOf(
+    0.8f to CommandButton.ICON_PLAYBACK_SPEED_0_8,
+    1.0f to CommandButton.ICON_PLAYBACK_SPEED_1_0,
+    1.2f to CommandButton.ICON_PLAYBACK_SPEED_1_2,
+    1.5f to CommandButton.ICON_PLAYBACK_SPEED_1_5,
+    1.8f to CommandButton.ICON_PLAYBACK_SPEED_1_8,
+    2.0f to CommandButton.ICON_PLAYBACK_SPEED_2_0,
+)
+
+private fun isSameSpeed(a: Float, b: Float) = kotlin.math.abs(a - b) < 0.01f
+
+/** The next preset above the current speed, wrapping to the slowest. */
+fun nextSpeedPreset(current: Float): Float =
+    speedButtonPresets.firstOrNull { (speed, _) -> speed > current + 0.01f }?.first
+        ?: speedButtonPresets.first().first
+
+@androidx.annotation.OptIn(UnstableApi::class)
+private fun speedButtonIcon(speed: Float): Int =
+    speedButtonPresets.firstOrNull { (preset, _) -> isSameSpeed(preset, speed) }?.second
+        ?: CommandButton.ICON_PLAYBACK_SPEED
+
+private fun formatSpeed(speed: Float): String =
+    "%.2f".format(java.util.Locale.US, speed).trimEnd('0').trimEnd('.')
 
 @androidx.annotation.OptIn(UnstableApi::class)
 class PlaybackService : MediaLibraryService() {
@@ -268,38 +304,24 @@ class PlaybackService : MediaLibraryService() {
             override fun onIsPlayingChanged(isPlaying: Boolean) {
                 if (isPlaying) maybeStartAndroidAutoSession()
             }
+
+            // Keep the speed button's icon in step with the actual speed,
+            // whichever side (app, car, notification) changed it.
+            override fun onPlaybackParametersChanged(playbackParameters: PlaybackParameters) {
+                mediaSession?.setMediaButtonPreferences(
+                    buildMediaButtons(playbackParameters.speed)
+                )
+            }
         })
+
+        val initialMediaButtons = buildMediaButtons(player.playbackParameters.speed)
 
         mediaSession =
             with(
                 MediaLibrarySession.Builder(this, player, getCallback())
             ) {
                 setId(packageName)
-                setMediaButtonPreferences(
-                    listOf(
-                        CommandButton.Builder(CommandButton.ICON_SKIP_FORWARD)
-                            .setDisplayName("Seek forward")
-                            .setPlayerCommand(Player.COMMAND_SEEK_FORWARD)
-                            .setSlots(CommandButton.SLOT_FORWARD)
-                            .build(),
-                        CommandButton.Builder(CommandButton.ICON_SKIP_BACK)
-                            .setDisplayName("Seek back")
-                            .setPlayerCommand(Player.COMMAND_SEEK_BACK)
-                            .setSlots(CommandButton.SLOT_BACK)
-                            .build(),
-                        CommandButton.Builder(CommandButton.ICON_PREVIOUS)
-                            .setDisplayName("Skip to previous")
-                            .setPlayerCommand(Player.COMMAND_SEEK_TO_PREVIOUS)
-                            .setSlots(CommandButton.SLOT_OVERFLOW)
-                            .build(),
-                        CommandButton.Builder(CommandButton.ICON_NEXT)
-                            .setDisplayName("Skip to next")
-                            .setPlayerCommand(Player.COMMAND_SEEK_TO_NEXT)
-                            .setSlots(CommandButton.SLOT_OVERFLOW)
-                            .build(),
-                        // TODO: Add bookmark/highlight commands
-                    )
-                )
+                setMediaButtonPreferences(initialMediaButtons)
                 packageManager?.getLaunchIntentForPackage(packageName)?.let { sessionIntent ->
                     sessionIntent.flags =
                         Intent.FLAG_ACTIVITY_CLEAR_TOP or Intent.FLAG_ACTIVITY_SINGLE_TOP
@@ -325,6 +347,37 @@ class PlaybackService : MediaLibraryService() {
 
         this.player = player
     }
+
+    private fun buildMediaButtons(speed: Float): List<CommandButton> = listOf(
+        CommandButton.Builder(CommandButton.ICON_SKIP_FORWARD)
+            .setDisplayName("Seek forward")
+            .setPlayerCommand(Player.COMMAND_SEEK_FORWARD)
+            .setSlots(CommandButton.SLOT_FORWARD)
+            .build(),
+        CommandButton.Builder(CommandButton.ICON_SKIP_BACK)
+            .setDisplayName("Seek back")
+            .setPlayerCommand(Player.COMMAND_SEEK_BACK)
+            .setSlots(CommandButton.SLOT_BACK)
+            .build(),
+        // Listed before previous/next so it gets one of the few visible
+        // custom action slots in Android Auto.
+        CommandButton.Builder(speedButtonIcon(speed))
+            .setDisplayName("Playback speed ${formatSpeed(speed)}x")
+            .setSessionCommand(SessionCommand(CYCLE_SPEED_COMMAND, Bundle.EMPTY))
+            .setSlots(CommandButton.SLOT_OVERFLOW)
+            .build(),
+        CommandButton.Builder(CommandButton.ICON_PREVIOUS)
+            .setDisplayName("Skip to previous")
+            .setPlayerCommand(Player.COMMAND_SEEK_TO_PREVIOUS)
+            .setSlots(CommandButton.SLOT_OVERFLOW)
+            .build(),
+        CommandButton.Builder(CommandButton.ICON_NEXT)
+            .setDisplayName("Skip to next")
+            .setPlayerCommand(Player.COMMAND_SEEK_TO_NEXT)
+            .setSlots(CommandButton.SLOT_OVERFLOW)
+            .build(),
+        // TODO: Add bookmark/highlight commands
+    )
 
     // Boots the headless JS session for the currently-playing book if the app
     // isn't already attached. The JS task imports the store and calls
@@ -861,6 +914,18 @@ class PlaybackService : MediaLibraryService() {
                         clipEventMessage?.cancel()
                         clipEventMessage = null
                     }
+
+                    CYCLE_SPEED_COMMAND -> {
+                        val sessionPlayer = session.player
+                        val speed = nextSpeedPreset(sessionPlayer.playbackParameters.speed)
+                        sessionPlayer.setPlaybackSpeed(speed)
+                        // Tell the app so it saves the speed to the book's
+                        // preferences; otherwise it would reset it later.
+                        session.broadcastCustomCommand(
+                            SessionCommand(SPEED_CHANGED_COMMAND, Bundle.EMPTY),
+                            Bundle().apply { putFloat("speed", speed) }
+                        )
+                    }
                 }
 
                 return result
@@ -893,6 +958,7 @@ class PlaybackService : MediaLibraryService() {
                         .add(SessionCommand("TRACK_LOAD_STARTED", Bundle.EMPTY))
                         .add(SessionCommand("SCHEDULE_CLIP_EVENT", Bundle.EMPTY))
                         .add(SessionCommand("CANCEL_CLIP_EVENT", Bundle.EMPTY))
+                        .add(SessionCommand(CYCLE_SPEED_COMMAND, Bundle.EMPTY))
                         .build()
 
                 val availablePlayerCommands =
@@ -1443,6 +1509,10 @@ class AudiobookPlayer(
             "CLIP_EVENT_FIRED" -> {
                 clipEventHandler?.invoke()
                 clipEventHandler = null
+            }
+
+            SPEED_CHANGED_COMMAND -> {
+                listener.onPlaybackSpeedChangedExternally(args.getFloat("speed").toDouble())
             }
         }
 

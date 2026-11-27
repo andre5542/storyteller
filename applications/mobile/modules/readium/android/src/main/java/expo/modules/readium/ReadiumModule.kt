@@ -43,7 +43,7 @@ class ReadiumModule : Module(), Listener {
         // The module will be accessible from `requireNativeModule('Readium')` in JavaScript.
         Name("Readium")
 
-        Events("clipChanged", "isPlayingChanged", "positionChanged", "sleepTimerExpired", "trackChanged")
+        Events("clipChanged", "isPlayingChanged", "positionChanged", "sleepTimerExpired", "trackChanged", "playbackSpeedChangedExternally")
 
         AsyncFunction("getIsPlaying") { ->
             player.getIsPlaying()
@@ -397,6 +397,10 @@ class ReadiumModule : Module(), Listener {
 
     override fun onTrackChanged(track: Track, position: Double, index: Int) {
         this.sendEvent("trackChanged", mapOf("track" to track.toJson(), "position" to position, "index" to index))
+    }
+
+    override fun onPlaybackSpeedChangedExternally(speed: Double) {
+        this.sendEvent("playbackSpeedChangedExternally", mapOf("speed" to speed))
     }
 
 }
