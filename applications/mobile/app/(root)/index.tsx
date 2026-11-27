@@ -14,6 +14,7 @@ import {
 } from "react-native"
 
 import { MiniPlayerWidget } from "@/components/MiniPlayerWidget"
+import { ServerConnectionIndicator } from "@/components/ServerConnectionIndicator"
 import { Shelf } from "@/components/Shelf"
 import { Group } from "@/components/ui/Group"
 import { Button } from "@/components/ui/button"
@@ -145,6 +146,7 @@ export default function Home() {
             />
           </Pressable>
         </Link>
+        <ServerConnectionIndicator />
         <Menu
           actions={[
             {

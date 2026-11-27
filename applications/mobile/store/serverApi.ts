@@ -14,6 +14,16 @@ import { type ReadiumLocator } from "@/modules/readium/src/Readium.types"
 import { type UUID } from "@/uuid"
 
 import { localApi } from "./localApi"
+import {
+  connectionStatusFromResult,
+  serverConnectionSlice,
+} from "./slices/serverConnectionSlice"
+
+/**
+ * Timeout for small sync requests, so a hotspot or Wi-Fi with no route to the
+ * server fails fast instead of stalling the sync loop.
+ */
+const SYNC_REQUEST_TIMEOUT_MS = 15_000
 
 interface FetchArgs extends BaseFetchArgs {
   serverUuid: UUID
@@ -60,7 +70,17 @@ export const serverApi = createApi({
       credentials: "omit",
     })
 
-    return makeRequest(args, baseQueryApi, extraOptions ?? {})
+    const result = await makeRequest(args, baseQueryApi, extraOptions ?? {})
+
+    baseQueryApi.dispatch(
+      serverConnectionSlice.actions.serverRequestFinished({
+        serverUuid,
+        ...connectionStatusFromResult(result),
+        at: Date.now(),
+      }),
+    )
+
+    return result
   },
   endpoints: (build) => ({
     listBooks: build.query<BookWithRelations[], { serverUuid: UUID }>({
@@ -113,6 +133,7 @@ export const serverApi = createApi({
         url: `/books/${bookUuid}/positions`,
         serverUuid,
         method: "POST",
+        timeout: SYNC_REQUEST_TIMEOUT_MS,
         body: {
           locator,
           timestamp,
@@ -123,12 +144,14 @@ export const serverApi = createApi({
       query: ({ bookUuid, serverUuid }) => ({
         url: `/books/${bookUuid}/positions`,
         serverUuid,
+        timeout: SYNC_REQUEST_TIMEOUT_MS,
       }),
     }),
     listStatuses: build.query<Status[], { serverUuid: UUID }>({
       query: ({ serverUuid }) => ({
         url: `/statuses`,
         serverUuid,
+        timeout: SYNC_REQUEST_TIMEOUT_MS,
       }),
     }),
     updateStatus: build.mutation<
@@ -139,6 +162,7 @@ export const serverApi = createApi({
         url: `/books/${bookUuid}/status`,
         serverUuid,
         method: "PUT",
+        timeout: SYNC_REQUEST_TIMEOUT_MS,
         body: {
           status: statusUuid,
         },

@@ -15,6 +15,7 @@ import { LoginButton } from "@/components/LoginButton"
 import { MiniPlayerWidget } from "@/components/MiniPlayerWidget"
 import { ReadingSettings } from "@/components/ReadingSettings"
 import { ScreenBackButton } from "@/components/ScreenBackButton"
+import { ServerConnectionStatusLine } from "@/components/ServerConnectionIndicator"
 import { Button } from "@/components/ui/button"
 import { Icon } from "@/components/ui/icon"
 import { Slider } from "@/components/ui/slider"
@@ -59,9 +60,14 @@ export default function Settings() {
                   <Text>
                     {server.username ? "Logged in" : "Logging in"} to:
                   </Text>
-                  <Link className="mb-2" href={homepageUrl.toString()}>
+                  <Link className="mb-1" href={homepageUrl.toString()}>
                     <Text className="text-link">{serverUrl.hostname}</Text>
                   </Link>
+                  {server.username ? (
+                    <View className="mb-2">
+                      <ServerConnectionStatusLine serverUuid={server.uuid} />
+                    </View>
+                  ) : null}
                   <View>
                     {server.username ? (
                       <>
