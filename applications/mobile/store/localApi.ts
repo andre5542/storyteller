@@ -60,6 +60,7 @@ import {
   deleteServer,
   getServer,
   getServers,
+  updateServer,
 } from "@/database/servers"
 import { type Status, getStatus, getStatuses } from "@/database/statuses"
 import { type Tag, getTag } from "@/database/tags"
@@ -497,6 +498,18 @@ export const localApi = createApi({
       },
       invalidatesTags: ["Servers"],
     }),
+    /** Points an existing server entry at a new address, keeping its login and books */
+    updateServerAddress: build.mutation<null, { uuid: UUID; baseUrl: string }>({
+      async queryFn({ uuid, baseUrl }) {
+        await updateServer(uuid, { baseUrl })
+        return { data: null }
+      },
+      invalidatesTags: (_res, _err, { uuid }) => [
+        { type: "Servers", id: uuid },
+        { type: "Servers", id: "LIST" },
+        "Books",
+      ],
+    }),
     listServers: build.query<Server[], void>({
       async queryFn() {
         return { data: await getServers() }
@@ -576,6 +589,7 @@ export const {
   useDeleteBookmarksMutation,
   useDeleteHighlightMutation,
   useDeleteServerMutation,
+  useUpdateServerAddressMutation,
   useDownloadBookMutation,
   useGetBookBookmarksQuery,
   useGetBookHighlightsQuery,

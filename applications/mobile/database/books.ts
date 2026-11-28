@@ -548,28 +548,27 @@ export async function deleteBooksFromServer(
       )
       .execute()
 
-    await tr
-      .deleteFrom("book")
-      .where((eb) =>
-        eb(
-          "uuid",
-          "not in",
-          downloaded.map(({ uuid }) => uuid),
-        ),
-      )
-      .execute()
+    const downloadedUuids = downloaded.map(({ uuid }) => uuid)
 
-    await tr
-      .updateTable("book")
-      .set({ serverUuid: null })
-      .where(
-        "uuid",
-        "in",
-        downloaded.map(({ uuid }) => uuid),
-      )
-      .execute()
+    // Only this server's books. Without the serverUuid filter, removing a
+    // server deleted every other server's books too, and with nothing
+    // downloaded from it (an empty NOT IN list matches every row) it deleted
+    // the whole library, downloads included.
+    let deleteQuery = tr.deleteFrom("book").where("serverUuid", "=", serverUuid)
+    if (downloadedUuids.length > 0) {
+      deleteQuery = deleteQuery.where("uuid", "not in", downloadedUuids)
+    }
+    await deleteQuery.execute()
 
-    return downloaded.map(({ uuid }) => uuid)
+    if (downloadedUuids.length > 0) {
+      await tr
+        .updateTable("book")
+        .set({ serverUuid: null })
+        .where("uuid", "in", downloadedUuids)
+        .execute()
+    }
+
+    return downloadedUuids
   }
 
   if (tr) {
