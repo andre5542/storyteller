@@ -42,6 +42,8 @@ export type RelayStatus = {
   forwards: RelayForward[]
   /** Hotspot addresses e-readers have connected to */
   hotspotSeen?: string[]
+  /** Answered over mDNS on the hotspot, without ".local" */
+  hotspotName?: string
 }
 
 export type RelayConfig = {

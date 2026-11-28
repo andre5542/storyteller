@@ -177,6 +177,7 @@ class TailscaleRelayService : Service() {
         val config = TailscaleRelay.loadConfig(this)
         val snapshot = NetworkScanner.scan(this, probe = config.shareOnHotspot)
         TailscaleRelay.hotspotAddresses = snapshot.hotspotAddresses
+        Tsrelay.setHotspotAddresses(JSONArray(snapshot.hotspotAddresses).toString())
         // Before the forwards change: a hotspot forward refuses connections
         // to these addresses.
         Tsrelay.setUpstreamAddresses(JSONArray(snapshot.upstreamAddresses).toString())
@@ -213,6 +214,19 @@ class TailscaleRelayService : Service() {
             }
         }
         Tsrelay.setForwards(specs.toString())
+
+        // Answer storyteller.local on the hotspot, so e-readers don't need
+        // the address, which Android picks at random
+        val name = if (config.shareOnHotspot && config.target.isNotEmpty()) {
+            TailscaleRelay.HOTSPOT_NAME
+        } else {
+            ""
+        }
+        try {
+            Tsrelay.setHotspotName(name)
+        } catch (e: Exception) {
+            // Logged by the Go side; retried on the next refresh
+        }
     }
 
     private fun registerNetworkCallback() {
@@ -365,11 +379,15 @@ class TailscaleRelayService : Service() {
                 if (config.target.isEmpty()) {
                     append(". Set the server's Tailscale address in Storyteller+.")
                 } else if (config.shareOnHotspot) {
+                    val port = config.ports.firstOrNull() ?: 8001
+                    val name = status.optString("hotspotName").takeIf { it.isNotEmpty() }
                     val seen = status.optJSONArray("hotspotSeen")
-                    val hotspot = TailscaleRelay.hotspotAddresses.firstOrNull()
+                    val address = TailscaleRelay.hotspotAddresses.firstOrNull()
                         ?: seen?.optString(0)?.takeIf { it.isNotEmpty() }
-                    if (hotspot != null) {
-                        append(" · e-readers: http://$hotspot:${config.ports.firstOrNull() ?: 8001}")
+                    val hosts = listOfNotNull(name?.let { "$it.local" }, address)
+                    if (hosts.isNotEmpty()) {
+                        append(" · e-readers: ")
+                        append(hosts.joinToString(" or ") { "http://$it:$port" })
                     } else {
                         append(" · sharing with the hotspot")
                     }

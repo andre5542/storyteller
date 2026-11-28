@@ -56,6 +56,9 @@ object TailscaleRelay {
     /** The device name in the tailnet (Tailscale adds a suffix if taken) */
     const val HOSTNAME = "storyteller-relay"
 
+    /** Devices on the hotspot can reach the relay at this name + ".local" */
+    const val HOTSPOT_NAME = "storyteller"
+
     private const val PREFS = "tailscale_relay"
     private const val KEY_CONFIG = "config"
 

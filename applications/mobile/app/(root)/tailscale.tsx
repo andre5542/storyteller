@@ -328,6 +328,25 @@ export default function TailscaleRelayScreen() {
           {urlFor("127.0.0.1", firstPort)}
         </Text>
       </Text>
+      {config.shareOnHotspot && status.hotspotName && (
+        <View className="mt-2">
+          {config.ports.map((port) => (
+            <Text key={port} className="text-sm">
+              {PORT_LABELS[port]
+                ? `${PORT_LABELS[port]} on e-readers: `
+                : "E-readers: "}
+              <Text className="font-mono text-sm">
+                {urlFor(`${status.hotspotName ?? ""}.local`, port)}
+              </Text>
+            </Text>
+          ))}
+          <Text className="text-muted-foreground mt-1 text-sm">
+            This name stays the same when Android changes the hotspot&rsquo;s
+            address. If an e-reader can&rsquo;t find it, use the address
+            instead.
+          </Text>
+        </View>
+      )}
       {config.shareOnHotspot &&
         (hotspotHosts.length > 0 ? (
           hotspotHosts.map((host) => (

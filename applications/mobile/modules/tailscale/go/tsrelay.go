@@ -58,6 +58,8 @@ type statusJSON struct {
 	Forwards []forwardStatus `json:"forwards"`
 	// Hotspot addresses e-readers have connected to
 	HotspotSeen []string `json:"hotspotSeen"`
+	// Name answered over mDNS on the hotspot, without ".local"
+	HotspotName string `json:"hotspotName,omitempty"`
 }
 
 // Start starts the Tailscale node in the background. dataDir holds its
@@ -265,6 +267,7 @@ func Stop() {
 	mu.Unlock()
 
 	closeAllForwards()
+	SetHotspotName("")
 	if n != nil {
 		userLogf("stopping Tailscale node")
 		n.cancel()
@@ -286,6 +289,7 @@ func GetStatus() string {
 	mu.Unlock()
 	st.Forwards = forwardStatuses()
 	st.HotspotSeen = hotspotSeenList()
+	st.HotspotName = hotspotName()
 
 	b, err := json.Marshal(st)
 	if err != nil {
