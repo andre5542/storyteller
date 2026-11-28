@@ -15,6 +15,7 @@ import android.net.LinkProperties
 import android.net.Network
 import android.net.NetworkCapabilities
 import android.net.NetworkRequest
+import android.net.wifi.WifiManager
 import android.os.Build
 import android.os.Handler
 import android.os.IBinder
@@ -80,6 +81,7 @@ class TailscaleRelayService : Service() {
 
     // Only touched on the executor thread
     private var lastScanSummary: String? = null
+    private var multicastLock: WifiManager.MulticastLock? = null
     private var lastNotificationText: String? = null
 
     private val statusListener: (String) -> Unit = { status ->
@@ -129,6 +131,7 @@ class TailscaleRelayService : Service() {
         unregisterNetworkCallback()
         TailscaleRelay.removeStatusListener(statusListener)
         executor.execute {
+            setMulticastLock(false)
             runCatching { Tsrelay.stop() }
             TailscaleRelay.reportStopped()
         }
@@ -177,10 +180,11 @@ class TailscaleRelayService : Service() {
         val config = TailscaleRelay.loadConfig(this)
         val snapshot = NetworkScanner.scan(this, probe = config.shareOnHotspot)
         TailscaleRelay.hotspotAddresses = snapshot.hotspotAddresses
-        Tsrelay.setHotspotAddresses(JSONArray(snapshot.hotspotAddresses).toString())
-        // Before the forwards change: a hotspot forward refuses connections
-        // to these addresses.
+        TailscaleRelay.lanAddresses = snapshot.lanAddresses
+        // Before the forwards change: they tell the relay which network a
+        // connection came from.
         Tsrelay.setUpstreamAddresses(JSONArray(snapshot.upstreamAddresses).toString())
+        Tsrelay.setLanAddresses(JSONArray(snapshot.lanAddresses).toString())
         Tsrelay.setInterfaces(snapshot.interfacesJson, snapshot.defaultInterface)
 
         // Log what the scan found whenever it changes, so a hotspot that
@@ -193,6 +197,8 @@ class TailscaleRelayService : Service() {
 
     private fun applyForwards() {
         val config = TailscaleRelay.loadConfig(this)
+        Tsrelay.setAccess(config.shareLocal, config.shareOnLan, config.shareOnHotspot)
+        val sharedOutside = config.shareOnLan || config.shareOnHotspot
         val specs = JSONArray()
         if (config.target.isNotEmpty()) {
             val target = if (config.target.contains(':') && !config.target.startsWith("[")) {
@@ -200,32 +206,51 @@ class TailscaleRelayService : Service() {
             } else {
                 config.target
             }
-            // With sharing on, listen on every interface, because some
-            // phones don't show apps the hotspot's address. The Go side then
-            // only accepts this phone and devices on the hotspot.
+            // Shared beyond this phone, listen on every interface, because
+            // some phones don't show apps the hotspot's address. The Go side
+            // then only accepts connections from the shared networks.
             for (port in config.ports) {
                 val spec = JSONObject().put("target", "$target:$port")
-                if (config.shareOnHotspot) {
-                    spec.put("listen", "0.0.0.0:$port").put("filter", "hotspot")
-                } else {
-                    spec.put("listen", "127.0.0.1:$port")
+                when {
+                    sharedOutside -> spec.put("listen", "0.0.0.0:$port").put("filter", "access")
+                    config.shareLocal -> spec.put("listen", "127.0.0.1:$port")
+                    else -> continue
                 }
                 specs.put(spec)
             }
         }
         Tsrelay.setForwards(specs.toString())
 
-        // Answer storyteller.local on the hotspot, so e-readers don't need
-        // the address, which Android picks at random
-        val name = if (config.shareOnHotspot && config.target.isNotEmpty()) {
-            TailscaleRelay.HOTSPOT_NAME
-        } else {
-            ""
-        }
+        // Answer storyteller.local on the shared networks, so devices there
+        // don't need the phone's address, which changes
+        val answerOn = mutableListOf<String>()
+        if (config.shareOnHotspot) answerOn += TailscaleRelay.hotspotAddresses
+        if (config.shareOnLan) answerOn += TailscaleRelay.lanAddresses
+        Tsrelay.setAnswerAddresses(JSONArray(answerOn).toString())
+        val name = if (sharedOutside && config.target.isNotEmpty()) TailscaleRelay.HOTSPOT_NAME else ""
         try {
-            Tsrelay.setHotspotName(name)
+            Tsrelay.setMdnsName(name)
         } catch (e: Exception) {
             // Logged by the Go side; retried on the next refresh
+        }
+        // Wi-Fi drops multicast (mDNS queries) unless an app asks for it
+        setMulticastLock(config.shareOnLan && name.isNotEmpty())
+    }
+
+    private fun setMulticastLock(wanted: Boolean) {
+        try {
+            if (wanted && multicastLock == null) {
+                val wifi = applicationContext.getSystemService(WifiManager::class.java) ?: return
+                multicastLock = wifi.createMulticastLock("storyteller-relay-mdns").apply {
+                    setReferenceCounted(false)
+                    acquire()
+                }
+            } else if (!wanted) {
+                multicastLock?.let { if (it.isHeld) it.release() }
+                multicastLock = null
+            }
+        } catch (e: Exception) {
+            Log.w(TAG, "Couldn't change the Wi-Fi multicast lock", e)
         }
     }
 
@@ -378,18 +403,22 @@ class TailscaleRelayService : Service() {
                 append("Connected")
                 if (config.target.isEmpty()) {
                     append(". Set the server's Tailscale address in Storyteller+.")
-                } else if (config.shareOnHotspot) {
+                } else if (config.shareOnHotspot || config.shareOnLan) {
                     val port = config.ports.firstOrNull() ?: 8001
-                    val name = status.optString("hotspotName").takeIf { it.isNotEmpty() }
+                    val places = listOfNotNull(
+                        "Wi-Fi".takeIf { config.shareOnLan },
+                        "hotspot".takeIf { config.shareOnHotspot },
+                    )
+                    append(" · shared on ${places.joinToString(" and ")}")
+                    val name = status.optString("mdnsName").takeIf { it.isNotEmpty() }
                     val seen = status.optJSONArray("hotspotSeen")
-                    val address = TailscaleRelay.hotspotAddresses.firstOrNull()
-                        ?: seen?.optString(0)?.takeIf { it.isNotEmpty() }
+                    val address = (if (config.shareOnHotspot) TailscaleRelay.hotspotAddresses.firstOrNull() else null)
+                        ?: (if (config.shareOnHotspot) seen?.optString(0)?.takeIf { it.isNotEmpty() } else null)
+                        ?: (if (config.shareOnLan) TailscaleRelay.lanAddresses.firstOrNull()?.substringBefore('/') else null)
                     val hosts = listOfNotNull(name?.let { "$it.local" }, address)
                     if (hosts.isNotEmpty()) {
-                        append(" · e-readers: ")
+                        append(": ")
                         append(hosts.joinToString(" or ") { "http://$it:$port" })
-                    } else {
-                        append(" · sharing with the hotspot")
                     }
                 }
             }

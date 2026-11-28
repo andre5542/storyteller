@@ -62,5 +62,9 @@ class TailscaleModule : Module() {
         Function("getHotspotAddresses") {
             TailscaleRelay.hotspotAddresses
         }
+
+        Function("getLanAddresses") {
+            TailscaleRelay.lanAddresses.map { it.substringBefore('/') }
+        }
     }
 }

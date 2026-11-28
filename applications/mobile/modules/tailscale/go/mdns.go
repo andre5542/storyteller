@@ -6,34 +6,35 @@ import (
 	"encoding/json"
 	"errors"
 	"net"
+	"strconv"
 	"strings"
 	"sync"
 	"syscall"
 	"time"
 )
 
-// A tiny mDNS responder, so devices on the hotspot can use a fixed name
-// (storyteller.local) instead of the hotspot's address, which Android picks
-// at random. It answers only A queries for that one name, and only to
-// devices on the hotspot.
+// A tiny mDNS responder, so devices on the hotspot or the Wi-Fi network can
+// use a fixed name (storyteller.local) instead of the phone's address there,
+// which changes (Android picks the hotspot's at random). It answers only A
+// queries for that one name, and only to devices on the networks it's given.
 
 var (
-	mdnsMu    sync.Mutex
-	mdnsName  string   // lowercase, without ".local"; "" when off
-	mdnsAddrs []net.IP // hotspot addresses found by the app's network scan
-	mdnsConn  *net.UDPConn
-	mdnsErr   string                   // last listen error, logged once
-	mdnsLog   = map[string]time.Time{} // rate limits repeated log lines
+	mdnsMu   sync.Mutex
+	mdnsName string      // lowercase, without ".local"; "" when off
+	mdnsNets []net.IPNet // the phone's address and subnet on each shared network
+	mdnsConn *net.UDPConn
+	mdnsErr  string                   // last listen error, logged once
+	mdnsLog  = map[string]time.Time{} // rate limits repeated log lines
 )
 
 var mdnsGroup = [4]byte{224, 0, 0, 251}
 
 const mdnsPort = 5353
 
-// SetHotspotName starts answering <name>.local for devices on the hotspot,
-// or stops when name is "". Safe to call repeatedly; it retries listening
-// if that failed before.
-func SetHotspotName(name string) error {
+// SetMdnsName starts answering <name>.local on the networks given to
+// SetAnswerAddresses, or stops when name is "". Safe to call repeatedly; it
+// retries listening if that failed before.
+func SetMdnsName(name string) error {
 	name = strings.ToLower(strings.TrimSuffix(strings.TrimSpace(name), ".local"))
 	mdnsMu.Lock()
 	defer mdnsMu.Unlock()
@@ -63,33 +64,51 @@ func SetHotspotName(name string) error {
 	}
 	joinMDNSLocked()
 	if changed {
-		userLogf("mdns: devices on the hotspot can use %s.local", name)
+		userLogf("mdns: answering %s.local on the networks you share", name)
 	}
 	return nil
 }
 
-// SetHotspotAddresses gives the hotspot's IPv4 addresses as a JSON array.
-// The responder joins the mDNS group on them and answers with them.
-func SetHotspotAddresses(addressesJSON string) error {
+// SetAnswerAddresses gives the phone's IPv4 addresses on the networks to
+// answer on, as a JSON array of "a.b.c.d" or "a.b.c.d/prefix" (default /24).
+// The responder joins the mDNS group on them and answers devices in those
+// subnets with the matching address.
+func SetAnswerAddresses(addressesJSON string) error {
 	var list []string
 	if err := json.Unmarshal([]byte(addressesJSON), &list); err != nil {
 		return err
 	}
-	var addrs []net.IP
+	var nets []net.IPNet
 	for _, a := range list {
-		if ip := net.ParseIP(a).To4(); ip != nil {
-			addrs = append(addrs, ip)
+		if n, ok := parseAnswerAddress(a); ok {
+			nets = append(nets, n)
 		}
 	}
 	mdnsMu.Lock()
-	mdnsAddrs = addrs
+	mdnsNets = nets
 	joinMDNSLocked()
 	mdnsMu.Unlock()
 	return nil
 }
 
-// hotspotName returns the name being answered, or "" when off.
-func hotspotName() string {
+func parseAnswerAddress(a string) (net.IPNet, bool) {
+	prefix := 24
+	if i := strings.IndexByte(a, '/'); i >= 0 {
+		p, err := strconv.Atoi(a[i+1:])
+		if err != nil || p < 8 || p > 32 {
+			return net.IPNet{}, false
+		}
+		prefix, a = p, a[:i]
+	}
+	ip := net.ParseIP(a).To4()
+	if ip == nil {
+		return net.IPNet{}, false
+	}
+	return net.IPNet{IP: ip, Mask: net.CIDRMask(prefix, 32)}, true
+}
+
+// activeMdnsName returns the name being answered, or "" when off.
+func activeMdnsName() string {
 	mdnsMu.Lock()
 	defer mdnsMu.Unlock()
 	if mdnsConn == nil {
@@ -98,13 +117,17 @@ func hotspotName() string {
 	return mdnsName
 }
 
-// answerAddrsLocked returns the scanned hotspot addresses plus the ones
-// e-readers have connected to, for phones whose scan finds nothing.
-func answerAddrsLocked() []net.IP {
-	out := append([]net.IP(nil), mdnsAddrs...)
+// answerNetsLocked returns the networks to answer on: the ones from the
+// app's network scan, plus hotspot addresses e-readers have connected to
+// (for phones whose scan finds no hotspot), while the hotspot is shared.
+func answerNetsLocked() []net.IPNet {
+	out := append([]net.IPNet(nil), mdnsNets...)
+	if !hotspotShared() {
+		return out
+	}
 	for _, s := range hotspotSeenList() {
-		if ip := net.ParseIP(s).To4(); ip != nil && ip.IsPrivate() {
-			out = append(out, ip)
+		if n, ok := parseAnswerAddress(s); ok && n.IP.IsPrivate() {
+			out = append(out, n)
 		}
 	}
 	return out
@@ -144,7 +167,8 @@ func joinMDNSLocked() {
 	if err != nil {
 		return
 	}
-	for _, ip := range answerAddrsLocked() {
+	for _, n := range answerNetsLocked() {
+		ip := n.IP
 		mreq := &syscall.IPMreq{Multiaddr: mdnsGroup}
 		copy(mreq.Interface[:], ip)
 		var jerr error
@@ -185,7 +209,7 @@ func serveMDNS(c *net.UDPConn) {
 func handleMDNS(c *net.UDPConn, msg []byte, src *net.UDPAddr) {
 	mdnsMu.Lock()
 	name := mdnsName
-	addrs := answerAddrsLocked()
+	nets := answerNetsLocked()
 	mdnsMu.Unlock()
 	if name == "" {
 		return
@@ -195,12 +219,13 @@ func handleMDNS(c *net.UDPConn, msg []byte, src *net.UDPAddr) {
 		return
 	}
 
-	// Only answer devices on the hotspot, with the address on their subnet
+	// Only answer devices on a shared network, with the address on their
+	// subnet
 	from := src.IP.To4()
 	var answer net.IP
-	for _, a := range addrs {
-		if from != nil && a[0] == from[0] && a[1] == from[1] && a[2] == from[2] {
-			answer = a
+	for _, n := range nets {
+		if from != nil && n.Contains(from) {
+			answer = n.IP
 			break
 		}
 	}

@@ -20,7 +20,7 @@ export type RelayForward = {
   listen: string
   /** Tailnet address, e.g. 100.101.102.103:8001 */
   target: string
-  /** "hotspot": accepts only this phone and devices on its hotspot */
+  /** "access": accepts only the networks shared in the relay settings */
   filter?: string
   listening: boolean
   /** Why listening failed */
@@ -42,8 +42,8 @@ export type RelayStatus = {
   forwards: RelayForward[]
   /** Hotspot addresses e-readers have connected to */
   hotspotSeen?: string[]
-  /** Answered over mDNS on the hotspot, without ".local" */
-  hotspotName?: string
+  /** Answered over mDNS on the shared networks, without ".local" */
+  mdnsName?: string
 }
 
 export type RelayConfig = {
@@ -51,6 +51,11 @@ export type RelayConfig = {
   /** Tailscale IP or MagicDNS name of the server */
   target: string
   ports: number[]
+  /** This phone's apps, at 127.0.0.1 */
+  shareLocal: boolean
+  /** Devices on the Wi-Fi network the phone joined */
+  shareOnLan: boolean
+  /** Devices on the phone's hotspot */
   shareOnHotspot: boolean
   /** Optional, only used for the first login */
   authKey: string
@@ -64,6 +69,7 @@ type NativeTailscale = {
   logout(): Promise<void>
   getLog(): string
   getHotspotAddresses(): string[]
+  getLanAddresses(): string[]
   addListener(
     eventName: "onStatusChanged",
     listener: (event: { status: string }) => void,
@@ -89,6 +95,8 @@ export const DEFAULT_RELAY_CONFIG: RelayConfig = {
   enabled: false,
   target: "",
   ports: [8001, 5758],
+  shareLocal: true,
+  shareOnLan: false,
   shareOnHotspot: false,
   authKey: "",
 }
@@ -123,6 +131,10 @@ export const TailscaleRelay = native && {
   /** Hotspot addresses from the relay service's last network scan */
   getHotspotAddresses(): string[] {
     return native.getHotspotAddresses()
+  },
+  /** The phone's addresses on the Wi-Fi network it joined */
+  getLanAddresses(): string[] {
+    return native.getLanAddresses()
   },
   addStatusListener(listener: (status: RelayStatus) => void) {
     return native.addListener("onStatusChanged", ({ status }) => {

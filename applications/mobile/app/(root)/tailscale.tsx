@@ -70,6 +70,25 @@ function describeState(status: RelayStatus): string {
   }
 }
 
+const SHARING = [
+  {
+    key: "shareLocal",
+    title: "This phone",
+    description: "Storyteller+ itself, at 127.0.0.1.",
+  },
+  {
+    key: "shareOnLan",
+    title: "Wi-Fi network",
+    description:
+      "Devices on the same Wi-Fi as this phone, like an e-reader at home. Anyone on that Wi-Fi can reach your server's login page, so leave this off on public Wi-Fi.",
+  },
+  {
+    key: "shareOnHotspot",
+    title: "Hotspot",
+    description: "Devices connected to this phone's hotspot.",
+  },
+] as const
+
 function urlFor(host: string, port: number) {
   return `http://${host}:${port}`
 }
@@ -83,6 +102,7 @@ export default function TailscaleRelayScreen() {
     () => relay?.getStatus() ?? { state: "Stopped", forwards: [] },
   )
   const [hotspot, setHotspot] = useState<string[]>([])
+  const [lan, setLan] = useState<string[]>([])
   const [targetText, setTargetText] = useState(config.target)
   const [portsText, setPortsText] = useState(config.ports.join(", "))
   const [authKeyText, setAuthKeyText] = useState(config.authKey)
@@ -95,6 +115,7 @@ export default function TailscaleRelayScreen() {
     const refresh = () => {
       setStatus(relay.getStatus())
       setHotspot(relay.getHotspotAddresses())
+      setLan(relay.getLanAddresses())
     }
     refresh()
     const interval = setInterval(refresh, 3_000)
@@ -207,6 +228,12 @@ export default function TailscaleRelayScreen() {
     config.enabled &&
     (status.state === "Running" || status.state === "NeedsMachineAuth")
   const firstPort = config.ports[0] ?? 8001
+  const sharedOutside = config.shareOnLan || config.shareOnHotspot
+  const sharedWith = [
+    config.shareLocal && "this phone",
+    config.shareOnLan && "Wi-Fi",
+    config.shareOnHotspot && "hotspot",
+  ].filter(Boolean)
   // Found by the network scan, or seen when an e-reader connected
   const hotspotHosts = [...new Set([...hotspot, ...(status.hotspotSeen ?? [])])]
   const unsaved =
@@ -227,7 +254,7 @@ export default function TailscaleRelayScreen() {
       <Text variant="p" className="text-sm">
         Runs Tailscale inside Storyteller+ and passes connections through to
         your server, so this app works without the Tailscale VPN, and e-readers
-        on your phone&rsquo;s hotspot can sync too.
+        on your phone&rsquo;s hotspot or Wi-Fi can sync too.
       </Text>
 
       <View className="mt-4 w-full flex-row items-center justify-between gap-4">
@@ -299,36 +326,44 @@ export default function TailscaleRelayScreen() {
       </Button>
 
       <Text variant="h3" className="mt-8">
-        Hotspot
+        Who can use it
       </Text>
-      <View className="mt-3 w-full flex-row items-center justify-between gap-4">
-        <Text maxFontSizeMultiplier={1} className="shrink text-lg">
-          Share with e-readers on this phone&rsquo;s hotspot
-        </Text>
-        <Switch
-          accessibilityLabel="Share with devices on the hotspot"
-          checked={config.shareOnHotspot}
-          onCheckedChange={(value) =>
-            void save({ ...config, shareOnHotspot: value })
-          }
-        />
-      </View>
-      <Text className="text-muted-foreground mt-2 text-sm">
-        Only devices connected to your hotspot can use it, and only to reach
-        these ports on your server. It&rsquo;s never offered on other Wi-Fi
-        networks the phone joins.
+      {SHARING.map(({ key, title, description }) => (
+        <View key={key} className="mt-3 w-full">
+          <View className="w-full flex-row items-center justify-between gap-4">
+            <Text maxFontSizeMultiplier={1} className="shrink text-lg">
+              {title}
+            </Text>
+            <Switch
+              accessibilityLabel={title}
+              checked={config[key]}
+              onCheckedChange={(value) =>
+                void save({ ...config, [key]: value })
+              }
+            />
+          </View>
+          <Text className="text-muted-foreground mt-1 text-sm">
+            {description}
+          </Text>
+        </View>
+      ))}
+      <Text className="text-muted-foreground mt-3 text-sm">
+        Devices can only reach these ports on your server. Mobile data and VPNs
+        are never shared.
       </Text>
 
       <Text variant="h3" className="mt-8">
         Addresses
       </Text>
-      <Text className="mt-3 text-sm">
-        In Storyteller+:{" "}
-        <Text className="font-mono text-sm">
-          {urlFor("127.0.0.1", firstPort)}
+      {config.shareLocal && (
+        <Text className="mt-3 text-sm">
+          In Storyteller+:{" "}
+          <Text className="font-mono text-sm">
+            {urlFor("127.0.0.1", firstPort)}
+          </Text>
         </Text>
-      </Text>
-      {config.shareOnHotspot && status.hotspotName && (
+      )}
+      {sharedOutside && status.mdnsName && (
         <View className="mt-2">
           {config.ports.map((port) => (
             <Text key={port} className="text-sm">
@@ -336,49 +371,50 @@ export default function TailscaleRelayScreen() {
                 ? `${PORT_LABELS[port]} on e-readers: `
                 : "E-readers: "}
               <Text className="font-mono text-sm">
-                {urlFor(`${status.hotspotName ?? ""}.local`, port)}
+                {urlFor(`${status.mdnsName ?? ""}.local`, port)}
               </Text>
             </Text>
           ))}
           <Text className="text-muted-foreground mt-1 text-sm">
-            This name stays the same when Android changes the hotspot&rsquo;s
-            address. If an e-reader can&rsquo;t find it, use the address
-            instead.
+            This name works on the Wi-Fi network and the hotspot, whichever you
+            share, and stays the same when the phone&rsquo;s address changes.
+            Devices that can&rsquo;t look up .local names need an address below.
           </Text>
         </View>
       )}
+      {config.shareOnLan &&
+        lan.map((host) => (
+          <Text key={host} className="mt-2 text-sm">
+            On this Wi-Fi:{" "}
+            <Text className="font-mono text-sm">{urlFor(host, firstPort)}</Text>
+          </Text>
+        ))}
       {config.shareOnHotspot &&
         (hotspotHosts.length > 0 ? (
           hotspotHosts.map((host) => (
-            <View key={host} className="mt-2">
-              {config.ports.map((port) => (
-                <Text key={port} className="text-sm">
-                  {PORT_LABELS[port]
-                    ? `${PORT_LABELS[port]} on e-readers: `
-                    : "E-readers: "}
-                  <Text className="font-mono text-sm">
-                    {urlFor(host, port)}
-                  </Text>
-                </Text>
-              ))}
-            </View>
+            <Text key={host} className="mt-2 text-sm">
+              On the hotspot:{" "}
+              <Text className="font-mono text-sm">
+                {urlFor(host, firstPort)}
+              </Text>
+            </Text>
           ))
         ) : (
           <Text className="text-muted-foreground mt-2 text-sm">
             Android doesn&rsquo;t show this app the hotspot&rsquo;s address, but
-            the relay still accepts e-readers on it. Connect the e-reader to the
-            hotspot, look up the gateway (or router) address in its Wi-Fi
-            details, and use{" "}
+            the relay still accepts devices on it. Use the name above, or look
+            up the gateway (or router) address in the device&rsquo;s Wi-Fi
+            details and use{" "}
             <Text className="font-mono text-sm">
               {"http://<gateway>:" + String(firstPort)}
             </Text>
-            . The address shows up here once an e-reader has connected.
+            . The address shows up here once a device has connected.
           </Text>
         ))}
       {!config.shareOnHotspot && hotspot.length > 0 && (
         <Text className="text-muted-foreground mt-2 text-sm">
-          Your hotspot is on ({hotspot.join(", ")}). Turn on sharing above so
-          e-readers on it can use the relay.
+          Your hotspot is on ({hotspot.join(", ")}). Turn on sharing with the
+          hotspot above so devices on it can use the relay.
         </Text>
       )}
 
@@ -390,8 +426,8 @@ export default function TailscaleRelayScreen() {
           {status.forwards.map((forward) => (
             <View key={`${forward.listen} ${forward.target}`} className="mt-2">
               <Text className="font-mono text-sm">
-                {forward.filter === "hotspot"
-                  ? `hotspot + this phone :${forward.listen.split(":").pop() ?? ""}`
+                {forward.filter === "access"
+                  ? `${sharedWith.join(" + ")} :${forward.listen.split(":").pop() ?? ""}`
                   : forward.listen}{" "}
                 → {forward.target}
               </Text>

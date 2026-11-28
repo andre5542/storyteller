@@ -18,8 +18,8 @@ import (
 type forward struct {
 	listen string
 	target string
-	// "hotspot": the forward listens on all interfaces and only accepts
-	// connections that came in through the phone's hotspot (see hotspot.go).
+	// "access": the forward listens on all interfaces and only accepts
+	// connections from the networks the user shares (see hotspot.go).
 	filter string
 
 	ln        net.Listener // nil if listening failed
@@ -50,7 +50,7 @@ var (
 
 // SetForwards replaces the forwarded ports. specsJSON is a JSON array like
 // [{"listen":"127.0.0.1:8001","target":"100.64.0.1:8001"}], with an optional
-// "filter":"hotspot". Forwards that are still wanted keep running; ones that
+// "filter":"access". Forwards that are still wanted keep running; ones that
 // failed to listen are retried, so the caller can call this again whenever
 // the network changes.
 func SetForwards(specsJSON string) error {
@@ -148,8 +148,8 @@ func (f *forward) open() bool {
 		return true
 	}
 	f.ln, f.listenErr = ln, ""
-	if f.filter == "hotspot" {
-		userLogf("relay: %s -> %s (hotspot and this phone only)", f.listen, f.target)
+	if f.filter == "access" {
+		userLogf("relay: %s -> %s (only for the networks you share)", f.listen, f.target)
 	} else {
 		userLogf("relay: %s -> %s", f.listen, f.target)
 	}
@@ -183,7 +183,7 @@ func (f *forward) serve(ln net.Listener) {
 
 func (f *forward) handle(c net.Conn) {
 	defer c.Close()
-	if f.filter == "hotspot" && !allowHotspotConn(c) {
+	if f.filter == "access" && !allowConn(c) {
 		return
 	}
 	n := current()

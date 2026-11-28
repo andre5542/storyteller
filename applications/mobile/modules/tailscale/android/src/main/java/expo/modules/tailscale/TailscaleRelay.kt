@@ -18,7 +18,11 @@ data class RelayConfig(
     val target: String = "",
     /** Ports forwarded to the same port on the target */
     val ports: List<Int> = DEFAULT_PORTS,
-    /** Also accept devices on the phone's hotspot, not only this phone */
+    /** Accept connections from this phone (Storyteller+ uses 127.0.0.1) */
+    val shareLocal: Boolean = true,
+    /** Accept devices on the Wi-Fi or Ethernet network the phone joined */
+    val shareOnLan: Boolean = false,
+    /** Accept devices on the phone's hotspot */
     val shareOnHotspot: Boolean = false,
     /** Optional Tailscale auth key, used only for the first login */
     val authKey: String = "",
@@ -27,6 +31,8 @@ data class RelayConfig(
         .put("enabled", enabled)
         .put("target", target)
         .put("ports", JSONArray(ports))
+        .put("shareLocal", shareLocal)
+        .put("shareOnLan", shareOnLan)
         .put("shareOnHotspot", shareOnHotspot)
         .put("authKey", authKey)
 
@@ -44,6 +50,8 @@ data class RelayConfig(
                 enabled = json.optBoolean("enabled", false),
                 target = json.optString("target", "").trim(),
                 ports = ports,
+                shareLocal = json.optBoolean("shareLocal", true),
+                shareOnLan = json.optBoolean("shareOnLan", false),
                 shareOnHotspot = json.optBoolean("shareOnHotspot", false),
                 authKey = json.optString("authKey", "").trim(),
             )
@@ -56,7 +64,7 @@ object TailscaleRelay {
     /** The device name in the tailnet (Tailscale adds a suffix if taken) */
     const val HOSTNAME = "storyteller-relay"
 
-    /** Devices on the hotspot can reach the relay at this name + ".local" */
+    /** Devices on shared networks can reach the relay at this name + ".local" */
     const val HOTSPOT_NAME = "storyteller"
 
     private const val PREFS = "tailscale_relay"
@@ -82,6 +90,10 @@ object TailscaleRelay {
     /** Hotspot addresses found by the relay service's last network scan */
     @Volatile
     var hotspotAddresses: List<String> = emptyList()
+
+    /** The phone's Wi-Fi/Ethernet addresses ("a.b.c.d/24") from that scan */
+    @Volatile
+    var lanAddresses: List<String> = emptyList()
 
     /** Latest status JSON from the Go side (see GetStatus in tsrelay.go) */
     @Volatile

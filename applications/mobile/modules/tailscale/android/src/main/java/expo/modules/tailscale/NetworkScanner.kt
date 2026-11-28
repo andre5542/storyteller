@@ -29,6 +29,9 @@ object NetworkScanner {
         val defaultInterface: String,
         /** Addresses of the networks the phone itself uses */
         val upstreamAddresses: List<String>,
+        /** IPv4 addresses with prefix ("a.b.c.d/24") of the Wi-Fi or Ethernet
+         * networks among those: the "LAN" the relay can be shared with */
+        val lanAddresses: List<String>,
         /** IPv4 addresses of the hotspot (or USB/Bluetooth tethering) */
         val hotspotAddresses: List<String>,
         /** For the relay log */
@@ -120,12 +123,14 @@ object NetworkScanner {
         // 15+ may also list the hotspot here, marked as a local network.
         val upstreamNames = mutableSetOf<String>()
         val upstreamAddrs = mutableSetOf<String>()
+        val lanAddrs = mutableListOf<String>()
         @Suppress("DEPRECATION")
         val networks = cm?.allNetworks.orEmpty().toList() + localNetworks.keys
         for (network in networks.distinct()) {
             val lp = cm?.getLinkProperties(network) ?: localNetworks[network] ?: continue
             val name = lp.interfaceName ?: "?"
-            if (isLocalNetwork(cm?.getNetworkCapabilities(network)) || localNetworks.containsKey(network)) {
+            val caps = cm?.getNetworkCapabilities(network)
+            if (isLocalNetwork(caps) || localNetworks.containsKey(network)) {
                 privateV4(lp).forEach { hotspot.putIfAbsent(it, "local network") }
                 description.append("  network $name ${privateV4(lp).joinToString(",")} [local, hotspot]\n")
                 continue
@@ -133,7 +138,16 @@ object NetworkScanner {
             upstreamNames.add(name)
             val addrs = lp.linkAddresses.mapNotNull { it.address?.hostAddress?.substringBefore('%') }
             upstreamAddrs.addAll(addrs)
-            val tag = if (name == defaultInterface) " [default]" else ""
+            val isLan = caps != null && !caps.hasTransport(NetworkCapabilities.TRANSPORT_VPN) &&
+                (caps.hasTransport(NetworkCapabilities.TRANSPORT_WIFI) ||
+                    caps.hasTransport(NetworkCapabilities.TRANSPORT_ETHERNET))
+            if (isLan) {
+                lp.linkAddresses.forEach { la ->
+                    val addr = la.address
+                    if (addr is Inet4Address) lanAddrs.add("${addr.hostAddress}/${la.prefixLength}")
+                }
+            }
+            val tag = (if (isLan) " [Wi-Fi]" else "") + if (name == defaultInterface) " [default]" else ""
             description.append("  network $name ${addrs.filter { !it.contains(':') }.joinToString(",").ifEmpty { "(no IPv4)" }}$tag\n")
         }
 
@@ -225,6 +239,7 @@ object NetworkScanner {
             interfaces.toString(),
             defaultInterface,
             upstreamAddrs.toList(),
+            lanAddrs.distinct(),
             hotspot.keys.toList(),
             "Network scan:\n" + description.toString() + result,
         )
