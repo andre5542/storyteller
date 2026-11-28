@@ -96,6 +96,15 @@ export default function ModalLayout() {
         }}
       />
       <Stack.Screen
+        name="tailscale"
+        options={{
+          headerShown: true,
+          headerShadowVisible: false,
+          title: "Tailscale relay",
+          ...javaScriptBackButton("/settings"),
+        }}
+      />
+      <Stack.Screen
         name="listen/[uuid]"
         options={{
           presentation: modalPresentation,

@@ -22,7 +22,7 @@ on:
     paths:
       - "applications/mobile/**"
       - ".github/workflows/build-android.yml"
-      - ".github/scripts/override-app-config.sh"
+      - ".github/scripts/**"
 
 concurrency:
   group: build-android-${{ github.ref }}
@@ -72,6 +72,20 @@ jobs:
 
       - uses: gradle/actions/setup-gradle@v6
 
+      # Go for the Tailscale relay library (modules/tailscale/go)
+      - uses: actions/setup-go@v7
+        with:
+          go-version-file: applications/mobile/modules/tailscale/go/go.mod
+          cache: false
+
+      - uses: actions/cache@v6
+        with:
+          path: |
+            ~/go/pkg/mod
+            ~/.cache/go-build
+          key: go-${{ runner.os }}-${{ hashFiles('applications/mobile/modules/tailscale/go/go.mod', 'applications/mobile/modules/tailscale/go/*.go') }}
+          restore-keys: go-${{ runner.os }}-
+
       - name: Enable Corepack (pins Yarn 4)
         run: |
           npm install -g corepack
@@ -99,6 +113,11 @@ jobs:
       - name: Generate Android project
         run: yarn expo prebuild -p android --clean --no-install
 
+      - name: Build Tailscale relay library
+        run: |
+          bash ../../.github/scripts/run-logged.sh "Tailscale library" \
+            bash ../../.github/scripts/build-tsrelay.sh "$PWD"
+
       - name: Decode signing key
         env:
           KEYSTORE_BASE64: ${{ secrets.ANDROID_KEYSTORE_BASE64 }}
@@ -117,7 +136,8 @@ jobs:
           sed -i 's/^org.gradle.jvmargs=.*/org.gradle.jvmargs=-Xmx6g -XX:MaxMetaspaceSize=1g/' gradle.properties
           # Gradle signs with the template's debug key; the next step re-signs
           # with yours (Gradle's injected signing options were ignored)
-          ./gradlew assembleRelease --no-daemon "-PreactNativeArchitectures=$ANDROID_ABIS"
+          bash ../../../.github/scripts/run-logged.sh "Gradle build" \
+            ./gradlew assembleRelease --no-daemon "-PreactNativeArchitectures=$ANDROID_ABIS"
 
       - name: Sign APK with your key
         if: env.SIGNING_STORE != ''

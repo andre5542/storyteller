@@ -1,0 +1,4 @@
+android/build/
+# Built from go/ by .github/scripts/build-tsrelay.sh
+android/libs/
+android/src/main/jniLibs/

@@ -1,0 +1,57 @@
+apply plugin: 'com.android.library'
+
+group = 'expo.modules.tailscale'
+version = '0.1.0'
+
+def expoModulesCorePlugin = new File(project(":expo-modules-core").projectDir.absolutePath, "ExpoModulesCorePlugin.gradle")
+apply from: expoModulesCorePlugin
+applyKotlinExpoModulesCorePlugin()
+useCoreDependencies()
+useExpoPublishing()
+
+buildscript {
+    ext.safeExtGet = { prop, fallback ->
+        rootProject.ext.has(prop) ? rootProject.ext.get(prop) : fallback
+    }
+}
+
+project.android {
+    compileSdkVersion safeExtGet("compileSdkVersion", 35)
+    defaultConfig {
+        minSdkVersion safeExtGet("minSdkVersion", 24)
+        targetSdkVersion safeExtGet("targetSdkVersion", 35)
+    }
+}
+
+android {
+    namespace "expo.modules.tailscale"
+    defaultConfig {
+        versionCode 1
+        versionName "0.1.0"
+        // Keeps the gomobile bridge classes, which native code calls by name
+        consumerProguardFiles "proguard-rules.pro"
+    }
+    lintOptions {
+        abortOnError false
+    }
+}
+
+// The Go library (tsnet) is built by .github/scripts/build-tsrelay.sh into
+// libs/tsrelay.jar (the Java bindings) and src/main/jniLibs (libgojni.so).
+def tsrelayJar = file("libs/tsrelay.jar")
+if (!tsrelayJar.exists()) {
+    throw new GradleException(
+        "modules/tailscale: libs/tsrelay.jar is missing. Build it first with " +
+        ".github/scripts/build-tsrelay.sh (needs Go, gomobile and the Android NDK).")
+}
+
+repositories {
+    mavenCentral()
+}
+
+dependencies {
+    implementation project(':expo-modules-core')
+    implementation "org.jetbrains.kotlin:kotlin-stdlib-jdk7:${safeExtGet('kotlinVersion', '1.9.24')}"
+    implementation "androidx.core:core-ktx:1.13.1"
+    implementation files("libs/tsrelay.jar")
+}

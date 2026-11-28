@@ -4,6 +4,7 @@ import {
   BookOpenIcon,
   BugIcon,
   ExternalLinkIcon,
+  NetworkIcon,
   PlusIcon,
 } from "lucide-react-native"
 import { Fragment } from "react"
@@ -23,6 +24,7 @@ import { Switch } from "@/components/ui/switch"
 import { Text } from "@/components/ui/text"
 import { DiscordIcon } from "@/icons/DiscordIcon"
 import { usesSystemHeader } from "@/lib/nativeChrome"
+import { TailscaleRelay } from "@/modules/tailscale"
 import {
   useDeleteServerMutation,
   useGetGlobalPreferencesQuery,
@@ -107,6 +109,19 @@ export default function Settings() {
               <Text>Add server</Text>
             </Button>
           </Link>
+          {TailscaleRelay && (
+            <Link href="/tailscale" asChild>
+              <Button
+                accessibilityLabel="Tailscale relay"
+                variant="ghost"
+                size="flex"
+                onPress={() => {}}
+              >
+                <Icon as={NetworkIcon} />
+                <Text>Tailscale relay</Text>
+              </Button>
+            </Link>
+          )}
         </View>
         <View className="mt-8">
           <Text variant="h2">Automatic Rewind</Text>
