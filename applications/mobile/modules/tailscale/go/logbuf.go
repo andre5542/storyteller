@@ -44,3 +44,9 @@ func GetLog() string {
 	defer logMu.Unlock()
 	return strings.Join(logLines, "\n")
 }
+
+// Note adds a message from the app (e.g. what the network scan found) to
+// the relay log.
+func Note(message string) {
+	userLogf("%s", message)
+}

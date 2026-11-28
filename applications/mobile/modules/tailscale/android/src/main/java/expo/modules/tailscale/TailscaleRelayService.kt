@@ -5,8 +5,10 @@ import android.app.NotificationChannel
 import android.app.NotificationManager
 import android.app.PendingIntent
 import android.app.Service
+import android.content.BroadcastReceiver
 import android.content.Context
 import android.content.Intent
+import android.content.IntentFilter
 import android.content.pm.ServiceInfo
 import android.net.ConnectivityManager
 import android.net.Network
@@ -68,8 +70,17 @@ class TailscaleRelayService : Service() {
     private val executor: ExecutorService = Executors.newSingleThreadExecutor()
     private var networkCallback: ConnectivityManager.NetworkCallback? = null
 
+    // Hotspot on/off doesn't change any network, but Android broadcasts it
+    private val tetherReceiver = object : BroadcastReceiver() {
+        override fun onReceive(context: Context, intent: Intent) = refreshAsync()
+    }
+    private var tetherReceiverRegistered = false
+
     @Volatile
     private var hotspotAddresses: List<String> = emptyList()
+
+    // Only touched on the executor thread
+    private var lastScanSummary: String? = null
     private var lastNotificationText: String? = null
 
     private val statusListener: (String) -> Unit = { status ->
@@ -167,6 +178,18 @@ class TailscaleRelayService : Service() {
         val snapshot = NetworkScanner.scan(this)
         hotspotAddresses = snapshot.hotspotAddresses
         Tsrelay.setInterfaces(snapshot.interfacesJson, snapshot.defaultInterface)
+
+        // Log what the scan found whenever it changes, so a hotspot that
+        // isn't picked up can be diagnosed from the relay log.
+        val summary = snapshot.description + "\n" + if (snapshot.hotspotAddresses.isEmpty()) {
+            "No hotspot found"
+        } else {
+            "Hotspot: ${snapshot.hotspotAddresses.joinToString(", ")}"
+        }
+        if (summary != lastScanSummary) {
+            lastScanSummary = summary
+            Tsrelay.note(summary)
+        }
     }
 
     private fun applyForwards() {
@@ -212,9 +235,25 @@ class TailscaleRelayService : Service() {
         } catch (e: Exception) {
             Log.w(TAG, "Couldn't watch network changes", e)
         }
+
+        try {
+            val filter = IntentFilter("android.net.conn.TETHER_STATE_CHANGED")
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+                registerReceiver(tetherReceiver, filter, Context.RECEIVER_NOT_EXPORTED)
+            } else {
+                registerReceiver(tetherReceiver, filter)
+            }
+            tetherReceiverRegistered = true
+        } catch (e: Exception) {
+            Log.w(TAG, "Couldn't watch hotspot changes", e)
+        }
     }
 
     private fun unregisterNetworkCallback() {
+        if (tetherReceiverRegistered) {
+            tetherReceiverRegistered = false
+            runCatching { unregisterReceiver(tetherReceiver) }
+        }
         val callback = networkCallback ?: return
         networkCallback = null
         runCatching {

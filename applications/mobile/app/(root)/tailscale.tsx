@@ -346,9 +346,16 @@ export default function TailscaleRelayScreen() {
           <Text className="text-muted-foreground mt-2 text-sm">
             Turn on your hotspot to see the e-reader address. Android may pick a
             new one after the phone restarts; it&rsquo;s always the
-            hotspot&rsquo;s gateway.
+            hotspot&rsquo;s gateway. If the hotspot is on and nothing shows up,
+            the relay log lists the network interfaces it found.
           </Text>
         ))}
+      {!config.shareOnHotspot && hotspot.length > 0 && (
+        <Text className="text-muted-foreground mt-2 text-sm">
+          Your hotspot is on ({hotspot.join(", ")}). Turn on sharing above so
+          e-readers on it can use the relay.
+        </Text>
+      )}
 
       {config.enabled && status.forwards.length > 0 && (
         <>
