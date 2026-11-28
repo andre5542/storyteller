@@ -18,6 +18,9 @@ import (
 type forward struct {
 	listen string
 	target string
+	// "hotspot": the forward listens on all interfaces and only accepts
+	// connections that came in through the phone's hotspot (see hotspot.go).
+	filter string
 
 	ln        net.Listener // nil if listening failed
 	listenErr string
@@ -32,6 +35,7 @@ type forward struct {
 type forwardStatus struct {
 	Listen    string `json:"listen"`
 	Target    string `json:"target"`
+	Filter    string `json:"filter,omitempty"`
 	Listening bool   `json:"listening"`
 	Error     string `json:"error,omitempty"`
 	DialError string `json:"dialError,omitempty"`
@@ -45,13 +49,15 @@ var (
 )
 
 // SetForwards replaces the forwarded ports. specsJSON is a JSON array like
-// [{"listen":"127.0.0.1:8001","target":"100.64.0.1:8001"}]. Forwards that are
-// still wanted keep running; ones that failed to listen are retried, so the
-// caller can call this again whenever the network changes.
+// [{"listen":"127.0.0.1:8001","target":"100.64.0.1:8001"}], with an optional
+// "filter":"hotspot". Forwards that are still wanted keep running; ones that
+// failed to listen are retried, so the caller can call this again whenever
+// the network changes.
 func SetForwards(specsJSON string) error {
 	var specs []struct {
 		Listen string `json:"listen"`
 		Target string `json:"target"`
+		Filter string `json:"filter"`
 	}
 	if err := json.Unmarshal([]byte(specsJSON), &specs); err != nil {
 		return err
@@ -61,26 +67,31 @@ func SetForwards(specsJSON string) error {
 	fwdMu.Lock()
 	want := map[string]bool{}
 	for _, s := range specs {
-		if s.Listen == "" || s.Target == "" {
-			continue
-		}
-		key := s.Listen + " " + s.Target
-		want[key] = true
-		f := fwds[key]
-		if f == nil {
-			f = &forward{listen: s.Listen, target: s.Target}
-			fwds[key] = f
-			changed = true
-		}
-		if f.ln == nil {
-			f.open()
-			changed = true
+		if s.Listen != "" && s.Target != "" {
+			want[s.Listen+" "+s.Target+" "+s.Filter] = true
 		}
 	}
+	// Close unwanted forwards first: 0.0.0.0:8001 can't be opened while
+	// 127.0.0.1:8001 is still listening, and vice versa.
 	for key, f := range fwds {
 		if !want[key] {
 			f.close()
 			delete(fwds, key)
+			changed = true
+		}
+	}
+	for _, s := range specs {
+		key := s.Listen + " " + s.Target + " " + s.Filter
+		if !want[key] {
+			continue
+		}
+		f := fwds[key]
+		if f == nil {
+			f = &forward{listen: s.Listen, target: s.Target, filter: s.Filter}
+			fwds[key] = f
+			changed = true
+		}
+		if f.ln == nil && f.open() {
 			changed = true
 		}
 	}
@@ -111,6 +122,7 @@ func forwardStatuses() []forwardStatus {
 		out = append(out, forwardStatus{
 			Listen:    f.listen,
 			Target:    f.target,
+			Filter:    f.filter,
 			Listening: f.ln != nil,
 			Error:     f.listenErr,
 			DialError: dialErr,
@@ -123,19 +135,26 @@ func forwardStatuses() []forwardStatus {
 	return out
 }
 
-// open must be called with fwdMu held.
-func (f *forward) open() {
+// open must be called with fwdMu held. It reports whether the forward's
+// state changed.
+func (f *forward) open() bool {
 	ln, err := net.Listen("tcp", f.listen)
 	if err != nil {
-		if f.listenErr != err.Error() {
-			userLogf("relay: can't listen on %s: %v", f.listen, err)
+		if f.listenErr == err.Error() {
+			return false
 		}
+		userLogf("relay: can't listen on %s: %v", f.listen, err)
 		f.listenErr = err.Error()
-		return
+		return true
 	}
 	f.ln, f.listenErr = ln, ""
-	userLogf("relay: %s -> %s", f.listen, f.target)
+	if f.filter == "hotspot" {
+		userLogf("relay: %s -> %s (hotspot and this phone only)", f.listen, f.target)
+	} else {
+		userLogf("relay: %s -> %s", f.listen, f.target)
+	}
 	go f.serve(ln)
+	return true
 }
 
 // close must be called with fwdMu held.
@@ -164,6 +183,9 @@ func (f *forward) serve(ln net.Listener) {
 
 func (f *forward) handle(c net.Conn) {
 	defer c.Close()
+	if f.filter == "hotspot" && !allowHotspotConn(c) {
+		return
+	}
 	n := current()
 	if n == nil {
 		return

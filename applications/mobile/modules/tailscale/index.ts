@@ -16,10 +16,12 @@ export type RelayState =
   | (string & {})
 
 export type RelayForward = {
-  /** Local address, e.g. 127.0.0.1:8001 or 192.168.84.1:8001 */
+  /** Local address, e.g. 127.0.0.1:8001, or 0.0.0.0:8001 with sharing on */
   listen: string
   /** Tailnet address, e.g. 100.101.102.103:8001 */
   target: string
+  /** "hotspot": accepts only this phone and devices on its hotspot */
+  filter?: string
   listening: boolean
   /** Why listening failed */
   error?: string
@@ -38,6 +40,8 @@ export type RelayStatus = {
   ips?: string[]
   error?: string
   forwards: RelayForward[]
+  /** Hotspot addresses e-readers have connected to */
+  hotspotSeen?: string[]
 }
 
 export type RelayConfig = {
@@ -114,6 +118,7 @@ export const TailscaleRelay = native && {
   getLog(): string {
     return native.getLog()
   },
+  /** Hotspot addresses from the relay service's last network scan */
   getHotspotAddresses(): string[] {
     return native.getHotspotAddresses()
   },

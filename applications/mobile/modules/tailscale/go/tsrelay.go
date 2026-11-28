@@ -56,6 +56,8 @@ type statusJSON struct {
 	IPs      []string        `json:"ips,omitempty"`
 	Error    string          `json:"error,omitempty"`
 	Forwards []forwardStatus `json:"forwards"`
+	// Hotspot addresses e-readers have connected to
+	HotspotSeen []string `json:"hotspotSeen"`
 }
 
 // Start starts the Tailscale node in the background. dataDir holds its
@@ -283,6 +285,7 @@ func GetStatus() string {
 	}
 	mu.Unlock()
 	st.Forwards = forwardStatuses()
+	st.HotspotSeen = hotspotSeenList()
 
 	b, err := json.Marshal(st)
 	if err != nil {

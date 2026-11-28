@@ -3,15 +3,22 @@ package expo.modules.tailscale
 import android.content.Context
 import android.content.IntentFilter
 import android.net.ConnectivityManager
+import android.net.LinkProperties
+import android.net.Network
+import android.net.NetworkCapabilities
 import android.os.Build
 import org.json.JSONArray
 import org.json.JSONObject
+import java.net.DatagramSocket
 import java.net.Inet4Address
+import java.net.InetAddress
 import java.net.NetworkInterface
+import java.util.concurrent.ConcurrentHashMap
 
 /**
- * Reads the device's network interfaces for Tailscale, and finds the
- * addresses of the phone's hotspot (or USB/Bluetooth tethering).
+ * Reads the device's network interfaces for Tailscale, the addresses of the
+ * phone's own networks (which the relay never serves), and the address of
+ * the phone's hotspot if it can be found.
  */
 object NetworkScanner {
     data class Snapshot(
@@ -19,81 +26,135 @@ object NetworkScanner {
         val interfacesJson: String,
         /** Interface of the default (upstream) network, or "" */
         val defaultInterface: String,
-        /** IPv4 addresses of tethering interfaces, e.g. 192.168.84.1 */
+        /** Addresses of the networks the phone itself uses */
+        val upstreamAddresses: List<String>,
+        /** IPv4 addresses of the hotspot (or USB/Bluetooth tethering) */
         val hotspotAddresses: List<String>,
-        /** One line per interface, for the relay log */
+        /** For the relay log */
         val description: String,
     )
 
     // Android's tethering broadcast. Its constants are hidden from the SDK,
-    // but the broadcast is sticky and readable by apps; hotspot and proxy
-    // apps use it to learn which interfaces are being shared.
+    // but the broadcast is sticky and readable by apps.
     private const val ACTION_TETHER_STATE_CHANGED = "android.net.conn.TETHER_STATE_CHANGED"
     private const val EXTRA_ACTIVE_TETHER = "tetherArray"
 
-    // Never treated as a hotspot by the fallback check: cellular, VPN,
+    // Never treated as a hotspot by the name-based check: cellular, VPN,
     // loopback, Wi-Fi Direct, 464xlat and other virtual interfaces.
     private val nonTetherPrefixes = listOf(
         "lo", "rmnet", "ccmni", "tun", "ppp", "dummy", "v4-", "clat",
         "ip6tnl", "sit", "ifb", "p2p", "aware", "nan", "tailscale",
     )
 
-    /** Names of the interfaces Android reports as tethered right now. */
-    private fun tetheredInterfaces(context: Context): Set<String>? {
-        return try {
-            val filter = IntentFilter(ACTION_TETHER_STATE_CHANGED)
-            val sticky = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
-                context.registerReceiver(null, filter, Context.RECEIVER_NOT_EXPORTED)
-            } else {
-                context.registerReceiver(null, filter)
-            }
-            sticky?.getStringArrayListExtra(EXTRA_ACTIVE_TETHER)?.toSet()
-        } catch (e: Exception) {
-            null
+    /**
+     * Hotspot networks reported through a NET_CAPABILITY_LOCAL_NETWORK
+     * request (Android 15+), kept up to date by the relay service.
+     */
+    val localNetworks = ConcurrentHashMap<Network, LinkProperties>()
+
+    private fun tetheredInterfaces(context: Context): Set<String>? = try {
+        val filter = IntentFilter(ACTION_TETHER_STATE_CHANGED)
+        val sticky = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+            context.registerReceiver(null, filter, Context.RECEIVER_NOT_EXPORTED)
+        } else {
+            context.registerReceiver(null, filter)
         }
+        sticky?.getStringArrayListExtra(EXTRA_ACTIVE_TETHER)?.toSet()
+    } catch (e: Exception) {
+        null
     }
 
-    fun scan(context: Context): Snapshot {
+    private fun isLocalNetwork(caps: NetworkCapabilities?): Boolean =
+        Build.VERSION.SDK_INT >= Build.VERSION_CODES.VANILLA_ICE_CREAM &&
+            caps?.hasCapability(NetworkCapabilities.NET_CAPABILITY_LOCAL_NETWORK) == true
+
+    private fun privateV4(lp: LinkProperties): List<String> =
+        lp.linkAddresses.mapNotNull { la ->
+            val addr = la.address
+            if (addr is Inet4Address && addr.isSiteLocalAddress) addr.hostAddress else null
+        }
+
+    /**
+     * Asks the kernel which local address it would use to reach a host in
+     * each 192.168.x.0/24. Connecting a UDP socket sends nothing. A hotspot
+     * subnet answers with the phone's address on it.
+     */
+    private fun probeHotspot(upstream: Set<String>): List<String> {
+        val found = mutableListOf<String>()
+        for (x in 0..255) {
+            try {
+                DatagramSocket().use { socket ->
+                    socket.connect(
+                        InetAddress.getByAddress(byteArrayOf(192.toByte(), 168.toByte(), x.toByte(), 2)),
+                        9,
+                    )
+                    val local = socket.localAddress
+                    if (local is Inet4Address) {
+                        val b = local.address
+                        val sameSubnet = (b[0].toInt() and 0xff) == 192 &&
+                            (b[1].toInt() and 0xff) == 168 &&
+                            (b[2].toInt() and 0xff) == x
+                        val host = local.hostAddress
+                        if (sameSubnet && host != null && host !in upstream) found.add(host)
+                    }
+                }
+            } catch (e: Exception) {
+                // No route to this subnet
+            }
+        }
+        return found.distinct()
+    }
+
+    /** @param probe also try the route probe if nothing else finds the hotspot */
+    fun scan(context: Context, probe: Boolean): Snapshot {
         val cm = context.getSystemService(ConnectivityManager::class.java)
         val defaultInterface = cm?.activeNetwork
             ?.let { cm.getLinkProperties(it)?.interfaceName }
             ?: ""
 
-        // Every network Android knows is upstream: Wi-Fi the phone joined,
-        // cellular, VPNs. Tethering interfaces are downstream and aren't
-        // networks, which is what tells the hotspot apart from, say, a café's
-        // Wi-Fi that the phone is connected to.
-        val upstream = mutableSetOf<String>()
-        @Suppress("DEPRECATION")
-        cm?.allNetworks?.forEach { network ->
-            cm.getLinkProperties(network)?.interfaceName?.let(upstream::add)
-        }
-        val tethered = tetheredInterfaces(context)
-
-        val interfaces = JSONArray()
-        val hotspot = mutableListOf<String>()
         val description = StringBuilder()
+        val hotspot = linkedMapOf<String, String>() // address -> how it was found
+
+        // The phone's own networks: Wi-Fi it joined, cellular, VPNs. Android
+        // 15+ may also list the hotspot here, marked as a local network.
+        val upstreamNames = mutableSetOf<String>()
+        val upstreamAddrs = mutableSetOf<String>()
+        @Suppress("DEPRECATION")
+        val networks = cm?.allNetworks.orEmpty().toList() + localNetworks.keys
+        for (network in networks.distinct()) {
+            val lp = cm?.getLinkProperties(network) ?: localNetworks[network] ?: continue
+            val name = lp.interfaceName ?: "?"
+            if (isLocalNetwork(cm?.getNetworkCapabilities(network)) || localNetworks.containsKey(network)) {
+                privateV4(lp).forEach { hotspot.putIfAbsent(it, "local network") }
+                description.append("  network $name ${privateV4(lp).joinToString(",")} [local, hotspot]\n")
+                continue
+            }
+            upstreamNames.add(name)
+            val addrs = lp.linkAddresses.mapNotNull { it.address?.hostAddress?.substringBefore('%') }
+            upstreamAddrs.addAll(addrs)
+            val tag = if (name == defaultInterface) " [default]" else ""
+            description.append("  network $name ${addrs.filter { !it.contains(':') }.joinToString(",").ifEmpty { "(no IPv4)" }}$tag\n")
+        }
+
+        // Interfaces, for Tailscale, and the older ways to find the hotspot
+        val tethered = tetheredInterfaces(context)
+        val interfaces = JSONArray()
         val all = try {
             NetworkInterface.getNetworkInterfaces()?.toList().orEmpty()
         } catch (e: Exception) {
             emptyList()
         }
-
         for (ni in all) {
             val name = ni.name ?: continue
             val up = runCatching { ni.isUp }.getOrDefault(false)
             val loopback = runCatching { ni.isLoopback }.getOrDefault(false)
             val addrs = JSONArray()
-            val privateV4 = mutableListOf<String>()
-            val allV4 = mutableListOf<String>()
+            val v4 = mutableListOf<String>()
             for (ia in ni.interfaceAddresses.orEmpty()) {
                 val addr = ia?.address ?: continue
                 val host = addr.hostAddress?.substringBefore('%') ?: continue
                 addrs.put("$host/${ia.networkPrefixLength}")
-                if (addr is Inet4Address) {
-                    allV4.add(host)
-                    if (addr.isSiteLocalAddress) privateV4.add(host)
-                }
+                if (addr is Inet4Address && addr.isSiteLocalAddress) v4.add(host)
             }
             interfaces.put(
                 JSONObject()
@@ -104,40 +165,43 @@ object NetworkScanner {
                     .put("loopback", loopback)
                     .put("addrs", addrs)
             )
-
-            // Android's own list is authoritative; the name-based check is a
-            // fallback for devices where the broadcast isn't available.
-            val isTether = when {
-                !up || loopback || name in upstream -> false
-                tethered != null && name in tethered -> true
-                else -> nonTetherPrefixes.none { name.startsWith(it) } && privateV4.isNotEmpty()
+            if (!up || loopback || name in upstreamNames) continue
+            val how = when {
+                tethered?.contains(name) == true -> "tethering list"
+                nonTetherPrefixes.none { name.startsWith(it) } -> "interface $name"
+                else -> null
             }
-            if (isTether) hotspot.addAll(if (tethered?.contains(name) == true) allV4 else privateV4)
-
-            if (!loopback) {
-                val tags = buildList {
-                    if (!up) add("down")
-                    if (name in upstream) add("network")
-                    if (name == defaultInterface) add("default")
-                    if (tethered?.contains(name) == true) add("tethered")
-                    if (isTether) add("hotspot")
-                }
-                description.append("  $name ${allV4.joinToString(",").ifEmpty { "(no IPv4)" }}")
-                if (tags.isNotEmpty()) description.append(" [${tags.joinToString(", ")}]")
-                description.append('\n')
+            if (how != null) v4.filter { it !in upstreamAddrs }.forEach { hotspot.putIfAbsent(it, how) }
+        }
+        description.append(
+            "  interfaces: " + all.filter { runCatching { !it.isLoopback }.getOrDefault(true) }
+                .joinToString(", ") { it.name } + "\n"
+        )
+        description.append(
+            when {
+                tethered == null -> "  tethering list: unavailable\n"
+                tethered.isEmpty() -> "  tethering list: empty\n"
+                else -> "  tethering list: ${tethered.joinToString(", ")}\n"
             }
+        )
+
+        if (probe && hotspot.isEmpty()) {
+            val probed = probeHotspot(upstreamAddrs)
+            probed.forEach { hotspot.putIfAbsent(it, "route probe") }
+            description.append("  route probe: ${probed.joinToString(", ").ifEmpty { "nothing" }}\n")
         }
 
-        val header = when {
-            tethered == null -> "Interfaces (Android's tethering list unavailable):"
-            tethered.isEmpty() -> "Interfaces (Android reports no tethering):"
-            else -> "Interfaces (Android reports tethering on ${tethered.joinToString(", ")}):"
+        val result = if (hotspot.isEmpty()) {
+            "No hotspot address found"
+        } else {
+            "Hotspot: " + hotspot.entries.joinToString(", ") { "${it.key} (${it.value})" }
         }
         return Snapshot(
             interfaces.toString(),
             defaultInterface,
-            hotspot.distinct(),
-            header + "\n" + description.toString().trimEnd(),
+            upstreamAddrs.toList(),
+            hotspot.keys.toList(),
+            "Network scan:\n" + description.toString() + result,
         )
     }
 }

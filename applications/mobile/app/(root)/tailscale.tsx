@@ -207,6 +207,8 @@ export default function TailscaleRelayScreen() {
     config.enabled &&
     (status.state === "Running" || status.state === "NeedsMachineAuth")
   const firstPort = config.ports[0] ?? 8001
+  // Found by the network scan, or seen when an e-reader connected
+  const hotspotHosts = [...new Set([...hotspot, ...(status.hotspotSeen ?? [])])]
   const unsaved =
     normalizeTarget(targetText) !== config.target ||
     portsText.replace(/\s/g, "") !== config.ports.join(",")
@@ -327,8 +329,8 @@ export default function TailscaleRelayScreen() {
         </Text>
       </Text>
       {config.shareOnHotspot &&
-        (hotspot.length > 0 ? (
-          hotspot.map((host) => (
+        (hotspotHosts.length > 0 ? (
+          hotspotHosts.map((host) => (
             <View key={host} className="mt-2">
               {config.ports.map((port) => (
                 <Text key={port} className="text-sm">
@@ -344,10 +346,14 @@ export default function TailscaleRelayScreen() {
           ))
         ) : (
           <Text className="text-muted-foreground mt-2 text-sm">
-            Turn on your hotspot to see the e-reader address. Android may pick a
-            new one after the phone restarts; it&rsquo;s always the
-            hotspot&rsquo;s gateway. If the hotspot is on and nothing shows up,
-            the relay log lists the network interfaces it found.
+            Android doesn&rsquo;t show this app the hotspot&rsquo;s address, but
+            the relay still accepts e-readers on it. Connect the e-reader to the
+            hotspot, look up the gateway (or router) address in its Wi-Fi
+            details, and use{" "}
+            <Text className="font-mono text-sm">
+              {"http://<gateway>:" + String(firstPort)}
+            </Text>
+            . The address shows up here once an e-reader has connected.
           </Text>
         ))}
       {!config.shareOnHotspot && hotspot.length > 0 && (
@@ -365,7 +371,10 @@ export default function TailscaleRelayScreen() {
           {status.forwards.map((forward) => (
             <View key={`${forward.listen} ${forward.target}`} className="mt-2">
               <Text className="font-mono text-sm">
-                {forward.listen} → {forward.target}
+                {forward.filter === "hotspot"
+                  ? `hotspot + this phone :${forward.listen.split(":").pop() ?? ""}`
+                  : forward.listen}{" "}
+                → {forward.target}
               </Text>
               <Text
                 className={cn(

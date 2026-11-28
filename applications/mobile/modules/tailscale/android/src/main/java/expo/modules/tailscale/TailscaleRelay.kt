@@ -18,7 +18,7 @@ data class RelayConfig(
     val target: String = "",
     /** Ports forwarded to the same port on the target */
     val ports: List<Int> = DEFAULT_PORTS,
-    /** Also listen on the phone's hotspot address(es), not only 127.0.0.1 */
+    /** Also accept devices on the phone's hotspot, not only this phone */
     val shareOnHotspot: Boolean = false,
     /** Optional Tailscale auth key, used only for the first login */
     val authKey: String = "",
@@ -75,6 +75,10 @@ object TailscaleRelay {
             .putString(KEY_CONFIG, config.toJson().toString())
             .apply()
     }
+
+    /** Hotspot addresses found by the relay service's last network scan */
+    @Volatile
+    var hotspotAddresses: List<String> = emptyList()
 
     /** Latest status JSON from the Go side (see GetStatus in tsrelay.go) */
     @Volatile

@@ -60,7 +60,7 @@ class TailscaleModule : Module() {
         }
 
         Function("getHotspotAddresses") {
-            NetworkScanner.scan(appContext.applicationContext).hotspotAddresses
+            TailscaleRelay.hotspotAddresses
         }
     }
 }

@@ -11,6 +11,7 @@ import android.content.Intent
 import android.content.IntentFilter
 import android.content.pm.ServiceInfo
 import android.net.ConnectivityManager
+import android.net.LinkProperties
 import android.net.Network
 import android.net.NetworkCapabilities
 import android.net.NetworkRequest
@@ -69,15 +70,13 @@ class TailscaleRelayService : Service() {
     // Go calls run here, one at a time and off the main thread.
     private val executor: ExecutorService = Executors.newSingleThreadExecutor()
     private var networkCallback: ConnectivityManager.NetworkCallback? = null
+    private var localNetworkCallback: ConnectivityManager.NetworkCallback? = null
 
     // Hotspot on/off doesn't change any network, but Android broadcasts it
     private val tetherReceiver = object : BroadcastReceiver() {
         override fun onReceive(context: Context, intent: Intent) = refreshAsync()
     }
     private var tetherReceiverRegistered = false
-
-    @Volatile
-    private var hotspotAddresses: List<String> = emptyList()
 
     // Only touched on the executor thread
     private var lastScanSummary: String? = null
@@ -175,20 +174,19 @@ class TailscaleRelayService : Service() {
     }
 
     private fun pushNetworkState() {
-        val snapshot = NetworkScanner.scan(this)
-        hotspotAddresses = snapshot.hotspotAddresses
+        val config = TailscaleRelay.loadConfig(this)
+        val snapshot = NetworkScanner.scan(this, probe = config.shareOnHotspot)
+        TailscaleRelay.hotspotAddresses = snapshot.hotspotAddresses
+        // Before the forwards change: a hotspot forward refuses connections
+        // to these addresses.
+        Tsrelay.setUpstreamAddresses(JSONArray(snapshot.upstreamAddresses).toString())
         Tsrelay.setInterfaces(snapshot.interfacesJson, snapshot.defaultInterface)
 
         // Log what the scan found whenever it changes, so a hotspot that
         // isn't picked up can be diagnosed from the relay log.
-        val summary = snapshot.description + "\n" + if (snapshot.hotspotAddresses.isEmpty()) {
-            "No hotspot found"
-        } else {
-            "Hotspot: ${snapshot.hotspotAddresses.joinToString(", ")}"
-        }
-        if (summary != lastScanSummary) {
-            lastScanSummary = summary
-            Tsrelay.note(summary)
+        if (snapshot.description != lastScanSummary) {
+            lastScanSummary = snapshot.description
+            Tsrelay.note(snapshot.description)
         }
     }
 
@@ -201,16 +199,17 @@ class TailscaleRelayService : Service() {
             } else {
                 config.target
             }
-            val hosts = mutableListOf("127.0.0.1")
-            if (config.shareOnHotspot) hosts += hotspotAddresses
-            for (host in hosts) {
-                for (port in config.ports) {
-                    specs.put(
-                        JSONObject()
-                            .put("listen", "$host:$port")
-                            .put("target", "$target:$port")
-                    )
+            // With sharing on, listen on every interface, because some
+            // phones don't show apps the hotspot's address. The Go side then
+            // only accepts this phone and devices on the hotspot.
+            for (port in config.ports) {
+                val spec = JSONObject().put("target", "$target:$port")
+                if (config.shareOnHotspot) {
+                    spec.put("listen", "0.0.0.0:$port").put("filter", "hotspot")
+                } else {
+                    spec.put("listen", "127.0.0.1:$port")
                 }
+                specs.put(spec)
             }
         }
         Tsrelay.setForwards(specs.toString())
@@ -236,6 +235,34 @@ class TailscaleRelayService : Service() {
             Log.w(TAG, "Couldn't watch network changes", e)
         }
 
+        // Android 15+ can report the hotspot as a local network, but only to
+        // a request that asks for one.
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.VANILLA_ICE_CREAM) {
+            val local = object : ConnectivityManager.NetworkCallback() {
+                override fun onLinkPropertiesChanged(network: Network, lp: LinkProperties) {
+                    NetworkScanner.localNetworks[network] = lp
+                    refreshAsync()
+                }
+
+                override fun onLost(network: Network) {
+                    NetworkScanner.localNetworks.remove(network)
+                    refreshAsync()
+                }
+            }
+            try {
+                cm.registerNetworkCallback(
+                    NetworkRequest.Builder()
+                        .addCapability(NetworkCapabilities.NET_CAPABILITY_LOCAL_NETWORK)
+                        .removeCapability(NetworkCapabilities.NET_CAPABILITY_INTERNET)
+                        .build(),
+                    local,
+                )
+                localNetworkCallback = local
+            } catch (e: Exception) {
+                Log.w(TAG, "Couldn't watch local networks", e)
+            }
+        }
+
         try {
             val filter = IntentFilter("android.net.conn.TETHER_STATE_CHANGED")
             if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
@@ -254,11 +281,13 @@ class TailscaleRelayService : Service() {
             tetherReceiverRegistered = false
             runCatching { unregisterReceiver(tetherReceiver) }
         }
-        val callback = networkCallback ?: return
-        networkCallback = null
-        runCatching {
-            getSystemService(ConnectivityManager::class.java)?.unregisterNetworkCallback(callback)
+        val cm = getSystemService(ConnectivityManager::class.java)
+        for (callback in listOfNotNull(networkCallback, localNetworkCallback)) {
+            runCatching { cm?.unregisterNetworkCallback(callback) }
         }
+        networkCallback = null
+        localNetworkCallback = null
+        NetworkScanner.localNetworks.clear()
     }
 
     private fun createChannel() {
@@ -336,8 +365,14 @@ class TailscaleRelayService : Service() {
                 if (config.target.isEmpty()) {
                     append(". Set the server's Tailscale address in Storyteller+.")
                 } else if (config.shareOnHotspot) {
-                    val hotspot = hotspotAddresses.firstOrNull()
-                    if (hotspot != null) append(" · e-readers: $hotspot") else append(" · hotspot off")
+                    val seen = status.optJSONArray("hotspotSeen")
+                    val hotspot = TailscaleRelay.hotspotAddresses.firstOrNull()
+                        ?: seen?.optString(0)?.takeIf { it.isNotEmpty() }
+                    if (hotspot != null) {
+                        append(" · e-readers: http://$hotspot:${config.ports.firstOrNull() ?: 8001}")
+                    } else {
+                        append(" · sharing with the hotspot")
+                    }
                 }
             }
             "NeedsLogin" -> "Log in to Tailscale in Storyteller+ settings"
