@@ -9,6 +9,7 @@ import { db, rawDb } from "@/database/db"
 import { getServer } from "@/database/servers"
 import { describeError } from "@/describeError"
 import { logger } from "@/logger"
+import { beginTransfer, endTransfer } from "@/modules/keepalive"
 import {
   type ReadiumManifest,
   Storyteller,
@@ -57,11 +58,15 @@ startAppListening({
     // user about.
     let downloadCancelled = false
 
+    const transferKey = `download.${action.meta.arg.originalArgs.bookUuid}.${action.meta.arg.originalArgs.format}`
+
     try {
       const { bookUuid, format } = action.meta.arg.originalArgs
 
       logger.debug(`Starting download for ${bookUuid} (${format})`)
       const book = (await getBook(bookUuid))!
+      // Keeps the download going if the user switches to another app
+      beginTransfer(transferKey, book.title)
       if (!book.serverUuid) {
         throw new Error(
           `Attempted to download a book that did not originate from a server`,
@@ -358,6 +363,7 @@ startAppListening({
       logger.error(`Failed to download book`)
       logger.error(describeError(e))
       const { bookUuid, format } = action.meta.arg.originalArgs
+      void deactivateKeepAwake(transferKey)
 
       await db
         .updateTable(format)
@@ -380,6 +386,8 @@ startAppListening({
       }
 
       listenerApi.subscribe()
+    } finally {
+      endTransfer(transferKey)
     }
   },
 })
