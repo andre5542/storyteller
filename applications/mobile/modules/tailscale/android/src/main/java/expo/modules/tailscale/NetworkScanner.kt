@@ -9,6 +9,7 @@ import android.net.NetworkCapabilities
 import android.os.Build
 import org.json.JSONArray
 import org.json.JSONObject
+import tsrelay.Tsrelay
 import java.net.DatagramSocket
 import java.net.Inet4Address
 import java.net.InetAddress
@@ -184,6 +185,30 @@ object NetworkScanner {
                 else -> "  tethering list: ${tethered.joinToString(", ")}\n"
             }
         )
+
+        // The kernel's own list (the SIOCGIFCONF ioctl), in case Android
+        // leaves the hotspot out of the list NetworkInterface reads but
+        // not out of this one.
+        try {
+            val list = JSONArray(Tsrelay.listIPv4Interfaces())
+            val entries = mutableListOf<String>()
+            for (i in 0 until list.length()) {
+                val entry = list.optJSONObject(i) ?: continue
+                val name = entry.optString("name")
+                val addr = entry.optString("addr")
+                entries.add("$name $addr/${entry.optInt("prefix", -1)}")
+                if (name.isEmpty() || name in upstreamNames || addr in upstreamAddrs) continue
+                if (nonTetherPrefixes.any { name.startsWith(it) }) continue
+                // A numeric address, so this doesn't look anything up
+                val ip = runCatching { InetAddress.getByName(addr) }.getOrNull()
+                if (ip is Inet4Address && ip.isSiteLocalAddress) {
+                    hotspot.putIfAbsent(addr, "kernel list, $name")
+                }
+            }
+            description.append("  kernel list: ${entries.joinToString(", ").ifEmpty { "nothing" }}\n")
+        } catch (e: Throwable) {
+            description.append("  kernel list: failed (${e.message})\n")
+        }
 
         if (probe && hotspot.isEmpty()) {
             val probed = probeHotspot(upstreamAddrs)
