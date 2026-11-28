@@ -112,21 +112,25 @@ jobs:
 
       - name: Build APK
         working-directory: applications/mobile/android
-        env:
-          STORE_PASSWORD: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
         run: |
           # The template's 2 GB heap is too small for a minified release build
           sed -i 's/^org.gradle.jvmargs=.*/org.gradle.jvmargs=-Xmx6g -XX:MaxMetaspaceSize=1g/' gradle.properties
-          args=(assembleRelease --no-daemon "-PreactNativeArchitectures=$ANDROID_ABIS")
-          if [ -n "${SIGNING_STORE:-}" ]; then
-            args+=(
-              "-Pandroid.injected.signing.store.file=$SIGNING_STORE"
-              "-Pandroid.injected.signing.store.password=$STORE_PASSWORD"
-              "-Pandroid.injected.signing.key.alias=$KEY_ALIAS"
-              "-Pandroid.injected.signing.key.password=$STORE_PASSWORD"
-            )
-          fi
-          ./gradlew "${args[@]}"
+          # Gradle signs with the template's debug key; the next step re-signs
+          # with yours (Gradle's injected signing options were ignored)
+          ./gradlew assembleRelease --no-daemon "-PreactNativeArchitectures=$ANDROID_ABIS"
+
+      - name: Sign APK with your key
+        if: env.SIGNING_STORE != ''
+        env:
+          STORE_PASSWORD: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
+        run: |
+          apk=android/app/build/outputs/apk/release/app-release.apk
+          apksigner=$(ls -d "$ANDROID_HOME"/build-tools/* | sort -V | tail -1)/apksigner
+          "$apksigner" sign \
+            --ks "$SIGNING_STORE" --ks-pass env:STORE_PASSWORD \
+            --ks-key-alias "$KEY_ALIAS" --key-pass env:STORE_PASSWORD \
+            --v4-signing-enabled false \
+            "$apk"
 
       - name: Check signature and name the APK
         env:
@@ -135,14 +139,15 @@ jobs:
           apk=android/app/build/outputs/apk/release/app-release.apk
           apksigner=$(ls -d "$ANDROID_HOME"/build-tools/* | sort -V | tail -1)/apksigner
           actual=$("$apksigner" verify --print-certs "$apk" \
-            | sed -n 's/^Signer #1 certificate SHA-256 digest: //p')
+            | grep -m1 -oE 'certificate SHA-256 digest: [0-9a-f]{64}' \
+            | awk '{print $NF}' || true)
           echo "APK certificate SHA-256: $actual"
           if [ -n "${SIGNING_STORE:-}" ]; then
             expected=$(keytool -list -v -keystore "$SIGNING_STORE" \
                 -storepass "$STORE_PASSWORD" -alias "$KEY_ALIAS" \
               | sed -n 's/^.*SHA256: //p' | tr -d ':' | tr 'A-F' 'a-f')
             if [ "$actual" != "$expected" ]; then
-              echo "::error::APK is not signed with your key (expected $expected)"
+              echo "::error::APK is not signed with your key (expected $expected, got ${actual:-nothing})"
               exit 1
             fi
             echo "SIGNED=true" >> "$GITHUB_ENV"
