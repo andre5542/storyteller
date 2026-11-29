@@ -25,6 +25,11 @@ var (
 	mdnsConn *net.UDPConn
 	mdnsErr  string                   // last listen error, logged once
 	mdnsLog  = map[string]time.Time{} // rate limits repeated log lines
+	// A socket tied to the Wi-Fi network, for direct replies to devices
+	// there: an unbound socket follows the phone's default network, which
+	// may be mobile data even while Wi-Fi is connected
+	lanReply       *net.UDPConn
+	lanReplyHandle int64
 )
 
 var mdnsGroup = [4]byte{224, 0, 0, 251}
@@ -105,6 +110,58 @@ func parseAnswerAddress(a string) (net.IPNet, bool) {
 		return net.IPNet{}, false
 	}
 	return net.IPNet{IP: ip, Mask: net.CIDRMask(prefix, 32)}, true
+}
+
+// SetLanNetworkHandle gives the Android network handle of the Wi-Fi network
+// the phone joined (Network.getNetworkHandle()), or 0 if there's none.
+// Direct mDNS replies to devices on that network go out through it.
+func SetLanNetworkHandle(handle int64) {
+	mdnsMu.Lock()
+	defer mdnsMu.Unlock()
+	if handle == lanReplyHandle {
+		return
+	}
+	if lanReply != nil {
+		lanReply.Close()
+		lanReply = nil
+	}
+	lanReplyHandle = handle
+	if handle == 0 {
+		return
+	}
+	c, err := net.ListenUDP("udp4", nil)
+	if err != nil {
+		userLogf("mdns: can't open a socket for the Wi-Fi network: %v", err)
+		return
+	}
+	rc, err := c.SyscallConn()
+	var berr error
+	if err == nil {
+		err = rc.Control(func(fd uintptr) { berr = bindSocketToNetwork(fd, handle) })
+	}
+	if err == nil {
+		err = berr
+	}
+	if err != nil {
+		c.Close()
+		userLogf("mdns: can't tie replies to the Wi-Fi network: %v", err)
+		return
+	}
+	lanReply = c
+}
+
+// replyConn returns the socket to send a direct reply from, for a device
+// answered with the given address.
+func replyConn(main *net.UDPConn, answer net.IP) *net.UDPConn {
+	if !isLanAddress(answer) {
+		return main
+	}
+	mdnsMu.Lock()
+	defer mdnsMu.Unlock()
+	if lanReply != nil {
+		return lanReply
+	}
+	return main
 }
 
 // activeMdnsName returns the name being answered, or "" when off.
@@ -238,9 +295,9 @@ func handleMDNS(c *net.UDPConn, msg []byte, src *net.UDPAddr) {
 	case src.Port != mdnsPort:
 		// A "legacy" query from a simple resolver (like lwIP on ESP32
 		// e-readers): reply directly, echoing the ID and question.
-		_, err = c.WriteToUDP(buildMDNSAnswer(q, name+".local", answer, true), src)
+		_, err = replyConn(c, answer).WriteToUDP(buildMDNSAnswer(q, name+".local", answer, true), src)
 	case q.unicast:
-		_, err = c.WriteToUDP(buildMDNSAnswer(q, name+".local", answer, false), src)
+		_, err = replyConn(c, answer).WriteToUDP(buildMDNSAnswer(q, name+".local", answer, false), src)
 	default:
 		err = sendMDNSMulticast(c, buildMDNSAnswer(q, name+".local", answer, false), answer)
 	}

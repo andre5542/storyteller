@@ -268,6 +268,7 @@ func Stop() {
 
 	closeAllForwards()
 	SetMdnsName("")
+	SetLanNetworkHandle(0)
 	if n != nil {
 		userLogf("stopping Tailscale node")
 		n.cancel()

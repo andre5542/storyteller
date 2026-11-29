@@ -185,6 +185,9 @@ class TailscaleRelayService : Service() {
         // connection came from.
         Tsrelay.setUpstreamAddresses(JSONArray(snapshot.upstreamAddresses).toString())
         Tsrelay.setLanAddresses(JSONArray(snapshot.lanAddresses).toString())
+        // Direct mDNS replies to Wi-Fi devices go out through this network,
+        // even when mobile data is the phone's default
+        Tsrelay.setLanNetworkHandle(snapshot.lanNetworkHandle)
         Tsrelay.setInterfaces(snapshot.interfacesJson, snapshot.defaultInterface)
 
         // Log what the scan found whenever it changes, so a hotspot that

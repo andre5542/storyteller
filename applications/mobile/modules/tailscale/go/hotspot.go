@@ -66,6 +66,13 @@ func SetLanAddresses(addressesJSON string) error {
 	return nil
 }
 
+// isLanAddress reports whether ip is one of the phone's Wi-Fi addresses.
+func isLanAddress(ip net.IP) bool {
+	hotspotMu.Lock()
+	defer hotspotMu.Unlock()
+	return lanAddrs[ip.String()]
+}
+
 func parseAddressSet(addressesJSON string) (map[string]bool, error) {
 	var list []string
 	if err := json.Unmarshal([]byte(addressesJSON), &list); err != nil {

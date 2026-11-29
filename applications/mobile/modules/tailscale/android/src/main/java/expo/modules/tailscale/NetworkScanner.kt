@@ -32,6 +32,8 @@ object NetworkScanner {
         /** IPv4 addresses with prefix ("a.b.c.d/24") of the Wi-Fi or Ethernet
          * networks among those: the "LAN" the relay can be shared with */
         val lanAddresses: List<String>,
+        /** Network.getNetworkHandle() of that Wi-Fi network, or 0 */
+        val lanNetworkHandle: Long,
         /** IPv4 addresses of the hotspot (or USB/Bluetooth tethering) */
         val hotspotAddresses: List<String>,
         /** For the relay log */
@@ -124,6 +126,7 @@ object NetworkScanner {
         val upstreamNames = mutableSetOf<String>()
         val upstreamAddrs = mutableSetOf<String>()
         val lanAddrs = mutableListOf<String>()
+        var lanHandle = 0L
         @Suppress("DEPRECATION")
         val networks = cm?.allNetworks.orEmpty().toList() + localNetworks.keys
         for (network in networks.distinct()) {
@@ -142,6 +145,7 @@ object NetworkScanner {
                 (caps.hasTransport(NetworkCapabilities.TRANSPORT_WIFI) ||
                     caps.hasTransport(NetworkCapabilities.TRANSPORT_ETHERNET))
             if (isLan) {
+                if (lanHandle == 0L) lanHandle = network.networkHandle
                 lp.linkAddresses.forEach { la ->
                     val addr = la.address
                     if (addr is Inet4Address) lanAddrs.add("${addr.hostAddress}/${la.prefixLength}")
@@ -240,6 +244,7 @@ object NetworkScanner {
             defaultInterface,
             upstreamAddrs.toList(),
             lanAddrs.distinct(),
+            lanHandle,
             hotspot.keys.toList(),
             "Network scan:\n" + description.toString() + result,
         )
