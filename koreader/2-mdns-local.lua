@@ -28,6 +28,16 @@ local MAX_CACHE = 30     -- seconds to remember an answer at most
 
 local cache = {} -- name -> { ip = "1.2.3.4", expires = time }
 
+-- The Kindle's firewall drops incoming UDP unless it's a reply from the
+-- address a packet went to. Answers to an mDNS question come from the device
+-- that answers, not from the multicast group the question went to, so they'd
+-- be dropped. Let in UDP from the mDNS port (until the Kindle restarts).
+local ok_device, Device = pcall(require, "device")
+if ok_device and Device:isKindle() then
+    local rule = "INPUT -i wlan0 -p udp --sport 5353 -j ACCEPT"
+    os.execute("iptables -D " .. rule .. " 2>/dev/null; iptables -I " .. rule)
+end
+
 local function u16(s, i)
     return s:byte(i) * 256 + s:byte(i + 1)
 end
@@ -120,7 +130,7 @@ http.open = function(host, port, create)
     if type(host) == "string" and host:lower():match("%.local%.?$") then
         local ip = resolve(host)
         if ip then
-            logger.dbg("mdns-local:", host, "is", ip)
+            logger.info("mdns-local:", host, "is", ip)
             host = ip
         else
             logger.warn("mdns-local: nobody answered for", host)
