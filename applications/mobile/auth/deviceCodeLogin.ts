@@ -1,4 +1,5 @@
 import { type Token } from "@/apiModels"
+import { routeServerUrl } from "@/lib/serverRoute"
 
 import { saveServerSession } from "./saveServerSession"
 
@@ -16,7 +17,7 @@ function sleep(ms: number) {
 }
 
 async function exchangeDeviceCode(serverUrl: string, deviceCode: string) {
-  const tokenUrl = new URL("/api/v2/device/token", serverUrl)
+  const tokenUrl = new URL("/api/v2/device/token", routeServerUrl(serverUrl))
   let intervalMs = 1_000
 
   for (let attempt = 0; attempt < 15; attempt += 1) {
@@ -56,11 +57,14 @@ async function exchangeDeviceCode(serverUrl: string, deviceCode: string) {
 }
 
 async function getCurrentUser(serverUrl: string, accessToken: string) {
-  const response = await fetch(new URL("/api/v2/user", serverUrl), {
-    headers: {
-      Authorization: `Bearer ${accessToken}`,
+  const response = await fetch(
+    new URL("/api/v2/user", routeServerUrl(serverUrl)),
+    {
+      headers: {
+        Authorization: `Bearer ${accessToken}`,
+      },
     },
-  })
+  )
 
   if (!response.ok) {
     throw new Error(`Failed to fetch current user: ${response.status}`)

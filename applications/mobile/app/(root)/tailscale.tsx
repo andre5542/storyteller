@@ -14,6 +14,7 @@ import { Input } from "@/components/ui/input"
 import { Switch } from "@/components/ui/switch"
 import { Text } from "@/components/ui/text"
 import { usesSystemHeader } from "@/lib/nativeChrome"
+import { refreshServerRoute } from "@/lib/serverRoute"
 import { cn } from "@/lib/utils"
 import {
   DEFAULT_RELAY_CONFIG,
@@ -352,6 +353,7 @@ export default function TailscaleRelayScreen() {
     setConfig(next)
     try {
       await relay?.setConfig(next)
+      refreshServerRoute()
     } catch (error) {
       Alert.alert(
         "Couldn't apply the relay settings",
@@ -563,6 +565,26 @@ export default function TailscaleRelayScreen() {
           <Text className="text-muted-foreground mt-1 text-sm">
             {description}
           </Text>
+          {key === "shareLocal" && config.shareLocal && (
+            <View className="border-border mt-2 w-full border-l-2 pl-4">
+              <View className="w-full flex-row items-center justify-between gap-4">
+                <Text className="shrink">Switch automatically</Text>
+                <Switch
+                  accessibilityLabel="Use the relay in Storyteller+ while it's connected"
+                  checked={config.useInApp}
+                  onCheckedChange={(value) =>
+                    void save({ ...config, useInApp: value })
+                  }
+                />
+              </View>
+              <Text className="text-muted-foreground mt-1 text-sm">
+                While the relay is connected, servers on these ports use
+                127.0.0.1 instead of their usual address (like
+                storyteller.local:{firstPort}). When it isn&rsquo;t, they use
+                their usual address again.
+              </Text>
+            </View>
+          )}
           {key === "shareOnLan" && config.shareOnLan && (
             <WifiNetworks
               config={config}
@@ -587,10 +609,11 @@ export default function TailscaleRelayScreen() {
       </Text>
       {config.shareLocal && (
         <Text className="mt-3 text-sm">
-          In Storyteller+:{" "}
+          {config.useInApp ? "Storyteller+ switches to " : "In Storyteller+: "}
           <Text className="font-mono text-sm">
             {urlFor("127.0.0.1", firstPort)}
           </Text>
+          {config.useInApp ? " while the relay is connected." : ""}
         </Text>
       )}
       {sharedOutside && status.mdnsName && (

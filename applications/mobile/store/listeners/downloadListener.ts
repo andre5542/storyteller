@@ -8,6 +8,7 @@ import { getBook, removeBookDownloads } from "@/database/books"
 import { db, rawDb } from "@/database/db"
 import { getServer } from "@/database/servers"
 import { describeError } from "@/describeError"
+import { routeServerUrl } from "@/lib/serverRoute"
 import { logger } from "@/logger"
 import { beginTransfer, endTransfer } from "@/modules/keepalive"
 import {
@@ -137,7 +138,7 @@ startAppListening({
         250,
       )
       const download = FileSystem.createDownloadResumable(
-        getDownloadUrl(server.baseUrl, bookUuid, format),
+        getDownloadUrl(routeServerUrl(server.baseUrl), bookUuid, format),
         localBookArchiveUri,
         {
           headers: {

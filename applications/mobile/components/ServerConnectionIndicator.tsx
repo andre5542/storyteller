@@ -13,8 +13,9 @@ import { Button } from "@/components/ui/button"
 import { Group } from "@/components/ui/Group"
 import { Icon } from "@/components/ui/icon"
 import { Text } from "@/components/ui/text"
+import { useServerUrl } from "@/lib/serverRoute"
 import { type RootState, useAppSelector } from "@/store/appState"
-import { useListServersQuery } from "@/store/localApi"
+import { useGetServerQuery, useListServersQuery } from "@/store/localApi"
 import {
   type ServerConnection,
   type ServerConnectionStatus,
@@ -127,10 +128,14 @@ export function ServerConnectionStatusLine({
   )
   const { status, detail } = describe(connection)
 
+  const { data: server } = useGetServerQuery({ uuid: serverUuid })
+  const serverUrl = useServerUrl(server?.baseUrl)
+  const viaRelay = !!server && serverUrl !== server.baseUrl
+
   return (
     <Group
       className="items-center gap-2"
-      accessibilityLabel={`Connection: ${LABELS[status]}${detail ? `, ${detail}` : ""}`}
+      accessibilityLabel={`Connection: ${LABELS[status]}${detail ? `, ${detail}` : ""}${viaRelay ? ", through the Tailscale relay" : ""}`}
     >
       <Icon as={ICONS[status]} size={16} className={colorClass(status)} />
       <View className="shrink">
@@ -138,6 +143,11 @@ export function ServerConnectionStatusLine({
           {LABELS[status]}
           {detail ? ` · ${detail}` : ""}
         </Text>
+        {viaRelay && (
+          <Text className="text-muted-foreground text-sm">
+            Through the Tailscale relay
+          </Text>
+        )}
       </View>
     </Group>
   )

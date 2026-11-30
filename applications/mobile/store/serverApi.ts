@@ -10,6 +10,7 @@ import { type Position } from "@storyteller/web/src/database/positions"
 import { type Status } from "@storyteller/web/src/database/statuses"
 
 import { upsertServerBooks } from "@/database/serverBooks"
+import { routeServerUrl } from "@/lib/serverRoute"
 import { type ReadiumLocator } from "@/modules/readium/src/Readium.types"
 import { type UUID } from "@/uuid"
 
@@ -49,7 +50,8 @@ export const serverApi = createApi({
     }
 
     const makeRequest = fetchBaseQuery({
-      baseUrl: new URL("/api/v2", server.baseUrl).toString(),
+      // Through the Tailscale relay when it's connected (lib/serverRoute.ts)
+      baseUrl: new URL("/api/v2", routeServerUrl(server.baseUrl)).toString(),
       async prepareHeaders(headers) {
         if (extraOptions?.auth === false) return
 

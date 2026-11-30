@@ -56,6 +56,9 @@ export type RelayConfig = {
   ports: number[]
   /** This phone's apps, at 127.0.0.1 */
   shareLocal: boolean
+  /** Storyteller+ switches servers on the forwarded ports to 127.0.0.1
+   * while the relay is connected (lib/serverRoute.ts) */
+  useInApp: boolean
   /** Devices on the Wi-Fi network the phone joined */
   shareOnLan: boolean
   /** With shareOnLan: every Wi-Fi network, not only lanNetworks */
@@ -106,6 +109,7 @@ export const DEFAULT_RELAY_CONFIG: RelayConfig = {
   target: "",
   ports: [8001, 5758],
   shareLocal: true,
+  useInApp: false,
   shareOnLan: false,
   lanAnyNetwork: false,
   lanNetworks: [],

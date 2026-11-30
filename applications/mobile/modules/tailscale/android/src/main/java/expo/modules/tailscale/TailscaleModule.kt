@@ -41,6 +41,9 @@ class TailscaleModule : Module() {
             val config = RelayConfig.fromJson(JSONObject(configJson))
             TailscaleRelay.saveConfig(context, config)
             when {
+                // Only the app reads useInApp; the relay needs no restart for it
+                config.useInApp != previous.useInApp &&
+                    config == previous.copy(useInApp = config.useInApp) -> Unit
                 !config.enabled -> TailscaleRelayService.stop(context)
                 previous.enabled -> TailscaleRelayService.refresh(context)
                 else -> TailscaleRelayService.start(context)

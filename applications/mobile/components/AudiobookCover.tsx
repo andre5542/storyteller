@@ -4,6 +4,7 @@ import { Image, type ImageStyle } from "expo-image"
 import { type StyleProp } from "react-native"
 
 import { type BookWithRelations } from "@/database/books"
+import { useServerUrl } from "@/lib/serverRoute"
 import {
   useGetServerAccessTokenQuery,
   useGetServerQuery,
@@ -27,12 +28,24 @@ export function AudiobookCover({ book, style }: Props) {
       : skipToken,
   )
 
-  const audiobookCoverUrl = book?.audiobookCoverUrl
+  // Through the Tailscale relay when it's connected (see lib/serverRoute.ts)
+  const serverUrl = useServerUrl(server?.baseUrl)
+
+  const localCoverUrl = book?.audiobookCoverUrl
     ? new URL(book.audiobookCoverUrl, documentDirectory!).toString()
-    : server && book
+    : null
+  const remoteCoverUrl =
+    !localCoverUrl && server && serverUrl && book
+      ? getCoverUrl(serverUrl, book, "audio")
+      : null
+  // Cached under the server's usual address, so the cache stays valid
+  // whichever way the cover was fetched
+  const cacheKey =
+    remoteCoverUrl && server && book
       ? getCoverUrl(server.baseUrl, book, "audio")
       : null
 
+  const audiobookCoverUrl = localCoverUrl ?? remoteCoverUrl
   if (!audiobookCoverUrl) return null
 
   return (
@@ -52,6 +65,7 @@ export function AudiobookCover({ book, style }: Props) {
       recyclingKey={book.uuid}
       source={{
         uri: audiobookCoverUrl,
+        ...(cacheKey ? { cacheKey } : {}),
         headers: { Authorization: `Bearer ${accessToken}` },
       }}
     />

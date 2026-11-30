@@ -20,6 +20,11 @@ data class RelayConfig(
     val ports: List<Int> = DEFAULT_PORTS,
     /** Accept connections from this phone (Storyteller+ uses 127.0.0.1) */
     val shareLocal: Boolean = true,
+    /**
+     * Storyteller+ itself switches servers on the forwarded ports to
+     * 127.0.0.1 while the relay is connected. Read by the app, not the relay.
+     */
+    val useInApp: Boolean = false,
     /** Accept devices on the Wi-Fi or Ethernet network the phone joined */
     val shareOnLan: Boolean = false,
     /** With shareOnLan: on every Wi-Fi network, not only [lanNetworks] */
@@ -46,6 +51,7 @@ data class RelayConfig(
         .put("target", target)
         .put("ports", JSONArray(ports))
         .put("shareLocal", shareLocal)
+        .put("useInApp", useInApp)
         .put("shareOnLan", shareOnLan)
         .put("lanAnyNetwork", lanAnyNetwork)
         .put("lanNetworks", JSONArray(lanNetworks))
@@ -67,6 +73,7 @@ data class RelayConfig(
                 target = json.optString("target", "").trim(),
                 ports = ports,
                 shareLocal = json.optBoolean("shareLocal", true),
+                useInApp = json.optBoolean("useInApp", false),
                 shareOnLan = json.optBoolean("shareOnLan", false),
                 lanAnyNetwork = json.optBoolean("lanAnyNetwork", false),
                 lanNetworks = json.optJSONArray("lanNetworks")?.let { array ->
