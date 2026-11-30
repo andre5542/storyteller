@@ -27,6 +27,9 @@ upstream Storyteller, unchanged.
   Logging out removes only that server's books.
 - **Playback speed button** in Android Auto and the media notification.
 - **Downloads continue in the background**, with a notification.
+- **Books with commas in their file names open.** Upstream shows "Web page not
+  available" after the cover for Calibre-split books named like
+  `Author,First-Title_split_000.html`.
 - **Tailscale relay**, so the app and your e-readers reach the server from
   anywhere. See [Tailscale relay](#tailscale-relay).
 
