@@ -21,18 +21,80 @@ upstream Storyteller, unchanged.
 - **Server connection indicator**: a cloud icon in the library header, and a
   status line per server in Settings.
 - **Edit a server's address** without losing the login, books or downloads.
-  Logging out of a server only removes that server's books (upstream could
-  wipe the whole library).
+  Logging out of a server only removes that server's books (upstream could wipe
+  the whole library).
 - **Playback speed button** in Android Auto and the media notification.
 - **Downloads keep going in the background**, with a notification, instead of
   failing with "Software caused connection abort".
 - **Built-in Tailscale relay** (Settings > Tailscale relay): the app joins your
-  tailnet by itself and forwards chosen ports to your server, so the app works
-  without the Tailscale VPN, and e-readers on the phone's hotspot (Kindle with
-  KOReader, Xteink...) can sync through the phone.
+  tailnet by itself and forwards your server's port, so the app works without
+  the Tailscale app, and e-readers on the phone's hotspot or an allowed Wi-Fi
+  network, like a Kindle with KOReader, can sync through the phone. See
+  [Tailscale relay](#tailscale-relay).
 
-It installs as **Storyteller+** (`io.github.andre5542.storyteller`), next to
-the Play Store app.
+It installs as **Storyteller+** (`io.github.andre5542.storyteller`), next to the
+Play Store app.
+
+## Tailscale relay
+
+```mermaid
+flowchart LR
+  subgraph away["Hotspot, or a Wi-Fi network you allow"]
+    kindle["Kindle with KOReader<br/>http://storyteller.local:8001"]
+  end
+  subgraph phone["Phone"]
+    relay["Storyteller+ relay<br/>answers storyteller.local"]
+  end
+  subgraph home["Home"]
+    server["Storyteller server :8001"]
+  end
+  kindle --> relay
+  relay == "Tailscale, encrypted" ==> server
+```
+
+Storyteller+ can join your tailnet by itself and pass connections through to
+your server. The app then works without the Tailscale app, and e-readers on the
+phone's hotspot, or on a Wi-Fi network you allow, reach the server at
+`http://storyteller.local:8001` without running Tailscale themselves.
+
+- It forwards only the server and ports you set (`8001` for Storyteller),
+  nothing else on your tailnet.
+- You choose who can connect: this phone, the hotspot, and Wi-Fi networks you
+  allow by name. Mobile data and VPNs never are.
+- Allowing Wi-Fi networks by name needs location access, because Android only
+  shows Wi-Fi names to apps that have it. The relay never reads your location.
+- If another device already answers `storyteller.local` on a network (your
+  server at home, for example), the phone leaves the name to it there.
+
+### Set up the phone
+
+1. Open **Settings > Tailscale relay**, turn it on and log in to Tailscale.
+2. Enter your server's Tailscale address (IP or MagicDNS name) and save.
+3. Under **Who can use it**, turn on **Hotspot**. For Wi-Fi, turn on **Wi-Fi
+   network**, join the network, and tap **Share on "network name"**.
+4. In the Tailscale admin console, turn off key expiry for `storyteller-relay`.
+
+### Set up a Kindle
+
+You need a jailbroken Kindle with KOReader
+([guide](https://kindlemodding.org/)).
+
+1. Install the
+   [Storyteller plugin](https://github.com/xrishox/Storyteller-Koreader-Plugin)
+   in `koreader/plugins/`.
+2. Copy [`koreader/2-mdns-local.lua`](../koreader/2-mdns-local.lua) to
+   `koreader/patches/` and restart KOReader. The Kindle can't look up `.local`
+   names without it.
+3. In the plugin's settings, set the server to `http://storyteller.local:8001`
+   and log in with your Storyteller account. Use `http://`, not `https://`.
+4. Optional: add `http://storyteller.local:8001/opds/v1` as an OPDS catalog,
+   with the same login, to browse the library.
+5. Join the phone's hotspot (or an allowed Wi-Fi network) on the Kindle, then
+   download a book from the plugin and read.
+
+At home, without the phone, point `storyteller.local` at the server itself, for
+example with Avahi on the server:
+`avahi-publish -a -R storyteller.local <server's home IP>`.
 
 ## Install
 
