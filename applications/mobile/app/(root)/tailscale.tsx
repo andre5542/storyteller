@@ -74,18 +74,17 @@ const SHARING = [
   {
     key: "shareLocal",
     title: "This phone",
-    description: "Storyteller+ itself, at 127.0.0.1.",
+    description: "Storyteller+ on this phone.",
   },
   {
     key: "shareOnLan",
     title: "Wi-Fi network",
-    description:
-      "Devices on the same Wi-Fi as this phone, like an e-reader at a friend's place. Only on the networks you allow.",
+    description: "Devices on the same Wi-Fi, on networks you allow.",
   },
   {
     key: "shareOnHotspot",
     title: "Hotspot",
-    description: "Devices connected to this phone's hotspot.",
+    description: "Devices on this phone's hotspot.",
   },
 ] as const
 
@@ -135,9 +134,9 @@ function WifiNetworks({
 }: WifiNetworksProps) {
   async function allowLocation() {
     const result = await PermissionsAndroid.request(FINE_LOCATION, {
-      title: "See the Wi-Fi network's name",
+      title: "Allow location to see Wi-Fi names",
       message:
-        "Android only tells apps which Wi-Fi network the phone is on if they have location access. The relay uses the name to share only on the networks you allow, and never reads where you are. Choose Precise.",
+        "Android shows Wi-Fi names only to apps with location access. The relay uses the name to check that a network is allowed and never uses your location. Choose Precise.",
       buttonPositive: "Continue",
     })
     if (result === PermissionsAndroid.RESULTS.NEVER_ASK_AGAIN) {
@@ -148,9 +147,9 @@ function WifiNetworks({
 
   async function allowAllTheTime() {
     const result = await PermissionsAndroid.request(BACKGROUND_LOCATION, {
-      title: "Keep the allowlist working after a restart",
+      title: "Allow location all the time?",
       message:
-        "With location allowed all the time, the relay can see the Wi-Fi network's name after the phone restarts, before you open Storyteller+.",
+        "Then the relay can check the Wi-Fi name after the phone restarts, before you open Storyteller+.",
       buttonPositive: "Continue",
     })
     if (result === PermissionsAndroid.RESULTS.NEVER_ASK_AGAIN) {
@@ -167,15 +166,12 @@ function WifiNetworks({
   return (
     <View className="border-border mt-2 w-full border-l-2 pl-4">
       {!onLan ? (
-        <Text className="text-muted-foreground text-sm">
-          Not on Wi-Fi right now.
-        </Text>
+        <Text className="text-muted-foreground text-sm">Not on Wi-Fi.</Text>
       ) : wifiName ? (
         <>
           <Text className="text-sm">
-            {lanShared ? "Shared on " : "Not shared on "}
-            {current}
-            {lanShared ? " now." : "."}
+            {lanShared ? "Sharing on " : "Not sharing on "}
+            {current}.
           </Text>
           {!lanShared && !config.lanAnyNetwork && (
             <Button
@@ -190,13 +186,13 @@ function WifiNetworks({
           )}
         </>
       ) : config.lanAnyNetwork ? (
-        <Text className="text-sm">Shared on this Wi-Fi now.</Text>
+        <Text className="text-sm">Sharing on this Wi-Fi.</Text>
       ) : canSeeName ? (
         <>
           <Text className="text-muted-foreground text-sm">
-            Android hides this Wi-Fi&rsquo;s name, so the relay isn&rsquo;t
-            shared on it. Turn on Location in the phone&rsquo;s quick settings,
-            and check that Storyteller+ has Precise location.
+            Android is hiding this network&rsquo;s name, so the relay
+            isn&rsquo;t shared on it. Turn on Location and give Storyteller+
+            Precise location.
           </Text>
           <Button
             className="mt-2"
@@ -209,9 +205,9 @@ function WifiNetworks({
       ) : (
         <>
           <Text className="text-muted-foreground text-sm">
-            Android only tells apps which Wi-Fi network the phone is on if they
-            have location access. The relay uses the name to share only on the
-            networks you allow, and never reads where you are.
+            To share only on networks you allow, the relay needs the Wi-Fi name,
+            which Android shows only with location access. Your location is
+            never used.
           </Text>
           <Button
             className="mt-2"
@@ -228,7 +224,7 @@ function WifiNetworks({
           <Text className="mt-4 text-sm">Allowed networks</Text>
           {allowed.length === 0 ? (
             <Text className="text-muted-foreground mt-1 text-sm">
-              None yet. Join a Wi-Fi network, then share on it above.
+              None yet. Join a network, then tap Share above.
             </Text>
           ) : (
             allowed.map((name) => (
@@ -259,9 +255,8 @@ function WifiNetworks({
             allowed.length > 0 && (
               <>
                 <Text className="text-muted-foreground mt-3 text-sm">
-                  After the phone restarts, the relay sees the network&rsquo;s
-                  name only once you open Storyteller+, unless location is
-                  allowed all the time.
+                  After a restart, sharing waits until you open Storyteller+,
+                  unless location is allowed all the time.
                 </Text>
                 <Button
                   className="mt-2"
@@ -286,9 +281,8 @@ function WifiNetworks({
         />
       </View>
       <Text className="text-muted-foreground mt-1 text-sm">
-        Shares on every Wi-Fi this phone joins. Anyone on that Wi-Fi can reach
-        your server&rsquo;s login page, so leave this off if you use public
-        Wi-Fi.
+        Shares on every Wi-Fi this phone joins, so anyone on it can reach your
+        server&rsquo;s login page. Leave off on public Wi-Fi.
       </Text>
     </View>
   )
@@ -477,9 +471,8 @@ export default function TailscaleRelayScreen() {
       <ScreenBackButton fallback="/settings" />
 
       <Text variant="p" className="text-sm">
-        Runs Tailscale inside Storyteller+ and passes connections through to
-        your server, so this app works without the Tailscale VPN, and e-readers
-        on your phone&rsquo;s hotspot or Wi-Fi can sync too.
+        Connects Storyteller+ to your server through Tailscale, without the
+        Tailscale app. E-readers on your hotspot or Wi-Fi can use it too.
       </Text>
 
       <View className="mt-4 w-full flex-row items-center justify-between gap-4">
@@ -539,8 +532,8 @@ export default function TailscaleRelayScreen() {
         onChangeText={setPortsText}
       />
       <Text className="text-muted-foreground mx-2 mt-2 text-sm">
-        Each port goes to the same port on the server: 8001 for Storyteller,
-        5758 for KOSync (BookBridge).
+        Each goes to the same port on the server: 8001 for Storyteller, 5758 for
+        KOSync (BookBridge).
       </Text>
       <Button
         className="mt-3"
@@ -585,8 +578,8 @@ export default function TailscaleRelayScreen() {
         </View>
       ))}
       <Text className="text-muted-foreground mt-3 text-sm">
-        Devices can only reach these ports on your server. Mobile data and VPNs
-        are never shared.
+        Only these ports on your server are reachable. Never shared over mobile
+        data or VPNs.
       </Text>
 
       <Text variant="h3" className="mt-8">
@@ -613,16 +606,15 @@ export default function TailscaleRelayScreen() {
             </Text>
           ))}
           <Text className="text-muted-foreground mt-1 text-sm">
-            This name works on the Wi-Fi network and the hotspot, whichever you
-            share, and stays the same when the phone&rsquo;s address changes.
-            Devices that can&rsquo;t look up .local names need an address below.
+            Works on every network you share, even when the phone&rsquo;s
+            address changes. Devices that can&rsquo;t use .local names need an
+            address below.
           </Text>
           {(status.mdnsDeferred ?? []).length > 0 && (
             <Text className="text-muted-foreground mt-1 text-sm">
-              {(status.mdnsDeferred ?? []).join(", ")} also answers{" "}
-              {status.mdnsName}.local (probably your server), so the phone
-              leaves the name to it on that network. Devices there reach the
-              server directly.
+              {(status.mdnsDeferred ?? []).join(", ")} already answers{" "}
+              {status.mdnsName}.local here (probably your server), so the phone
+              stays quiet on this network and devices reach the server directly.
             </Text>
           )}
         </View>
@@ -646,20 +638,19 @@ export default function TailscaleRelayScreen() {
           ))
         ) : (
           <Text className="text-muted-foreground mt-2 text-sm">
-            Android doesn&rsquo;t show this app the hotspot&rsquo;s address, but
-            the relay still accepts devices on it. Use the name above, or look
-            up the gateway (or router) address in the device&rsquo;s Wi-Fi
-            details and use{" "}
+            Android doesn&rsquo;t tell the app the hotspot&rsquo;s address, but
+            devices on it can still connect. Use the name above, or the gateway
+            address from the device&rsquo;s Wi-Fi details:{" "}
             <Text className="font-mono text-sm">
               {"http://<gateway>:" + String(firstPort)}
             </Text>
-            . The address shows up here once a device has connected.
+            . It shows here once a device connects.
           </Text>
         ))}
       {!config.shareOnHotspot && hotspot.length > 0 && (
         <Text className="text-muted-foreground mt-2 text-sm">
-          Your hotspot is on ({hotspot.join(", ")}). Turn on sharing with the
-          hotspot above so devices on it can use the relay.
+          Your hotspot is on ({hotspot.join(", ")}). Turn on Hotspot above to
+          let its devices use the relay.
         </Text>
       )}
 
@@ -700,10 +691,9 @@ export default function TailscaleRelayScreen() {
         Tailscale account
       </Text>
       <Text className="text-muted-foreground mt-2 text-sm">
-        This phone joins your tailnet as its own device, storyteller-relay. In
-        the Tailscale admin console, turn off key expiry for it so it stays
-        logged in. For extra safety, tag it and allow it to reach only these
-        ports on your server.
+        This phone joins your tailnet as storyteller-relay. Turn off key expiry
+        for it in the Tailscale admin console so it stays logged in. Optional:
+        tag it and limit it to these ports with an access rule.
       </Text>
       {canLogOut && (
         <Button className="mt-3" variant="outline" onPress={logOut}>
@@ -722,7 +712,7 @@ export default function TailscaleRelayScreen() {
         onChangeText={setAuthKeyText}
       />
       <Text className="text-muted-foreground mx-2 mt-2 text-sm">
-        Instead of logging in with the browser. Only used the first time.
+        Use instead of the browser login. Only needed the first time.
       </Text>
       {authKeyText.trim() !== config.authKey && (
         <Button

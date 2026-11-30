@@ -11,26 +11,24 @@
 
 ## What's different
 
-All changes are in the Android app (`applications/mobile`); the server is
+All changes are in the Android app (`applications/mobile`). The server is
 upstream Storyteller, unchanged.
 
-- **Background sync while listening**: with the screen off (and in Android
-  Auto), the position is saved and synced about once a minute, on pause, and
-  when leaving the app. Before playback starts, the app checks the server so
-  newer progress from an e-reader wins.
-- **Server connection indicator**: a cloud icon in the library header, and a
-  status line per server in Settings.
+- **Library for big collections** (home > All books): sort by title, author,
+  date added or last read; filter by reading status or "On device"; switch
+  between covers and a compact list; jump with an A–Z bar. Collections, series,
+  authors, narrators and tags each have their own A–Z list.
+- **Background sync while listening**: the position syncs about once a minute,
+  on pause and when you leave the app, also with the screen off and in Android
+  Auto. Before playback starts, newer progress from an e-reader wins.
+- **Server status**: a cloud icon in the library header, and a line per server
+  in Settings.
 - **Edit a server's address** without losing the login, books or downloads.
-  Logging out of a server only removes that server's books (upstream could wipe
-  the whole library).
+  Logging out removes only that server's books.
 - **Playback speed button** in Android Auto and the media notification.
-- **Downloads keep going in the background**, with a notification, instead of
-  failing with "Software caused connection abort".
-- **Built-in Tailscale relay** (Settings > Tailscale relay): the app joins your
-  tailnet by itself and forwards your server's port, so the app works without
-  the Tailscale app, and e-readers on the phone's hotspot or an allowed Wi-Fi
-  network, like a Kindle with KOReader, can sync through the phone. See
-  [Tailscale relay](#tailscale-relay).
+- **Downloads continue in the background**, with a notification.
+- **Tailscale relay**, so the app and your e-readers reach the server from
+  anywhere. See [Tailscale relay](#tailscale-relay).
 
 It installs as **Storyteller+** (`io.github.andre5542.storyteller`), next to the
 Play Store app.
@@ -52,48 +50,44 @@ flowchart LR
   relay == "Tailscale, encrypted" ==> server
 ```
 
-Storyteller+ can join your tailnet by itself and pass connections through to
-your server. The app then works without the Tailscale app, and e-readers on the
-phone's hotspot, or on a Wi-Fi network you allow, reach the server at
-`http://storyteller.local:8001` without running Tailscale themselves.
+The app joins your tailnet itself and passes connections to your server. The app
+then needs no Tailscale app, and e-readers on the phone's hotspot or an allowed
+Wi-Fi network reach the server at `http://storyteller.local:8001`.
 
-- It forwards only the server and ports you set (`8001` for Storyteller),
-  nothing else on your tailnet.
-- You choose who can connect: this phone, the hotspot, and Wi-Fi networks you
-  allow by name. Mobile data and VPNs never are.
-- Allowing Wi-Fi networks by name needs location access, because Android only
-  shows Wi-Fi names to apps that have it. The relay never reads your location.
-- If another device already answers `storyteller.local` on a network (your
-  server at home, for example), the phone leaves the name to it there.
+- Only the ports you set (`8001`) on the one server you set are reachable.
+  Mobile data and VPN networks never get access.
+- Allowing a Wi-Fi network needs location access: Android shows Wi-Fi names only
+  to apps that have it. The relay never uses your location.
+- Where another device already answers `storyteller.local` (your server at home,
+  say), the phone stays quiet.
 
 ### Set up the phone
 
-1. Open **Settings > Tailscale relay**, turn it on and log in to Tailscale.
-2. Enter your server's Tailscale address (IP or MagicDNS name) and save.
+1. **Settings > Tailscale relay**: turn it on and log in to Tailscale.
+2. Enter the server's Tailscale IP or MagicDNS name, and save.
 3. Under **Who can use it**, turn on **Hotspot**. For Wi-Fi, turn on **Wi-Fi
-   network**, join the network, and tap **Share on "network name"**.
+   network**, join the network and tap **Share on "name"**.
 4. In the Tailscale admin console, turn off key expiry for `storyteller-relay`.
 
 ### Set up a Kindle
 
-You need a jailbroken Kindle with KOReader
-([guide](https://kindlemodding.org/)).
+Needs a jailbroken Kindle with KOReader ([guide](https://kindlemodding.org/)).
 
 1. Install the
    [Storyteller plugin](https://github.com/xrishox/Storyteller-Koreader-Plugin)
    in `koreader/plugins/`.
 2. Copy [`koreader/2-mdns-local.lua`](../koreader/2-mdns-local.lua) to
-   `koreader/patches/` and restart KOReader. The Kindle can't look up `.local`
-   names without it.
-3. In the plugin's settings, set the server to `http://storyteller.local:8001`
-   and log in with your Storyteller account. Use `http://`, not `https://`.
-4. Optional: add `http://storyteller.local:8001/opds/v1` as an OPDS catalog,
-   with the same login, to browse the library.
-5. Join the phone's hotspot (or an allowed Wi-Fi network) on the Kindle, then
-   download a book from the plugin and read.
+   `koreader/patches/` and restart KOReader. It lets the Kindle find `.local`
+   names.
+3. In the plugin, set the server to `http://storyteller.local:8001` (`http`, not
+   `https`) and log in.
+4. Join the phone's hotspot or an allowed Wi-Fi network, then download a book
+   from the plugin.
 
-At home, without the phone, point `storyteller.local` at the server itself, for
-example with Avahi on the server:
+Optional: add `http://storyteller.local:8001/opds/v1` as an OPDS catalog, with
+the same login, to browse the library.
+
+At home without the phone, publish the name from the server instead, for example
 `avahi-publish -a -R storyteller.local <server's home IP>`.
 
 ## Install
