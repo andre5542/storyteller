@@ -1,6 +1,7 @@
 import { useLocalSearchParams } from "expo-router"
 import { useMemo } from "react"
 
+import { LIBRARY_SORTS } from "@/components/BookBrowser"
 import { BookGrid } from "@/components/BookGrid"
 import { type BookWithRelations } from "@/database/books"
 import { useListBooksQuery } from "@/store/localApi"
@@ -118,5 +119,13 @@ export default function ShelfScreen() {
     [filterFn, books],
   )
 
-  return <BookGrid title={title} books={filteredBooks} />
+  return (
+    <BookGrid
+      title={title}
+      books={filteredBooks}
+      sorts={["default", ...LIBRARY_SORTS]}
+      defaultSortLabel="Shelf order"
+      sortKey={`shelf.${type}`}
+    />
+  )
 }

@@ -25,7 +25,9 @@ import { Text } from "@/components/ui/text"
 import { type BookWithRelations } from "@/database/books"
 import { type Collection } from "@/database/collections"
 import { useIsFocused } from "@/hooks/useIsFocused"
+import { preloadLibraryPrefs } from "@/hooks/useLibraryPrefs"
 import { useListAllServerBooks } from "@/hooks/useListAllServerBooks"
+import { groupBooks } from "@/lib/library"
 import { bookImported } from "@/store/actions"
 import { useAppDispatch } from "@/store/appState"
 import {
@@ -42,6 +44,14 @@ import {
 
 const EMPTY_BOOKS: BookWithRelations[] = []
 const EMPTY_COLLECTIONS: Collection[] = []
+
+const BROWSE_LINKS = [
+  { tab: "books", label: "All books" },
+  { tab: "collection", label: "Collections" },
+  { tab: "series", label: "Series" },
+  { tab: "author", label: "Authors" },
+  { tab: "narrator", label: "Narrators" },
+] as const
 
 async function pickBookFile() {
   const result = await DocumentPicker.getDocumentAsync({
@@ -97,26 +107,21 @@ export default function Home() {
 
   const recentlyAdded = useMemo(() => filterRecentlyAdded(books), [books])
 
-  const booksByCollection = useMemo(
-    () =>
-      Object.fromEntries(
-        collections.map((collection) => [
-          collection.uuid,
-          books
-            .filter((book) =>
-              book.collections.some((c) => c.uuid === collection.uuid),
-            )
-            .sort(
-              (a, b) =>
-                new Date(b.createdAt).valueOf() -
-                new Date(a.createdAt).valueOf(),
-            ),
-        ]),
-      ),
-    [books, collections],
-  )
+  // One pass over the library instead of one pass per collection
+  const booksByCollection = useMemo(() => {
+    const byUuid = new Map<string, BookWithRelations[]>()
+    for (const group of groupBooks(recentlyAdded, "collection")) {
+      byUuid.set(group.uuid, group.books)
+    }
+    return byUuid
+  }, [recentlyAdded])
 
   const scrollViewRef = useRef<ScrollViewInstance>(null)
+
+  // Read the saved grid/list and sort choices before a list screen opens
+  useEffect(() => {
+    void preloadLibraryPrefs()
+  }, [])
 
   return (
     <View className="pt-safe flex-1 items-center gap-2 bg-transparent">
@@ -158,6 +163,11 @@ export default function Home() {
               },
             },
             {
+              id: "library",
+              title: "Library",
+              onPress: () => router.push("/library"),
+            },
+            {
               id: "settings",
               title: "Settings",
               onPress: () => router.push("/settings"),
@@ -186,6 +196,28 @@ export default function Home() {
           />
         }
       >
+        {books.length > 0 && (
+          <ScrollView
+            horizontal
+            showsHorizontalScrollIndicator={false}
+            contentContainerClassName="gap-2 pr-6"
+          >
+            {BROWSE_LINKS.map(({ tab, label }) => (
+              <Link
+                key={tab}
+                asChild
+                href={{ pathname: "/library", params: { tab } }}
+              >
+                <Pressable
+                  accessibilityRole="link"
+                  className="border-border active:bg-secondary rounded-full border px-3 py-1"
+                >
+                  <Text className="text-sm">{label}</Text>
+                </Pressable>
+              </Link>
+            ))}
+          </ScrollView>
+        )}
         <Shelf
           label="On this device"
           books={onDevice}
@@ -224,7 +256,7 @@ export default function Home() {
           <Shelf
             key={collection.uuid}
             label={collection.name}
-            books={booksByCollection[collection.uuid] ?? []}
+            books={booksByCollection.get(collection.uuid) ?? EMPTY_BOOKS}
             href={{
               pathname: "/collection/[uuid]",
               params: {

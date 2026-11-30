@@ -47,6 +47,9 @@ export function AudiobookCover({ book, style }: Props) {
       ]}
       alt=""
       aria-hidden
+      // Lists recycle cover views; without a key a reused view keeps showing
+      // the previous book's cover until the new one has loaded.
+      recyclingKey={book.uuid}
       source={{
         uri: audiobookCoverUrl,
         headers: { Authorization: `Bearer ${accessToken}` },

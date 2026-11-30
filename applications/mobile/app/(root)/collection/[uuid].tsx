@@ -1,6 +1,7 @@
 import { useLocalSearchParams } from "expo-router"
 import { useMemo } from "react"
 
+import { LIBRARY_SORTS } from "@/components/BookBrowser"
 import { BookGrid } from "@/components/BookGrid"
 import { type BookWithRelations } from "@/database/books"
 import { useGetCollectionQuery, useListBooksQuery } from "@/store/localApi"
@@ -26,5 +27,13 @@ export default function CollectionScreen() {
 
   if (!collection) return null
 
-  return <BookGrid title={collection.name} books={booksByCollection} />
+  return (
+    <BookGrid
+      title={collection.name}
+      books={booksByCollection}
+      sorts={LIBRARY_SORTS}
+      sortKey="collection"
+      showFilters
+    />
+  )
 }

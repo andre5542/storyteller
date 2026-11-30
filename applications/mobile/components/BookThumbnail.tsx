@@ -1,17 +1,11 @@
-import { Link, useRouter } from "expo-router"
+import { Link } from "expo-router"
 import { BookOpen, Headphones } from "lucide-react-native"
 import { Pressable, View, type ViewStyle } from "react-native"
 
 import { type BookWithRelations } from "@/database/books"
-import { useAvailableFormats } from "@/hooks/useAvailableFormats"
+import { useBookMenuActions } from "@/hooks/useBookMenuActions"
 import { useDownloadedFormats } from "@/hooks/useDownloadedFormats"
 import { cn } from "@/lib/utils"
-import {
-  useDeleteBookMutation,
-  useDownloadBookMutation,
-  useListStatusesQuery,
-  useUpdateStatusMutation,
-} from "@/store/localApi"
 
 import { AudiobookCover } from "./AudiobookCover"
 import { DownloadingIndicator } from "./DownloadingIndicator"
@@ -20,7 +14,7 @@ import { Stack } from "./ui/Stack"
 import { Button } from "./ui/button"
 import { Icon } from "./ui/icon"
 import { ReadaloudIcon } from "./ui/icon-readaloud"
-import { Menu, type MenuAction } from "./ui/menu"
+import { Menu } from "./ui/menu"
 import { Text } from "./ui/text"
 
 const DEFAULT_THUMBNAIL_WIDTH = 116
@@ -35,124 +29,11 @@ export function BookThumbnail({
   book,
   width = DEFAULT_THUMBNAIL_WIDTH,
 }: Props) {
-  const router = useRouter()
   const height = Math.round(width * THUMBNAIL_HEIGHT_RATIO)
   const titleFontSize = Math.max(11, Math.min(16, Math.round(width * 0.11)))
   const authorFontSize = Math.max(10, Math.min(14, Math.round(width * 0.1)))
 
-  const downloadedFormats = useDownloadedFormats(book)
-  const availableFormats = useAvailableFormats(book)
-
-  const audioOnly =
-    !downloadedFormats.includes("ebook") &&
-    !downloadedFormats.includes("readaloud")
-
-  const [downloadBook] = useDownloadBookMutation()
-  const [deleteBook] = useDeleteBookMutation()
-
-  const { data: statuses } = useListStatusesQuery()
-
-  const [updateStatus] = useUpdateStatusMutation()
-  function openBookDetails() {
-    router.push({
-      pathname: "/book/[uuid]",
-      params: { uuid: book.uuid },
-    })
-  }
-
-  const statusActions: MenuAction[] =
-    statuses
-      ?.filter((status) => status.uuid !== book.status?.uuid)
-      .map((status) => ({
-        id: `status-${status.uuid}`,
-        title: `Move to "${status.name}"`,
-        onPress: () => {
-          updateStatus({
-            bookUuid: book.uuid,
-            statusUuid: status.uuid,
-          })
-        },
-      })) ?? []
-
-  const menuActions: MenuAction[] = [
-    {
-      id: "book-details",
-      title: "Book details",
-      onPress: openBookDetails,
-    },
-    ...(downloadedFormats.length
-      ? [
-          {
-            id: "open-book",
-            title: audioOnly ? "Play audiobook" : "Open book",
-            onPress: () => {
-              router.push({
-                pathname: audioOnly ? "/listen/[uuid]" : "/read/[uuid]",
-                params: {
-                  uuid: book.uuid,
-                  format: audioOnly
-                    ? "audiobook"
-                    : downloadedFormats.includes("readaloud")
-                      ? "readaloud"
-                      : "ebook",
-                },
-              })
-            },
-          },
-        ]
-      : []),
-    ...(statusActions.length
-      ? [
-          {
-            id: "reading-status",
-            title: "Reading status",
-            subactions: statusActions,
-          },
-        ]
-      : []),
-    ...(availableFormats.length
-      ? [
-          {
-            id: "downloads",
-            title: "Downloads",
-            subactions: availableFormats.map((format) => {
-              const isDownloaded = downloadedFormats.includes(format)
-              const unavailable =
-                format !== "readaloud" &&
-                downloadedFormats.includes("readaloud")
-
-              return {
-                id: `download-${format}`,
-                title: isDownloaded
-                  ? `Remove ${format}`
-                  : `${format[0]?.toUpperCase()}${format.slice(1)}`,
-                ...(isDownloaded
-                  ? { attributes: { destructive: true } }
-                  : unavailable
-                    ? { attributes: { disabled: true } }
-                    : {}),
-                onPress: () => {
-                  if (unavailable) return
-
-                  if (isDownloaded) {
-                    deleteBook({
-                      bookUuid: book.uuid,
-                      format,
-                      deleteRecord: book.serverUuid === null,
-                    })
-                    return
-                  }
-                  downloadBook({
-                    bookUuid: book.uuid,
-                    format,
-                  })
-                },
-              }
-            }),
-          },
-        ]
-      : []),
-  ]
+  const menuActions = useBookMenuActions(book)
 
   const cover = (
     <Stack

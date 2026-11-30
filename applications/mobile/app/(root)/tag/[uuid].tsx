@@ -1,6 +1,7 @@
 import { useLocalSearchParams } from "expo-router"
 import { useMemo } from "react"
 
+import { LIBRARY_SORTS } from "@/components/BookBrowser"
 import { BookGrid } from "@/components/BookGrid"
 import { type BookWithRelations } from "@/database/books"
 import { useGetTagQuery, useListBooksQuery } from "@/store/localApi"
@@ -24,5 +25,13 @@ export default function TagScreen() {
 
   if (!tag) return null
 
-  return <BookGrid title={tag.name} books={booksWithTag} />
+  return (
+    <BookGrid
+      title={tag.name}
+      books={booksWithTag}
+      sorts={LIBRARY_SORTS}
+      sortKey="tag"
+      showFilters
+    />
+  )
 }

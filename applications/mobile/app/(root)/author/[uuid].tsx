@@ -3,6 +3,7 @@ import { useMemo } from "react"
 
 import { BookGrid } from "@/components/BookGrid"
 import { type BookWithRelations } from "@/database/books"
+import { sortBySeries } from "@/lib/library"
 import { useGetCreatorQuery, useListBooksQuery } from "@/store/localApi"
 import { type UUID } from "@/uuid"
 
@@ -17,8 +18,10 @@ export default function AuthorScreen() {
   const booksByAuthor = useMemo(
     () =>
       author
-        ? books.filter((book) =>
-            book.authors.some((a) => a.uuid === author.uuid),
+        ? sortBySeries(
+            books.filter((book) =>
+              book.authors.some((a) => a.uuid === author.uuid),
+            ),
           )
         : [],
     [author, books],
@@ -26,5 +29,14 @@ export default function AuthorScreen() {
 
   if (!author) return null
 
-  return <BookGrid title={author.name} books={booksByAuthor} />
+  return (
+    <BookGrid
+      title={author.name}
+      books={booksByAuthor}
+      sorts={["default", "title", "added", "recent"]}
+      defaultSortLabel="By series"
+      sortKey="author"
+      showFilters
+    />
+  )
 }
