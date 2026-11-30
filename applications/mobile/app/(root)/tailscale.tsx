@@ -80,7 +80,7 @@ const SHARING = [
     key: "shareOnLan",
     title: "Wi-Fi network",
     description:
-      "Devices on the same Wi-Fi as this phone, like an e-reader at home. Anyone on that Wi-Fi can reach your server's login page, so leave this off on public Wi-Fi.",
+      "Devices on the same Wi-Fi as this phone, like an e-reader at a friend's place. Only on the networks you allow.",
   },
   {
     key: "shareOnHotspot",
@@ -93,6 +93,207 @@ function urlFor(host: string, port: number) {
   return `http://${host}:${port}`
 }
 
+const FINE_LOCATION = PermissionsAndroid.PERMISSIONS.ACCESS_FINE_LOCATION
+const BACKGROUND_LOCATION =
+  PermissionsAndroid.PERMISSIONS.ACCESS_BACKGROUND_LOCATION
+// "Allow all the time" exists from Android 10
+const HAS_BACKGROUND_LOCATION =
+  Platform.OS === "android" && Number(Platform.Version) >= 29
+
+async function hasPermission(
+  permission: Parameters<typeof PermissionsAndroid.check>[0],
+) {
+  try {
+    return await PermissionsAndroid.check(permission)
+  } catch {
+    return false
+  }
+}
+
+type WifiNetworksProps = {
+  config: RelayConfig
+  save: (config: RelayConfig) => Promise<void>
+  /** The phone is on Wi-Fi (or Ethernet) */
+  onLan: boolean
+  wifiName: string | null
+  lanShared: boolean
+  canSeeName: boolean
+  canSeeNameInBackground: boolean
+  onPermissionChange: () => void
+}
+
+/** Which Wi-Fi networks the relay is shared on, under the Wi-Fi switch. */
+function WifiNetworks({
+  config,
+  save,
+  onLan,
+  wifiName,
+  lanShared,
+  canSeeName,
+  canSeeNameInBackground,
+  onPermissionChange,
+}: WifiNetworksProps) {
+  async function allowLocation() {
+    const result = await PermissionsAndroid.request(FINE_LOCATION, {
+      title: "See the Wi-Fi network's name",
+      message:
+        "Android only tells apps which Wi-Fi network the phone is on if they have location access. The relay uses the name to share only on the networks you allow, and never reads where you are. Choose Precise.",
+      buttonPositive: "Continue",
+    })
+    if (result === PermissionsAndroid.RESULTS.NEVER_ASK_AGAIN) {
+      await Linking.openSettings()
+    }
+    onPermissionChange()
+  }
+
+  async function allowAllTheTime() {
+    const result = await PermissionsAndroid.request(BACKGROUND_LOCATION, {
+      title: "Keep the allowlist working after a restart",
+      message:
+        "With location allowed all the time, the relay can see the Wi-Fi network's name after the phone restarts, before you open Storyteller+.",
+      buttonPositive: "Continue",
+    })
+    if (result === PermissionsAndroid.RESULTS.NEVER_ASK_AGAIN) {
+      await Linking.openSettings()
+    }
+    onPermissionChange()
+  }
+
+  const allowed = config.lanNetworks
+  const current = wifiName && (
+    <Text className="text-sm font-semibold">&ldquo;{wifiName}&rdquo;</Text>
+  )
+
+  return (
+    <View className="border-border mt-2 w-full border-l-2 pl-4">
+      {!onLan ? (
+        <Text className="text-muted-foreground text-sm">
+          Not on Wi-Fi right now.
+        </Text>
+      ) : wifiName ? (
+        <>
+          <Text className="text-sm">
+            {lanShared ? "Shared on " : "Not shared on "}
+            {current}
+            {lanShared ? " now." : "."}
+          </Text>
+          {!lanShared && !config.lanAnyNetwork && (
+            <Button
+              className="mt-2"
+              variant="outline"
+              onPress={() =>
+                void save({ ...config, lanNetworks: [...allowed, wifiName] })
+              }
+            >
+              <Text>Share on &ldquo;{wifiName}&rdquo;</Text>
+            </Button>
+          )}
+        </>
+      ) : config.lanAnyNetwork ? (
+        <Text className="text-sm">Shared on this Wi-Fi now.</Text>
+      ) : canSeeName ? (
+        <>
+          <Text className="text-muted-foreground text-sm">
+            Android hides this Wi-Fi&rsquo;s name, so the relay isn&rsquo;t
+            shared on it. Turn on Location in the phone&rsquo;s quick settings,
+            and check that Storyteller+ has Precise location.
+          </Text>
+          <Button
+            className="mt-2"
+            variant="outline"
+            onPress={() => void Linking.openSettings()}
+          >
+            <Text>Open app settings</Text>
+          </Button>
+        </>
+      ) : (
+        <>
+          <Text className="text-muted-foreground text-sm">
+            Android only tells apps which Wi-Fi network the phone is on if they
+            have location access. The relay uses the name to share only on the
+            networks you allow, and never reads where you are.
+          </Text>
+          <Button
+            className="mt-2"
+            variant="outline"
+            onPress={() => void allowLocation()}
+          >
+            <Text>Allow location access</Text>
+          </Button>
+        </>
+      )}
+
+      {!config.lanAnyNetwork && (
+        <>
+          <Text className="mt-4 text-sm">Allowed networks</Text>
+          {allowed.length === 0 ? (
+            <Text className="text-muted-foreground mt-1 text-sm">
+              None yet. Join a Wi-Fi network, then share on it above.
+            </Text>
+          ) : (
+            allowed.map((name) => (
+              <View
+                key={name}
+                className="mt-1 w-full flex-row items-center justify-between gap-4"
+              >
+                <Text className="shrink text-sm">{name}</Text>
+                <Button
+                  variant="ghost"
+                  size="sm"
+                  accessibilityLabel={`Stop sharing on ${name}`}
+                  onPress={() =>
+                    void save({
+                      ...config,
+                      lanNetworks: allowed.filter((n) => n !== name),
+                    })
+                  }
+                >
+                  <Text>Remove</Text>
+                </Button>
+              </View>
+            ))
+          )}
+          {HAS_BACKGROUND_LOCATION &&
+            canSeeName &&
+            !canSeeNameInBackground &&
+            allowed.length > 0 && (
+              <>
+                <Text className="text-muted-foreground mt-3 text-sm">
+                  After the phone restarts, the relay sees the network&rsquo;s
+                  name only once you open Storyteller+, unless location is
+                  allowed all the time.
+                </Text>
+                <Button
+                  className="mt-2"
+                  variant="ghost"
+                  onPress={() => void allowAllTheTime()}
+                >
+                  <Text>Allow all the time</Text>
+                </Button>
+              </>
+            )}
+        </>
+      )}
+
+      <View className="mt-4 w-full flex-row items-center justify-between gap-4">
+        <Text className="shrink">Any Wi-Fi network</Text>
+        <Switch
+          accessibilityLabel="Share on any Wi-Fi network"
+          checked={config.lanAnyNetwork}
+          onCheckedChange={(value) =>
+            void save({ ...config, lanAnyNetwork: value })
+          }
+        />
+      </View>
+      <Text className="text-muted-foreground mt-1 text-sm">
+        Shares on every Wi-Fi this phone joins. Anyone on that Wi-Fi can reach
+        your server&rsquo;s login page, so leave this off if you use public
+        Wi-Fi.
+      </Text>
+    </View>
+  )
+}
+
 export default function TailscaleRelayScreen() {
   const relay = TailscaleRelay
   const [config, setConfig] = useState<RelayConfig>(
@@ -103,6 +304,10 @@ export default function TailscaleRelayScreen() {
   )
   const [hotspot, setHotspot] = useState<string[]>([])
   const [lan, setLan] = useState<string[]>([])
+  const [wifiName, setWifiName] = useState<string | null>(null)
+  const [lanShared, setLanShared] = useState(false)
+  const [canSeeName, setCanSeeName] = useState(false)
+  const [canSeeNameInBackground, setCanSeeNameInBackground] = useState(false)
   const [targetText, setTargetText] = useState(config.target)
   const [portsText, setPortsText] = useState(config.ports.join(", "))
   const [authKeyText, setAuthKeyText] = useState(config.authKey)
@@ -116,6 +321,12 @@ export default function TailscaleRelayScreen() {
       setStatus(relay.getStatus())
       setHotspot(relay.getHotspotAddresses())
       setLan(relay.getLanAddresses())
+      setWifiName(relay.getWifiName())
+      setLanShared(relay.isLanShared())
+      void hasPermission(FINE_LOCATION).then(setCanSeeName)
+      if (HAS_BACKGROUND_LOCATION) {
+        void hasPermission(BACKGROUND_LOCATION).then(setCanSeeNameInBackground)
+      }
     }
     refresh()
     const interval = setInterval(refresh, 3_000)
@@ -228,12 +439,26 @@ export default function TailscaleRelayScreen() {
     config.enabled &&
     (status.state === "Running" || status.state === "NeedsMachineAuth")
   const firstPort = config.ports[0] ?? 8001
-  const sharedOutside = config.shareOnLan || config.shareOnHotspot
+  // Wi-Fi sharing also depends on the network the phone is on
+  const sharedOnLan = config.shareOnLan && lanShared
+  const sharedOutside = sharedOnLan || config.shareOnHotspot
   const sharedWith = [
     config.shareLocal && "this phone",
-    config.shareOnLan && "Wi-Fi",
+    sharedOnLan && "Wi-Fi",
     config.shareOnHotspot && "hotspot",
   ].filter(Boolean)
+
+  async function permissionChanged() {
+    setCanSeeName(await hasPermission(FINE_LOCATION))
+    if (HAS_BACKGROUND_LOCATION) {
+      setCanSeeNameInBackground(await hasPermission(BACKGROUND_LOCATION))
+    }
+    try {
+      await relay?.refresh()
+    } catch {
+      // Picked up by the next network change
+    }
+  }
   // Found by the network scan, or seen when an e-reader connected
   const hotspotHosts = [...new Set([...hotspot, ...(status.hotspotSeen ?? [])])]
   const unsaved =
@@ -345,6 +570,18 @@ export default function TailscaleRelayScreen() {
           <Text className="text-muted-foreground mt-1 text-sm">
             {description}
           </Text>
+          {key === "shareOnLan" && config.shareOnLan && (
+            <WifiNetworks
+              config={config}
+              save={save}
+              onLan={lan.length > 0}
+              wifiName={wifiName}
+              lanShared={lanShared}
+              canSeeName={canSeeName}
+              canSeeNameInBackground={canSeeNameInBackground}
+              onPermissionChange={() => void permissionChanged()}
+            />
+          )}
         </View>
       ))}
       <Text className="text-muted-foreground mt-3 text-sm">
@@ -380,9 +617,17 @@ export default function TailscaleRelayScreen() {
             share, and stays the same when the phone&rsquo;s address changes.
             Devices that can&rsquo;t look up .local names need an address below.
           </Text>
+          {(status.mdnsDeferred ?? []).length > 0 && (
+            <Text className="text-muted-foreground mt-1 text-sm">
+              {(status.mdnsDeferred ?? []).join(", ")} also answers{" "}
+              {status.mdnsName}.local (probably your server), so the phone
+              leaves the name to it on that network. Devices there reach the
+              server directly.
+            </Text>
+          )}
         </View>
       )}
-      {config.shareOnLan &&
+      {sharedOnLan &&
         lan.map((host) => (
           <Text key={host} className="mt-2 text-sm">
             On this Wi-Fi:{" "}

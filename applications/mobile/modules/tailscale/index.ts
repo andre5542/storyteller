@@ -44,6 +44,9 @@ export type RelayStatus = {
   hotspotSeen?: string[]
   /** Answered over mDNS on the shared networks, without ".local" */
   mdnsName?: string
+  /** Other devices that answer that name on a shared network (usually the
+   * server itself, at home), so the relay leaves it to them there */
+  mdnsDeferred?: string[]
 }
 
 export type RelayConfig = {
@@ -55,6 +58,10 @@ export type RelayConfig = {
   shareLocal: boolean
   /** Devices on the Wi-Fi network the phone joined */
   shareOnLan: boolean
+  /** With shareOnLan: every Wi-Fi network, not only lanNetworks */
+  lanAnyNetwork: boolean
+  /** With shareOnLan: names of the Wi-Fi networks it is shared on */
+  lanNetworks: string[]
   /** Devices on the phone's hotspot */
   shareOnHotspot: boolean
   /** Optional, only used for the first login */
@@ -70,6 +77,9 @@ type NativeTailscale = {
   getLog(): string
   getHotspotAddresses(): string[]
   getLanAddresses(): string[]
+  getWifiName(): string | null
+  isLanShared(): boolean
+  refresh(): Promise<void>
   addListener(
     eventName: "onStatusChanged",
     listener: (event: { status: string }) => void,
@@ -97,6 +107,8 @@ export const DEFAULT_RELAY_CONFIG: RelayConfig = {
   ports: [8001, 5758],
   shareLocal: true,
   shareOnLan: false,
+  lanAnyNetwork: false,
+  lanNetworks: [],
   shareOnHotspot: false,
   authKey: "",
 }
@@ -135,6 +147,19 @@ export const TailscaleRelay = native && {
   /** The phone's addresses on the Wi-Fi network it joined */
   getLanAddresses(): string[] {
     return native.getLanAddresses()
+  },
+  /** That network's name, or null if Android hides it (no location access,
+   * or Location off) or the phone isn't on Wi-Fi */
+  getWifiName(): string | null {
+    return native.getWifiName()
+  },
+  /** Whether the relay is shared on that network right now */
+  isLanShared(): boolean {
+    return native.isLanShared()
+  },
+  /** Re-reads the network, e.g. after location access was granted */
+  refresh(): Promise<void> {
+    return native.refresh()
   },
   addStatusListener(listener: (status: RelayStatus) => void) {
     return native.addListener("onStatusChanged", ({ status }) => {

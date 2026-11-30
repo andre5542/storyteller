@@ -4,11 +4,13 @@ import android.app.Notification
 import android.app.NotificationChannel
 import android.app.NotificationManager
 import android.app.PendingIntent
+import android.Manifest
 import android.app.Service
 import android.content.BroadcastReceiver
 import android.content.Context
 import android.content.Intent
 import android.content.IntentFilter
+import android.content.pm.PackageManager
 import android.content.pm.ServiceInfo
 import android.net.ConnectivityManager
 import android.net.LinkProperties
@@ -72,6 +74,7 @@ class TailscaleRelayService : Service() {
     private val executor: ExecutorService = Executors.newSingleThreadExecutor()
     private var networkCallback: ConnectivityManager.NetworkCallback? = null
     private var localNetworkCallback: ConnectivityManager.NetworkCallback? = null
+    private var wifiCallback: ConnectivityManager.NetworkCallback? = null
 
     // Hotspot on/off doesn't change any network, but Android broadcasts it
     private val tetherReceiver = object : BroadcastReceiver() {
@@ -81,6 +84,7 @@ class TailscaleRelayService : Service() {
 
     // Only touched on the executor thread
     private var lastScanSummary: String? = null
+    private var lastLanDecision: String? = null
     private var multicastLock: WifiManager.MulticastLock? = null
     private var lastNotificationText: String? = null
 
@@ -121,6 +125,11 @@ class TailscaleRelayService : Service() {
         if (!TailscaleRelay.loadConfig(this).enabled) {
             stopSelf()
             return START_NOT_STICKY
+        }
+        if (intent?.action == ACTION_REFRESH) {
+            // Location access may have just been granted: Android only shows
+            // the Wi-Fi network's name to callbacks registered with it.
+            registerWifiCallback()
         }
         refreshAsync()
         return START_STICKY
@@ -181,6 +190,7 @@ class TailscaleRelayService : Service() {
         val snapshot = NetworkScanner.scan(this, probe = config.shareOnHotspot)
         TailscaleRelay.hotspotAddresses = snapshot.hotspotAddresses
         TailscaleRelay.lanAddresses = snapshot.lanAddresses
+        TailscaleRelay.wifiName = snapshot.lanWifiName
         // Before the forwards change: they tell the relay which network a
         // connection came from.
         Tsrelay.setUpstreamAddresses(JSONArray(snapshot.upstreamAddresses).toString())
@@ -200,8 +210,9 @@ class TailscaleRelayService : Service() {
 
     private fun applyForwards() {
         val config = TailscaleRelay.loadConfig(this)
-        Tsrelay.setAccess(config.shareLocal, config.shareOnLan, config.shareOnHotspot)
-        val sharedOutside = config.shareOnLan || config.shareOnHotspot
+        val shareOnLan = lanAllowed(config)
+        Tsrelay.setAccess(config.shareLocal, shareOnLan, config.shareOnHotspot)
+        val sharedOutside = shareOnLan || config.shareOnHotspot
         val specs = JSONArray()
         if (config.target.isNotEmpty()) {
             val target = if (config.target.contains(':') && !config.target.startsWith("[")) {
@@ -228,7 +239,7 @@ class TailscaleRelayService : Service() {
         // don't need the phone's address, which changes
         val answerOn = mutableListOf<String>()
         if (config.shareOnHotspot) answerOn += TailscaleRelay.hotspotAddresses
-        if (config.shareOnLan) answerOn += TailscaleRelay.lanAddresses
+        if (shareOnLan) answerOn += TailscaleRelay.lanAddresses
         Tsrelay.setAnswerAddresses(JSONArray(answerOn).toString())
         val name = if (sharedOutside && config.target.isNotEmpty()) TailscaleRelay.HOTSPOT_NAME else ""
         try {
@@ -237,7 +248,30 @@ class TailscaleRelayService : Service() {
             // Logged by the Go side; retried on the next refresh
         }
         // Wi-Fi drops multicast (mDNS queries) unless an app asks for it
-        setMulticastLock(config.shareOnLan && name.isNotEmpty())
+        setMulticastLock(shareOnLan && name.isNotEmpty())
+    }
+
+    /**
+     * Whether the relay is shared on the Wi-Fi network the phone is on now:
+     * only on the networks the user allowed, unless they chose any network.
+     * When Android hides the network's name, it isn't shared.
+     */
+    private fun lanAllowed(config: RelayConfig): Boolean {
+        val wifi = TailscaleRelay.wifiName
+        val onLan = TailscaleRelay.lanAddresses.isNotEmpty()
+        val allowed = onLan && config.allowsLan(wifi)
+        TailscaleRelay.lanShared = allowed
+        val decision = when {
+            !config.shareOnLan || !onLan -> null
+            config.lanAnyNetwork -> "Wi-Fi: shared on any network${wifi?.let { " (now \"$it\")" } ?: ""}"
+            allowed -> "Wi-Fi: shared on \"$wifi\", one of the allowed networks"
+            wifi == null -> "Wi-Fi: not shared, because Android hides this network's name " +
+                "(Storyteller+ needs location access, and Location must be on)"
+            else -> "Wi-Fi: not shared on \"$wifi\", which isn't one of the allowed networks"
+        }
+        if (decision != null && decision != lastLanDecision) Tsrelay.note(decision)
+        lastLanDecision = decision
+        return allowed
     }
 
     private fun setMulticastLock(wanted: Boolean) {
@@ -305,6 +339,8 @@ class TailscaleRelayService : Service() {
             }
         }
 
+        registerWifiCallback()
+
         try {
             val filter = IntentFilter("android.net.conn.TETHER_STATE_CHANGED")
             if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
@@ -318,18 +354,75 @@ class TailscaleRelayService : Service() {
         }
     }
 
+    /**
+     * Follows the names of the Wi-Fi networks the phone joins. From Android
+     * 12, a callback only gets them when registered with
+     * FLAG_INCLUDE_LOCATION_INFO, and only while the app has location access.
+     * Registering again makes Android send the current name right away.
+     */
+    private fun registerWifiCallback() {
+        val cm = getSystemService(ConnectivityManager::class.java) ?: return
+        wifiCallback?.let { runCatching { cm.unregisterNetworkCallback(it) } }
+        wifiCallback = null
+        val callback = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
+            object : ConnectivityManager.NetworkCallback(
+                ConnectivityManager.NetworkCallback.FLAG_INCLUDE_LOCATION_INFO,
+            ) {
+                override fun onCapabilitiesChanged(network: Network, caps: NetworkCapabilities) =
+                    noteWifiName(network, caps)
+
+                override fun onLost(network: Network) = forgetWifiName(network)
+            }
+        } else {
+            object : ConnectivityManager.NetworkCallback() {
+                override fun onCapabilitiesChanged(network: Network, caps: NetworkCapabilities) =
+                    noteWifiName(network, caps)
+
+                override fun onLost(network: Network) = forgetWifiName(network)
+            }
+        }
+        try {
+            cm.registerNetworkCallback(
+                NetworkRequest.Builder()
+                    .addTransportType(NetworkCapabilities.TRANSPORT_WIFI)
+                    .removeCapability(NetworkCapabilities.NET_CAPABILITY_INTERNET)
+                    .build(),
+                callback,
+            )
+            wifiCallback = callback
+        } catch (e: Exception) {
+            Log.w(TAG, "Couldn't watch Wi-Fi networks", e)
+        }
+    }
+
+    private fun noteWifiName(network: Network, caps: NetworkCapabilities) {
+        val name = NetworkScanner.wifiName(caps)
+        val previous = if (name != null) {
+            NetworkScanner.wifiNames.put(network, name)
+        } else {
+            NetworkScanner.wifiNames.remove(network)
+        }
+        if (previous != name) refreshAsync()
+    }
+
+    private fun forgetWifiName(network: Network) {
+        if (NetworkScanner.wifiNames.remove(network) != null) refreshAsync()
+    }
+
     private fun unregisterNetworkCallback() {
         if (tetherReceiverRegistered) {
             tetherReceiverRegistered = false
             runCatching { unregisterReceiver(tetherReceiver) }
         }
         val cm = getSystemService(ConnectivityManager::class.java)
-        for (callback in listOfNotNull(networkCallback, localNetworkCallback)) {
+        for (callback in listOfNotNull(networkCallback, localNetworkCallback, wifiCallback)) {
             runCatching { cm?.unregisterNetworkCallback(callback) }
         }
         networkCallback = null
         localNetworkCallback = null
+        wifiCallback = null
         NetworkScanner.localNetworks.clear()
+        NetworkScanner.wifiNames.clear()
     }
 
     private fun createChannel() {
@@ -372,20 +465,51 @@ class TailscaleRelayService : Service() {
             .build()
     }
 
+    /**
+     * The relay needs the Wi-Fi network's name to share only on allowed
+     * networks. Running as a location service lets it read the name while in
+     * the background with "While using the app" location access.
+     */
+    private fun wantsLocationType(): Boolean =
+        TailscaleRelay.loadConfig(this).needsWifiName &&
+            checkSelfPermission(Manifest.permission.ACCESS_FINE_LOCATION) == PackageManager.PERMISSION_GRANTED
+
     private fun startInForeground(text: String) {
         val notification = buildNotification(text)
+        val withLocation = Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q && wantsLocationType()
         try {
-            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.UPSIDE_DOWN_CAKE) {
-                startForeground(
-                    NOTIFICATION_ID, notification,
-                    ServiceInfo.FOREGROUND_SERVICE_TYPE_SPECIAL_USE,
-                )
-            } else {
-                startForeground(NOTIFICATION_ID, notification)
-            }
+            startForegroundTyped(notification, withLocation)
         } catch (e: Exception) {
-            Log.e(TAG, "Couldn't start the relay in the foreground", e)
+            if (withLocation) {
+                // Android refuses a location service started from the
+                // background (e.g. after a reboot) without "Allow all the
+                // time" location access: run without it until the app opens.
+                Log.w(TAG, "Couldn't run the relay as a location service", e)
+                try {
+                    startForegroundTyped(notification, false)
+                    return
+                } catch (e2: Exception) {
+                    Log.e(TAG, "Couldn't start the relay in the foreground", e2)
+                }
+            } else {
+                Log.e(TAG, "Couldn't start the relay in the foreground", e)
+            }
             stopSelf()
+        }
+    }
+
+    private fun startForegroundTyped(notification: Notification, withLocation: Boolean) {
+        var types = 0
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.UPSIDE_DOWN_CAKE) {
+            types = types or ServiceInfo.FOREGROUND_SERVICE_TYPE_SPECIAL_USE
+        }
+        if (withLocation && Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
+            types = types or ServiceInfo.FOREGROUND_SERVICE_TYPE_LOCATION
+        }
+        if (types != 0 && Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
+            startForeground(NOTIFICATION_ID, notification, types)
+        } else {
+            startForeground(NOTIFICATION_ID, notification)
         }
     }
 
@@ -406,10 +530,11 @@ class TailscaleRelayService : Service() {
                 append("Connected")
                 if (config.target.isEmpty()) {
                     append(". Set the server's Tailscale address in Storyteller+.")
-                } else if (config.shareOnHotspot || config.shareOnLan) {
+                } else if (config.shareOnHotspot || TailscaleRelay.lanShared) {
+                    val shareOnLan = TailscaleRelay.lanShared
                     val port = config.ports.firstOrNull() ?: 8001
                     val places = listOfNotNull(
-                        "Wi-Fi".takeIf { config.shareOnLan },
+                        "Wi-Fi".takeIf { shareOnLan },
                         "hotspot".takeIf { config.shareOnHotspot },
                     )
                     append(" · shared on ${places.joinToString(" and ")}")
@@ -417,7 +542,7 @@ class TailscaleRelayService : Service() {
                     val seen = status.optJSONArray("hotspotSeen")
                     val address = (if (config.shareOnHotspot) TailscaleRelay.hotspotAddresses.firstOrNull() else null)
                         ?: (if (config.shareOnHotspot) seen?.optString(0)?.takeIf { it.isNotEmpty() } else null)
-                        ?: (if (config.shareOnLan) TailscaleRelay.lanAddresses.firstOrNull()?.substringBefore('/') else null)
+                        ?: (if (shareOnLan) TailscaleRelay.lanAddresses.firstOrNull()?.substringBefore('/') else null)
                     val hosts = listOfNotNull(name?.let { "$it.local" }, address)
                     if (hosts.isNotEmpty()) {
                         append(": ")

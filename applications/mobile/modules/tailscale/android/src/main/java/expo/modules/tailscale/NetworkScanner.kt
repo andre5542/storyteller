@@ -6,6 +6,8 @@ import android.net.ConnectivityManager
 import android.net.LinkProperties
 import android.net.Network
 import android.net.NetworkCapabilities
+import android.net.wifi.WifiInfo
+import android.net.wifi.WifiManager
 import android.os.Build
 import org.json.JSONArray
 import org.json.JSONObject
@@ -34,6 +36,8 @@ object NetworkScanner {
         val lanAddresses: List<String>,
         /** Network.getNetworkHandle() of that Wi-Fi network, or 0 */
         val lanNetworkHandle: Long,
+        /** That Wi-Fi network's name, or null (Ethernet, or Android hides it) */
+        val lanWifiName: String?,
         /** IPv4 addresses of the hotspot (or USB/Bluetooth tethering) */
         val hotspotAddresses: List<String>,
         /** For the relay log */
@@ -57,6 +61,42 @@ object NetworkScanner {
      * request (Android 15+), kept up to date by the relay service.
      */
     val localNetworks = ConcurrentHashMap<Network, LinkProperties>()
+
+    /**
+     * Wi-Fi network names, from the relay service's Wi-Fi callback. Android
+     * only shows them to an app with location access while Location is on.
+     */
+    val wifiNames = ConcurrentHashMap<Network, String>()
+
+    /** The network name in Wi-Fi capabilities, or null where it's hidden */
+    fun wifiName(caps: NetworkCapabilities?): String? {
+        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.Q) return null
+        val info = caps?.transportInfo as? WifiInfo ?: return null
+        return normalizeSsid(info.ssid)
+    }
+
+    /** Android quotes UTF-8 names; a name it can't decode stays in hex. */
+    fun normalizeSsid(raw: String?): String? {
+        val ssid = raw?.trim() ?: return null
+        if (ssid.isEmpty() || ssid == "<unknown ssid>") return null
+        return if (ssid.length >= 2 && ssid.startsWith('"') && ssid.endsWith('"')) {
+            ssid.substring(1, ssid.length - 1).ifEmpty { null }
+        } else {
+            ssid
+        }
+    }
+
+    /** Before Android 12, the connected network's name came from WifiManager. */
+    @Suppress("DEPRECATION")
+    private fun legacyWifiName(context: Context): String? {
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) return null
+        return try {
+            val wifi = context.applicationContext.getSystemService(WifiManager::class.java)
+            normalizeSsid(wifi?.connectionInfo?.ssid)
+        } catch (e: Exception) {
+            null
+        }
+    }
 
     private fun tetheredInterfaces(context: Context): Set<String>? = try {
         val filter = IntentFilter(ACTION_TETHER_STATE_CHANGED)
@@ -127,6 +167,7 @@ object NetworkScanner {
         val upstreamAddrs = mutableSetOf<String>()
         val lanAddrs = mutableListOf<String>()
         var lanHandle = 0L
+        var lanWifiName: String? = null
         @Suppress("DEPRECATION")
         val networks = cm?.allNetworks.orEmpty().toList() + localNetworks.keys
         for (network in networks.distinct()) {
@@ -145,13 +186,23 @@ object NetworkScanner {
                 (caps.hasTransport(NetworkCapabilities.TRANSPORT_WIFI) ||
                     caps.hasTransport(NetworkCapabilities.TRANSPORT_ETHERNET))
             if (isLan) {
-                if (lanHandle == 0L) lanHandle = network.networkHandle
+                if (lanHandle == 0L) {
+                    lanHandle = network.networkHandle
+                    if (caps?.hasTransport(NetworkCapabilities.TRANSPORT_WIFI) == true) {
+                        lanWifiName = wifiNames[network] ?: wifiName(caps) ?: legacyWifiName(context)
+                    }
+                }
                 lp.linkAddresses.forEach { la ->
                     val addr = la.address
                     if (addr is Inet4Address) lanAddrs.add("${addr.hostAddress}/${la.prefixLength}")
                 }
             }
-            val tag = (if (isLan) " [Wi-Fi]" else "") + if (name == defaultInterface) " [default]" else ""
+            val wifiTag = when {
+                !isLan -> ""
+                network.networkHandle == lanHandle && lanWifiName != null -> " [Wi-Fi \"$lanWifiName\"]"
+                else -> " [Wi-Fi]"
+            }
+            val tag = wifiTag + if (name == defaultInterface) " [default]" else ""
             description.append("  network $name ${addrs.filter { !it.contains(':') }.joinToString(",").ifEmpty { "(no IPv4)" }}$tag\n")
         }
 
@@ -245,6 +296,7 @@ object NetworkScanner {
             upstreamAddrs.toList(),
             lanAddrs.distinct(),
             lanHandle,
+            lanWifiName,
             hotspot.keys.toList(),
             "Network scan:\n" + description.toString() + result,
         )

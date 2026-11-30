@@ -22,17 +22,33 @@ data class RelayConfig(
     val shareLocal: Boolean = true,
     /** Accept devices on the Wi-Fi or Ethernet network the phone joined */
     val shareOnLan: Boolean = false,
+    /** With shareOnLan: on every Wi-Fi network, not only [lanNetworks] */
+    val lanAnyNetwork: Boolean = false,
+    /** With shareOnLan: the Wi-Fi networks (names) the relay is shared on */
+    val lanNetworks: List<String> = emptyList(),
     /** Accept devices on the phone's hotspot */
     val shareOnHotspot: Boolean = false,
     /** Optional Tailscale auth key, used only for the first login */
     val authKey: String = "",
 ) {
+    /**
+     * Whether the relay may be shared on the Wi-Fi network with this name.
+     * An unknown name (or Ethernet) only counts with [lanAnyNetwork].
+     */
+    fun allowsLan(wifiName: String?): Boolean =
+        shareOnLan && (lanAnyNetwork || (wifiName != null && wifiName in lanNetworks))
+
+    /** Sharing that needs the Wi-Fi network's name, which needs location access */
+    val needsWifiName: Boolean get() = shareOnLan && !lanAnyNetwork
+
     fun toJson(): JSONObject = JSONObject()
         .put("enabled", enabled)
         .put("target", target)
         .put("ports", JSONArray(ports))
         .put("shareLocal", shareLocal)
         .put("shareOnLan", shareOnLan)
+        .put("lanAnyNetwork", lanAnyNetwork)
+        .put("lanNetworks", JSONArray(lanNetworks))
         .put("shareOnHotspot", shareOnHotspot)
         .put("authKey", authKey)
 
@@ -52,6 +68,13 @@ data class RelayConfig(
                 ports = ports,
                 shareLocal = json.optBoolean("shareLocal", true),
                 shareOnLan = json.optBoolean("shareOnLan", false),
+                lanAnyNetwork = json.optBoolean("lanAnyNetwork", false),
+                lanNetworks = json.optJSONArray("lanNetworks")?.let { array ->
+                    (0 until array.length())
+                        .map { array.optString(it).trim() }
+                        .filter { it.isNotEmpty() }
+                        .distinct()
+                } ?: emptyList(),
                 shareOnHotspot = json.optBoolean("shareOnHotspot", false),
                 authKey = json.optString("authKey", "").trim(),
             )
@@ -94,6 +117,17 @@ object TailscaleRelay {
     /** The phone's Wi-Fi/Ethernet addresses ("a.b.c.d/24") from that scan */
     @Volatile
     var lanAddresses: List<String> = emptyList()
+
+    /**
+     * Name of the Wi-Fi network the phone joined, or null when it isn't on
+     * Wi-Fi or Android hides the name (no location access, or Location off)
+     */
+    @Volatile
+    var wifiName: String? = null
+
+    /** Whether the relay is shared on that network right now */
+    @Volatile
+    var lanShared: Boolean = false
 
     /** Latest status JSON from the Go side (see GetStatus in tsrelay.go) */
     @Volatile

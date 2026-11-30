@@ -66,5 +66,21 @@ class TailscaleModule : Module() {
         Function("getLanAddresses") {
             TailscaleRelay.lanAddresses.map { it.substringBefore('/') }
         }
+
+        Function("getWifiName") {
+            TailscaleRelay.wifiName
+        }
+
+        Function("isLanShared") {
+            TailscaleRelay.lanShared
+        }
+
+        // After a permission change: re-reads the Wi-Fi network's name
+        AsyncFunction("refresh") {
+            val context = appContext.applicationContext
+            if (TailscaleRelay.loadConfig(context).enabled) {
+                TailscaleRelayService.refresh(context)
+            }
+        }
     }
 }
