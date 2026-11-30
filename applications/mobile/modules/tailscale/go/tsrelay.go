@@ -60,6 +60,9 @@ type statusJSON struct {
 	HotspotSeen []string `json:"hotspotSeen"`
 	// Name answered over mDNS on the shared networks, without ".local"
 	MdnsName string `json:"mdnsName,omitempty"`
+	// Other devices that answer that name on a shared network, so the relay
+	// leaves it to them there (usually the server itself, on the home Wi-Fi)
+	MdnsDeferred []string `json:"mdnsDeferred,omitempty"`
 }
 
 // Start starts the Tailscale node in the background. dataDir holds its
@@ -291,6 +294,7 @@ func GetStatus() string {
 	st.Forwards = forwardStatuses()
 	st.HotspotSeen = hotspotSeenList()
 	st.MdnsName = activeMdnsName()
+	st.MdnsDeferred = mdnsDeferredList()
 
 	b, err := json.Marshal(st)
 	if err != nil {

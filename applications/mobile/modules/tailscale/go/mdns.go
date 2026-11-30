@@ -30,6 +30,8 @@ var (
 	// may be mobile data even while Wi-Fi is connected
 	lanReply       *net.UDPConn
 	lanReplyHandle int64
+	// Multicast sends set the outgoing interface, then write: one at a time
+	mdnsSendMu sync.Mutex
 )
 
 var mdnsGroup = [4]byte{224, 0, 0, 251}
@@ -66,6 +68,7 @@ func SetMdnsName(name string) error {
 		}
 		mdnsConn, mdnsErr, changed = c, "", true
 		go serveMDNS(c)
+		go probeMDNS(c)
 	}
 	joinMDNSLocked()
 	if changed {
@@ -90,10 +93,28 @@ func SetAnswerAddresses(addressesJSON string) error {
 		}
 	}
 	mdnsMu.Lock()
+	changed := !sameNets(nets, mdnsNets)
 	mdnsNets = nets
 	joinMDNSLocked()
+	pruneDeferralsLocked(answerNetsLocked())
 	mdnsMu.Unlock()
+	if changed {
+		// Ask right away whether another device answers the name there
+		wakeMDNSProbe()
+	}
 	return nil
+}
+
+func sameNets(a, b []net.IPNet) bool {
+	if len(a) != len(b) {
+		return false
+	}
+	for i := range a {
+		if a[i].String() != b[i].String() || !a[i].IP.Equal(b[i].IP) {
+			return false
+		}
+	}
+	return true
 }
 
 func parseAnswerAddress(a string) (net.IPNet, bool) {
@@ -271,6 +292,10 @@ func handleMDNS(c *net.UDPConn, msg []byte, src *net.UDPAddr) {
 	if name == "" {
 		return
 	}
+	if isMDNSResponse(msg) {
+		noteMDNSResponse(msg, src, name+".local", nets)
+		return
+	}
 	q, ok := parseMDNSQuery(msg, name+".local")
 	if !ok {
 		return
@@ -279,6 +304,9 @@ func handleMDNS(c *net.UDPConn, msg []byte, src *net.UDPAddr) {
 	// Only answer devices on a shared network, with the address on their
 	// subnet
 	from := src.IP.To4()
+	if from == nil || isOwnAddress(from, nets) {
+		return // our own probe, looped back
+	}
 	var answer net.IP
 	for _, n := range nets {
 		if from != nil && n.Contains(from) {
@@ -287,6 +315,15 @@ func handleMDNS(c *net.UDPConn, msg []byte, src *net.UDPAddr) {
 		}
 	}
 	if answer == nil {
+		return
+	}
+	if other := deferredTo(answer); other != nil {
+		mdnsMu.Lock()
+		due := mdnsLogDue("deferred "+src.IP.String(), 10*time.Minute)
+		mdnsMu.Unlock()
+		if due {
+			userLogf("mdns: left %s to answer %s: %s.local is %s there", other, src.IP, name, other)
+		}
 		return
 	}
 
@@ -318,6 +355,8 @@ func handleMDNS(c *net.UDPConn, msg []byte, src *net.UDPAddr) {
 // sendMDNSMulticast sends a response to the mDNS group out of the hotspot
 // interface that has the given address.
 func sendMDNSMulticast(c *net.UDPConn, msg []byte, via net.IP) error {
+	mdnsSendMu.Lock()
+	defer mdnsSendMu.Unlock()
 	rc, err := c.SyscallConn()
 	if err != nil {
 		return err
