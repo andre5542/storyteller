@@ -24,6 +24,7 @@ import {
   setLastListBooksResponse,
 } from "@/database/servers"
 import { deepEquals } from "@/deepEquals"
+import { routeServerUrl } from "@/lib/serverRoute"
 import { logger } from "@/logger"
 import { localApi } from "@/store/localApi"
 import {
@@ -327,44 +328,47 @@ startAppListening({
         }
       }
 
-      const accessToken = (await SecureStore.getItemAsync(
-        `server.${server.uuid}.token`,
-      ))!
+      // Not via the relay: baseUrl is unreachable and prefetch has no cacheKey
+      if (routeServerUrl(server.baseUrl) === server.baseUrl) {
+        const accessToken = (await SecureStore.getItemAsync(
+          `server.${server.uuid}.token`,
+        ))!
 
-      Image.prefetch(
-        serverBooks.flatMap((book) => [
-          getCoverUrl(
-            server.baseUrl,
-            {
-              uuid: book.uuid,
-              textCoverSha256:
-                book.ebook?.cover?.sha256 ??
-                book.readaloud?.cover?.sha256 ??
-                null,
-              audioCoverSha256: book.audiobook?.cover?.sha256 ?? null,
-              serverUpdatedAt: book.updatedAt,
-            },
-            "text",
-          ),
-          getCoverUrl(
-            server.baseUrl,
-            {
-              uuid: book.uuid,
-              textCoverSha256:
-                book.ebook?.cover?.sha256 ??
-                book.readaloud?.cover?.sha256 ??
-                null,
-              audioCoverSha256: book.audiobook?.cover?.sha256 ?? null,
-              serverUpdatedAt: book.updatedAt,
-            },
-            "audio",
-          ),
-        ]),
-        {
-          cachePolicy: "disk",
-          headers: { Authorization: `Bearer ${accessToken}` },
-        },
-      ).catch(() => {})
+        Image.prefetch(
+          serverBooks.flatMap((book) => [
+            getCoverUrl(
+              server.baseUrl,
+              {
+                uuid: book.uuid,
+                textCoverSha256:
+                  book.ebook?.cover?.sha256 ??
+                  book.readaloud?.cover?.sha256 ??
+                  null,
+                audioCoverSha256: book.audiobook?.cover?.sha256 ?? null,
+                serverUpdatedAt: book.updatedAt,
+              },
+              "text",
+            ),
+            getCoverUrl(
+              server.baseUrl,
+              {
+                uuid: book.uuid,
+                textCoverSha256:
+                  book.ebook?.cover?.sha256 ??
+                  book.readaloud?.cover?.sha256 ??
+                  null,
+                audioCoverSha256: book.audiobook?.cover?.sha256 ?? null,
+                serverUpdatedAt: book.updatedAt,
+              },
+              "audio",
+            ),
+          ]),
+          {
+            cachePolicy: "disk",
+            headers: { Authorization: `Bearer ${accessToken}` },
+          },
+        ).catch(() => {})
+      }
 
       logger.debug(`Updating ${existingBooks.length} books from server`)
       await upsertServerBooks(existingBooks, server.uuid)

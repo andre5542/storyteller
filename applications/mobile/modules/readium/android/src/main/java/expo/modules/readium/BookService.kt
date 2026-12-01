@@ -65,12 +65,18 @@ object BookService {
     private var clips: MutableMap<String, List<OverlayPar>> = mutableMapOf()
 
     fun extractArchive(archiveUrl: URL, extractedUrl: URL) {
+        val extractedRoot = File(extractedUrl.path).canonicalPath + File.separator
         ZipFile(archiveUrl.path).use { zip ->
             zip.entries().asSequence()
                 .filterNot { it.isDirectory }
                 .forEach { entry ->
+                    // Entries like "../x" must not write outside the folder (zip slip)
+                    val newFile = File(extractedUrl.path, entry.name).canonicalFile
+                    // (a "./" entry is the folder itself, which is fine)
+                    if (!(newFile.path + File.separator).startsWith(extractedRoot)) {
+                        throw Exception("Archive entry ${entry.name} is outside $extractedRoot")
+                    }
                     zip.getInputStream(entry).use { input ->
-                        val newFile = File(extractedUrl.path, entry.name)
                         newFile.parentFile?.mkdirs()
                         newFile.outputStream().use { output ->
                             input.copyTo(output)

@@ -38,10 +38,12 @@ flowchart LR
   nothing to install on them.
 - **One address everywhere**: with **Switch automatically** on, the app keeps
   `http://storyteller.local:8001` as its server and goes through the relay
-  (`127.0.0.1:8001`) while the relay is connected. When it isn't, the app uses
-  `storyteller.local` directly, for example at home.
-- **Only what you share**: just the ports you set (`8001`) on the one server you
-  set are reachable. Mobile data and VPN networks never get access.
+  (`127.0.0.1:8001`) whenever the relay is connected, at home too. With the
+  relay off or disconnected, it uses `storyteller.local` directly, which needs
+  the server to publish that name (see the `avahi-publish` note below).
+- **Only what you share**: just the ports you set (by default `8001` and `5758`,
+  for Storyteller and KOSync/BookBridge) on the one server you set are
+  reachable. Mobile data and VPN networks never get access.
 - **Wi-Fi allowlist**: allowing a Wi-Fi network needs location access, because
   Android shows Wi-Fi names only to apps that have it. The relay never uses your
   location.
@@ -53,10 +55,12 @@ flowchart LR
 1. **Settings > Tailscale relay**: turn it on and log in to Tailscale.
 2. Enter the server's Tailscale IP or MagicDNS name, and save.
 3. Under **Who can use it**, turn on **Hotspot**. For Wi-Fi, turn on **Wi-Fi
-   network**, join the network and tap **Share on "name"**.
-4. Under **This phone**, turn on **Switch automatically**. Then set the app's
-   server address to `http://storyteller.local:8001` (Settings, pencil next to
-   the address).
+   network**, tap **Allow location access** (choose Precise), then join the
+   network and tap **Share on "name"**.
+4. Under **This phone**, turn on **Switch automatically**. If the app's server
+   is saved neither as `storyteller.local` nor as the relay's Tailscale address
+   (both switch), change it to `http://storyteller.local:8001` (Settings, pencil
+   next to the address).
 5. In the Tailscale admin console, turn off key expiry for `storyteller-relay`.
 
 ### Set up a Kindle
@@ -89,24 +93,28 @@ At home without the phone, publish the name from the server instead, for example
 - **Background sync while listening**: the position syncs about once a minute,
   on pause and when you leave the app, also with the screen off and in Android
   Auto. Before playback starts, newer progress from an e-reader wins.
-- **Server status**: a cloud icon in the library header, and a line per server
-  in Settings.
+- **Server status**: a cloud icon in the home screen header, and a line per
+  server in Settings.
 - **Edit a server's address** without losing the login, books or downloads.
   Logging out removes only that server's books.
 - **Playback speed button** in Android Auto and the media notification.
 - **Downloads continue in the background**, with a notification.
 - **Books with commas in their file names open.** Upstream shows "Web page not
   available" after the cover for Calibre-split books named like
-  `Author,First-Title_split_000.html`.
+  `Author,First-Title_split_000.html`. The same goes for `+ & = @ $ :` in file
+  names. Books downloaded before the fix need to be removed and downloaded
+  again.
 
 It installs as **Storyteller+** (`io.github.andre5542.storyteller`), next to the
 Play Store app.
 
 ## Install
 
-Download the APK from [Releases](../../releases), or add this repository to
-[Obtainium](https://github.com/ImranR98/Obtainium) to get updates. To use it in
-Android Auto, turn on "Unknown sources" in Android Auto's developer settings.
+Download the APK from
+[Releases](https://github.com/andre5542/storyteller/releases), or add this
+repository to [Obtainium](https://github.com/ImranR98/Obtainium) to get updates.
+To use it in Android Auto, turn on "Unknown sources" in Android Auto's developer
+settings.
 
 ## How it's built
 
