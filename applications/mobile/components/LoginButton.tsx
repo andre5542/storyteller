@@ -5,6 +5,7 @@ import { jwtDecode } from "jwt-decode"
 
 import { type Token } from "@/apiModels"
 import { saveServerSession } from "@/auth/saveServerSession"
+import { routeServerUrl } from "@/lib/serverRoute"
 import { logger } from "@/logger"
 import { useAppDispatch } from "@/store/appState"
 import { localApi } from "@/store/localApi"
@@ -27,7 +28,10 @@ export function LoginButton({ serverUrl, serverUuid }: Props) {
       size="flex"
       onPress={async () => {
         const redirectUrl = Linking.createURL("settings")
-        const tokenUrl = new URL("/api/v2/token/app", serverUrl)
+        // Through the Tailscale relay when it's connected; the server is
+        // still saved under its usual address
+        const reachableUrl = routeServerUrl(serverUrl)
+        const tokenUrl = new URL("/api/v2/token/app", reachableUrl)
         const result = await WebBrowser.openAuthSessionAsync(
           tokenUrl.toString(),
           redirectUrl,
@@ -60,7 +64,7 @@ export function LoginButton({ serverUrl, serverUuid }: Props) {
           return
         }
 
-        const response = await fetch(new URL("/api/v2/token/app", serverUrl), {
+        const response = await fetch(tokenUrl, {
           method: "POST",
           body: JSON.stringify({ token }),
         })

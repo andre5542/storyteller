@@ -353,12 +353,14 @@ export default function TailscaleRelayScreen() {
     setConfig(next)
     try {
       await relay?.setConfig(next)
-      refreshServerRoute()
     } catch (error) {
       Alert.alert(
         "Couldn't apply the relay settings",
         error instanceof Error ? error.message : String(error),
       )
+    } finally {
+      // The settings are saved even if starting the relay failed
+      refreshServerRoute()
     }
   }
 

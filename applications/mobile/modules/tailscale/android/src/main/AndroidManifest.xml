@@ -26,12 +26,14 @@
                 android:value="Tailscale relay so e-readers on this phone's hotspot or Wi-Fi can reach the user's Storyteller server" />
         </service>
 
-        <!-- BOOT_COMPLETED is a protected broadcast: only the system sends it -->
+        <!-- BOOT_COMPLETED and MY_PACKAGE_REPLACED are protected broadcasts:
+             only the system sends them -->
         <receiver
             android:name="expo.modules.tailscale.BootReceiver"
             android:exported="true">
             <intent-filter>
                 <action android:name="android.intent.action.BOOT_COMPLETED" />
+                <action android:name="android.intent.action.MY_PACKAGE_REPLACED" />
             </intent-filter>
         </receiver>
     </application>

@@ -1,5 +1,6 @@
 import { AppState } from "react-native"
 
+import { subscribeServerRoute } from "@/lib/serverRoute"
 import { localApi } from "@/store/localApi"
 import { serverApi } from "@/store/serverApi"
 import { serverConnectionSlice } from "@/store/slices/serverConnectionSlice"
@@ -53,6 +54,41 @@ startAppListening({
     })
 
     await result
+  },
+})
+
+// When servers switch to or from the Tailscale relay (it connected or
+// disconnected), check them again right away instead of waiting for the next
+// heartbeat, and fetch the book lists that may have failed on the old route.
+startAppListening({
+  predicate: () => true,
+  effect: (_, listenerApi) => {
+    listenerApi.unsubscribe()
+
+    subscribeServerRoute(() => {
+      void (async () => {
+        const { data: servers = [] } = await listenerApi.dispatch(
+          localApi.endpoints.listServers.initiate(undefined, {
+            subscribe: false,
+          }),
+        )
+        for (const server of servers) {
+          if (!server.username) continue
+          void listenerApi.dispatch(
+            serverApi.endpoints.listStatuses.initiate(
+              { serverUuid: server.uuid },
+              { forceRefetch: true, subscribe: false },
+            ),
+          )
+          void listenerApi.dispatch(
+            serverApi.endpoints.listBooks.initiate(
+              { serverUuid: server.uuid },
+              { forceRefetch: true, subscribe: false },
+            ),
+          )
+        }
+      })()
+    })
   },
 })
 
