@@ -1,6 +1,7 @@
 import { File } from "expo-file-system"
 
 import { db } from "@/database/db"
+import { PLACEHOLDER_POSITION_TIMESTAMP } from "@/database/positions"
 import { describeError } from "@/describeError"
 import { logger } from "@/logger"
 import {
@@ -16,6 +17,8 @@ import {
 } from "@/modules/readium/src/Readium.types"
 import { localApi } from "@/store/localApi"
 import {
+  audiobookTotalProgression,
+  describePosition,
   firstClipInResource,
   isStandaloneAudiobookLocator,
   positionForProgression,
@@ -83,8 +86,8 @@ startAppListening({
 
     if (format === "audiobook") {
       if (!book.position) {
-        logger.debug(
-          "No local position for this audiobook, starting at beginning",
+        logger.info(
+          `No local position for audiobook ${bookUuid}, starting at beginning`,
         )
         const manifestFile = new File(
           getLocalBookExtractedUrl(book.uuid, format),
@@ -107,7 +110,7 @@ startAppListening({
                 totalProgression: 0,
               },
             }) as unknown as ReadiumLocator,
-            timestamp: Date.now(),
+            timestamp: PLACEHOLDER_POSITION_TIMESTAMP,
           })
           .execute()
       }
@@ -150,7 +153,7 @@ startAppListening({
       }
 
       if (!book.position) {
-        logger.debug("No local position for this book, starting at beginning")
+        logger.info(`No local position for ${bookUuid}, starting at beginning`)
 
         const positions = await listenerApi
           .dispatch(
@@ -169,7 +172,7 @@ startAppListening({
             locator: JSON.stringify(
               positions![0]!,
             ) as unknown as ReadiumLocator,
-            timestamp: Date.now(),
+            timestamp: PLACEHOLDER_POSITION_TIMESTAMP,
           })
           .execute()
       }
@@ -199,12 +202,16 @@ startAppListening({
     ) {
       const remapped = positionForProgression(
         positions,
-        book.position.locator.locations?.totalProgression,
+        book.position.locator.locations?.totalProgression ??
+          audiobookTotalProgression(
+            book.position.locator,
+            book.audiobook?.manifest?.readingOrder,
+          ),
       )
 
       if (remapped) {
-        logger.debug(
-          `Saved position ${book.position.locator.href} belongs to the standalone audiobook, remapping to ${remapped.href}`,
+        logger.info(
+          `Saved position of ${bookUuid} belongs to the standalone audiobook, remapping ${describePosition(book.position.locator, book.position.timestamp)} to ${describePosition(remapped)}`,
         )
 
         await listenerApi
@@ -291,12 +298,14 @@ startAppListening({
       listenerApi.dispatch(bookshelfSlice.actions.playerQueued({ tracks }))
 
       if (clip) {
-        logger.debug(
-          `Seeking to local position, ${clip.start}s at ${clip.relativeUrl}`,
+        logger.info(
+          `Seeking ${bookUuid} to local position, ${clip.start}s at ${clip.relativeUrl}`,
         )
         await Storyteller.seekTo(clip.relativeUrl, clip.start, true)
       } else if (tracks[0]) {
-        logger.debug(`No clip found, seeking to start of first track`)
+        logger.info(
+          `No clip found for ${bookUuid} at ${describePosition(book.position?.locator, book.position?.timestamp)}, seeking to start of first track`,
+        )
         await Storyteller.seekTo(tracks[0].relativeUri, 0, true)
       }
       logger.debug("Audio queued")

@@ -9,6 +9,8 @@ export const ANDROID_AUTO_SESSION_TASK = "StorytellerAndroidAutoSession"
 type AndroidAutoSessionData = {
   bookUuid?: string
   format?: string
+  // False when the native side could not resolve the saved position
+  positionResolved?: boolean
 }
 
 // Started by the native PlaybackService when Android Auto begins playback and no
@@ -24,7 +26,7 @@ export async function androidAutoSessionTask(
   data: AndroidAutoSessionData,
 ): Promise<void> {
   try {
-    const { bookUuid, format } = data
+    const { bookUuid, format, positionResolved } = data
 
     if (format !== "audiobook" && format !== "readaloud") return
     if (!bookUuid) {
@@ -35,6 +37,7 @@ export async function androidAutoSessionTask(
     await attachToAndroidAutoSession(store, {
       bookUuid: bookUuid as UUID,
       format,
+      positionResolved,
     })
   } catch (e) {
     logger.error(`androidAutoSessionTask failed: ${String(e)}`)

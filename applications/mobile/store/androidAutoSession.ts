@@ -2,6 +2,7 @@ import { getOverlayClipsForBook } from "@/database/books"
 import { logger } from "@/logger"
 import { Storyteller, openPublication } from "@/modules/readium"
 import { type AppStore } from "@/store/appState"
+import { describePosition } from "@/store/locatorFormat"
 import { getLocalBookExtractedUrl } from "@/store/persistence/files"
 import { bookshelfSlice } from "@/store/slices/bookshelfSlice"
 import { generateTracks } from "@/store/tracks"
@@ -23,7 +24,15 @@ import { getPlaybackRate } from "./selectors/bookshelfSelectors"
  */
 export async function attachToAndroidAutoSession(
   store: AppStore,
-  { bookUuid, format }: { bookUuid: UUID; format: "audiobook" | "readaloud" },
+  {
+    bookUuid,
+    format,
+    positionResolved,
+  }: {
+    bookUuid: UUID
+    format: "audiobook" | "readaloud"
+    positionResolved?: boolean | undefined
+  },
 ): Promise<void> {
   const book = await store
     .dispatch(
@@ -37,6 +46,12 @@ export async function attachToAndroidAutoSession(
   if (!book) {
     logger.debug(`attachToAndroidAutoSession: no book for ${bookUuid}`)
     return
+  }
+
+  if (positionResolved === false) {
+    logger.warn(
+      `Android Auto could not resolve the saved position of ${bookUuid} (${describePosition(book.position?.locator, book.position?.timestamp)}), so playback started at the beginning`,
+    )
   }
 
   // Readaloud progress is persisted as a fragment locator, which the native
@@ -76,7 +91,9 @@ export async function attachToAndroidAutoSession(
 
   await Storyteller.setRate(speed)
 
-  logger.debug(
-    `attachToAndroidAutoSession: attached to ${bookUuid} (${format})`,
+  const track = await Storyteller.getCurrentTrack()
+  const position = await Storyteller.getPosition()
+  logger.info(
+    `Attached to Android Auto session for ${bookUuid} (${format}), playing ${position}s at ${track?.relativeUri ?? "unknown track"}; saved position ${describePosition(book.position?.locator, book.position?.timestamp)}`,
   )
 }

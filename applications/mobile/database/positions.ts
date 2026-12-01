@@ -12,6 +12,12 @@ export type PositionUpdate = Omit<Updateable<DB["position"]>, "locator"> & {
   locator: string
 }
 
+/**
+ * Timestamp for start-of-book positions the app creates itself. It is the
+ * oldest possible, so any real progress (e.g. from another device) wins a sync.
+ */
+export const PLACEHOLDER_POSITION_TIMESTAMP = 0
+
 export async function updateBookPosition(
   bookUuid: UUID,
   update: PositionUpdate,

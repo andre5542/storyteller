@@ -118,6 +118,14 @@ startAppListening({
 
     const clip = await getClip(book, format, locator, positions)
 
+    if (action.type === serverPositionUpdated.type) {
+      logger.info(
+        clip
+          ? `Moving playback of ${bookUuid} to the server position, ${clip.start}s at ${clip.relativeUrl}`
+          : `Could not find the server position of ${bookUuid} in the audio, playback not moved`,
+      )
+    }
+
     if (!clip) return
 
     if (action.type === bookDoubleTapped.type) {

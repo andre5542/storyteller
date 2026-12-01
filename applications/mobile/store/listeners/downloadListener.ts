@@ -6,6 +6,7 @@ import { sql } from "kysely"
 
 import { getBook, removeBookDownloads } from "@/database/books"
 import { db, rawDb } from "@/database/db"
+import { PLACEHOLDER_POSITION_TIMESTAMP } from "@/database/positions"
 import { getServer } from "@/database/servers"
 import { describeError } from "@/describeError"
 import { routeServerUrl } from "@/lib/serverRoute"
@@ -272,7 +273,9 @@ startAppListening({
         logger.debug("Cached publication metadata in local db")
 
         if (!book.position) {
-          logger.debug(`No local position for book, starting at beginning`)
+          logger.info(
+            `No local position for ${bookUuid}, starting at beginning`,
+          )
           await db
             .insertInto("position")
             .values({
@@ -281,7 +284,7 @@ startAppListening({
               locator: JSON.stringify(
                 positions[0]!,
               ) as unknown as ReadiumLocator,
-              timestamp: Date.now(),
+              timestamp: PLACEHOLDER_POSITION_TIMESTAMP,
             })
             .execute()
         }

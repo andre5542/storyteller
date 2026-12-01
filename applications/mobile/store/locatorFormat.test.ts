@@ -2,7 +2,10 @@ import assert from "node:assert/strict"
 import { test } from "vitest"
 
 import {
+  audiobookTotalProgression,
+  describePosition,
   firstClipInResource,
+  isNotablePositionChange,
   isStandaloneAudiobookLocator,
   normalizeResourceHref,
   positionForProgression,
@@ -102,6 +105,120 @@ test("maps a progression onto the last position at or before it", () => {
   )
   assert.equal(positionForProgression([], 0.5), null)
   assert.equal(positionForProgression(null, 0.5), null)
+  assert.equal(
+    positionForProgression(positions, null)?.href,
+    "OPS/front.xhtml",
+    "a null progression from JSON is unknown, not 0",
+  )
+})
+
+test("works out an audiobook position's progression from its durations", () => {
+  const readingOrder = [
+    { href: "01.mp3", type: "audio/mpeg", duration: 100 },
+    { href: "02.mp3", type: "audio/mpeg", duration: 300 },
+  ]
+  const locator = (href: string, locations: object) => ({
+    href,
+    type: "audio/mpeg",
+    locations,
+  })
+
+  assert.equal(
+    audiobookTotalProgression(
+      locator("02.mp3", { fragments: ["t=100"], totalProgression: null }),
+      readingOrder,
+    ),
+    0.5,
+  )
+  assert.equal(
+    audiobookTotalProgression(
+      locator("./02.mp3", { progression: 0.5 }),
+      readingOrder,
+    ),
+    0.625,
+    "falls back to the progression within the track",
+  )
+  assert.equal(
+    audiobookTotalProgression(
+      locator("01.mp3", { fragments: ["t=500"] }),
+      readingOrder,
+    ),
+    0.25,
+    "a time past the end of its track is clamped to that track",
+  )
+  assert.equal(
+    audiobookTotalProgression(locator("03.mp3", {}), readingOrder),
+    null,
+  )
+  assert.equal(
+    audiobookTotalProgression(locator("02.mp3", { fragments: ["t=1"] }), [
+      { href: "01.mp3", type: "audio/mpeg" },
+      ...readingOrder.slice(1),
+    ]),
+    null,
+    "an unknown duration gives no answer rather than a wrong one",
+  )
+  assert.equal(audiobookTotalProgression(null, readingOrder), null)
+  assert.equal(
+    audiobookTotalProgression(locator("01.mp3", {}), undefined),
+    null,
+  )
+})
+
+test("describes positions for the logs", () => {
+  assert.equal(
+    describePosition(
+      {
+        href: "OPS/c01.xhtml",
+        type: "application/xhtml+xml",
+        locations: {
+          fragments: ["c01-sentence3"],
+          progression: 0.25,
+          totalProgression: 0.123456,
+        },
+      },
+      0,
+    ),
+    "OPS/c01.xhtml#c01-sentence3 progression 0.2500 total 0.1235 at 1970-01-01T00:00:00.000Z",
+  )
+  assert.equal(
+    describePosition(
+      {
+        href: "01.mp3",
+        type: "audio/mpeg",
+        locations: { totalProgression: null } as never,
+      },
+      Number.NaN,
+    ),
+    "01.mp3 progression ? total ? at NaN",
+  )
+  assert.equal(describePosition(null, 5), "none")
+})
+
+test("only resource changes and backward moves are notable writes", () => {
+  const at = (href: string, totalProgression: number) => ({
+    href,
+    type: "application/xhtml+xml",
+    locations: { totalProgression },
+  })
+
+  assert.equal(isNotablePositionChange(undefined, at("c01.xhtml", 0.1)), true)
+  assert.equal(
+    isNotablePositionChange(at("c01.xhtml", 0.1), at("c01.xhtml", 0.2)),
+    false,
+  )
+  assert.equal(
+    isNotablePositionChange(at("c01.xhtml", 0.1), at("./C01.xhtml", 0.1)),
+    false,
+  )
+  assert.equal(
+    isNotablePositionChange(at("c05.xhtml", 0.5), at("c01.xhtml", 0)),
+    true,
+  )
+  assert.equal(
+    isNotablePositionChange(at("01.mp3", 0.5), at("01.mp3", 0.01)),
+    true,
+  )
 })
 
 test("finds the first clip of a resource", () => {

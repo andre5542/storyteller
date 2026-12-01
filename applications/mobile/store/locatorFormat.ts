@@ -1,5 +1,6 @@
 import {
   type ReadiumClip,
+  type ReadiumLink,
   type ReadiumLocator,
 } from "@/modules/readium/src/Readium.types"
 
@@ -55,22 +56,113 @@ export function isStandaloneAudiobookLocator(
  */
 export function positionForProgression(
   positions: ReadiumLocator[] | null | undefined,
-  totalProgression?: number,
+  totalProgression?: number | null,
 ): ReadiumLocator | null {
   const [firstPosition] = positions ?? []
   if (!firstPosition) return null
 
-  if (totalProgression === undefined) return firstPosition
+  // Saved locators come from JSON, where a missing progression can be null
+  if (totalProgression == null) return firstPosition
 
   let match = firstPosition
   for (const position of positions!) {
     const positionProgression = position.locations?.totalProgression
-    if (positionProgression === undefined) continue
+    if (positionProgression == null) continue
     if (positionProgression > totalProgression) break
     match = position
   }
 
   return match
+}
+
+/**
+ * How far through the standalone audiobook a locator is, from the reading
+ * order's durations. Android saved audiobook positions without a
+ * totalProgression, which would otherwise map to the start of the book.
+ */
+export function audiobookTotalProgression(
+  locator: ReadiumLocator | null | undefined,
+  readingOrder: ReadiumLink[] | null | undefined,
+): number | null {
+  const href = normalizeResourceHref(locator?.href)
+  if (!locator || !href || !readingOrder?.length) return null
+
+  let before = 0
+  let total = 0
+  let trackDuration: number | null = null
+  for (const link of readingOrder) {
+    const duration = link.duration
+    // One unknown duration makes the result unreliable
+    if (typeof duration !== "number" || !(duration > 0)) return null
+
+    if (trackDuration === null) {
+      if (normalizeResourceHref(link.href) === href) trackDuration = duration
+      else before += duration
+    }
+    total += duration
+  }
+  if (trackDuration === null) return null
+
+  const timeFragment = locator.locations?.fragments?.find((fragment) =>
+    fragment.startsWith("t="),
+  )
+  const time = parseFloat(timeFragment?.slice(2) ?? "")
+  const progression = locator.locations?.progression
+  const position = !Number.isNaN(time)
+    ? time
+    : typeof progression === "number"
+      ? progression * trackDuration
+      : 0
+
+  return (before + Math.min(Math.max(position, 0), trackDuration)) / total
+}
+
+function formatProgression(value: number | null | undefined) {
+  return typeof value === "number" ? value.toFixed(4) : "?"
+}
+
+/** A short description of a saved position for the logs, without book text. */
+export function describePosition(
+  locator: ReadiumLocator | null | undefined,
+  timestamp?: number | null,
+): string {
+  if (!locator) return "none"
+
+  const fragment = locator.locations?.fragments?.[0]
+  let description = fragment ? `${locator.href}#${fragment}` : locator.href
+  description += ` progression ${formatProgression(locator.locations?.progression)}`
+  description += ` total ${formatProgression(locator.locations?.totalProgression)}`
+
+  if (timestamp != null) {
+    const date = new Date(timestamp)
+    description += ` at ${Number.isNaN(date.getTime()) ? timestamp : date.toISOString()}`
+  }
+
+  return description
+}
+
+/**
+ * Whether a position written to the server deserves an info log line: the
+ * first one for a book, a move to another resource, or a move backwards.
+ * Steady progress within a resource stays at debug, since sync runs every
+ * few seconds.
+ */
+export function isNotablePositionChange(
+  previous: ReadiumLocator | null | undefined,
+  next: ReadiumLocator,
+): boolean {
+  if (!previous) return true
+
+  if (
+    normalizeResourceHref(previous.href) !== normalizeResourceHref(next.href)
+  ) {
+    return true
+  }
+
+  return (
+    (next.locations?.totalProgression ?? 0) <
+    (previous.locations?.totalProgression ?? 0)
+  )
 }
 
 /**

@@ -126,12 +126,15 @@ data class Track(
             return Track(
                 uri = mediaItem.localConfiguration?.uri ?: return null,
                 relativeUri = mediaItem.mediaId,
-                bookUuid = mediaItem.localConfiguration?.tag as? String ?: return null,
+                // Both the app and the Android Auto queues put the book in the
+                // metadata extras; localConfiguration.tag is never set.
+                bookUuid = mediaItem.mediaMetadata.extras?.getString("bookUuid") ?: return null,
                 title = mediaItem.mediaMetadata.title?.toString() ?: return null,
                 bookTitle = mediaItem.mediaMetadata.albumTitle?.toString() ?: return null,
                 author = mediaItem.mediaMetadata.artist?.toString(),
                 narrator = mediaItem.mediaMetadata.composer?.toString(),
-                duration = mediaItem.mediaMetadata.durationMs?.toDouble() ?: return null,
+                // MediaMetadata durations are milliseconds, Track durations seconds.
+                duration = mediaItem.mediaMetadata.durationMs?.let { it / 1000.0 } ?: return null,
                 mimeType = mediaItem.localConfiguration?.mimeType ?: return null,
                 coverUri = mediaItem.mediaMetadata.artworkUri
             )
@@ -237,6 +240,12 @@ class PlaybackService : MediaLibraryService() {
 
     @Volatile
     private var pendingSeekMs: Long = 0L
+
+    // False when the last Auto queue had a saved position that could not be
+    // resolved, so it started at the beginning. Passed on to the JS session
+    // so the app's own logs record it.
+    @Volatile
+    private var startPositionResolved = true
 
     // Track connected automotive controllers for URI permission granting
     private val automotiveControllers = mutableSetOf<String>()
@@ -399,6 +408,7 @@ class PlaybackService : MediaLibraryService() {
                 Bundle().apply {
                     putString("bookUuid", bookUuid)
                     putString("format", format)
+                    putBoolean("positionResolved", startPositionResolved)
                 }
             )
         } catch (e: Exception) {
@@ -571,6 +581,7 @@ class PlaybackService : MediaLibraryService() {
     ): List<MediaItem> {
         val resolved = mutableListOf<MediaItem>()
         var newSeek: Pair<Int, Long>? = null
+        var positionResolved = true
         for (item in mediaItems) {
             if (!item.mediaId.startsWith(BOOK_ID_PREFIX)) {
                 resolved.add(item)
@@ -594,6 +605,14 @@ class PlaybackService : MediaLibraryService() {
             val manifestJson = entry.manifestJson
             if (locatorJson != null && manifestJson != null) {
                 newSeek = resolvePositionMs(bookUuid, format, locatorJson, manifestJson, tracks)
+                if (newSeek == null) {
+                    positionResolved = false
+                    Log.w(
+                        "StorytellerPlayback",
+                        "Could not resolve the saved position of $bookUuid ($format), " +
+                            "starting at the beginning: $locatorJson"
+                    )
+                }
             }
 
             resolved.addAll(tracks)
@@ -602,6 +621,7 @@ class PlaybackService : MediaLibraryService() {
         // position doesn't inherit the previous call's seek.
         pendingSeekTrackIndex = newSeek?.first ?: -1
         pendingSeekMs = newSeek?.second ?: 0L
+        startPositionResolved = positionResolved
         return resolved
     }
 
@@ -716,6 +736,11 @@ class PlaybackService : MediaLibraryService() {
             if (locator != null && clipsJson != null) {
                 parseStoredClips(clipsJson)?.let { BookService.setClips(bookUuid, it) }
                 val clip = runCatching { BookService.getClip(bookUuid, locator) }.getOrNull()
+                    // Without a usable fragment, resume at the start of the saved
+                    // chapter (as bookOpenListener does) rather than the book.
+                    ?: BookService.getOverlayClips(bookUuid).firstOrNull {
+                        Url.fromEpubHref(it.textResource) == locator.href
+                    }
                 if (clip != null) {
                     val idx = tracks.indexOfFirst { it.mediaId == clip.audioResource }
                     if (idx >= 0) return idx to (clip.start * 1000).roundToLong()
@@ -1094,7 +1119,8 @@ class AudiobookPlayer(
                         setArtist(track.author)
                         setComposer(track.narrator)
                         setAlbumTitle(track.bookTitle)
-                        setDurationMs(track.duration.roundToLong())
+                        // Milliseconds, as in the Android Auto queue (tracksFromManifest)
+                        setDurationMs((track.duration * 1000).roundToLong())
                         setTitle(track.title)
                         setExtras(Bundle().apply { putString("bookUuid", bookUuid) })
                     }.build()
@@ -1219,20 +1245,7 @@ class AudiobookPlayer(
         return controller?.currentMediaItemIndex ?: 0
     }
 
-    private fun getTrackFromMediaItem(item: MediaItem): Track? {
-        return Track(
-            uri = item.localConfiguration?.uri ?: return null,
-            relativeUri = item.mediaId,
-            bookUuid = item.mediaMetadata.extras?.getString("bookUuid") ?: return null,
-            title = item.mediaMetadata.title?.toString() ?: return null,
-            bookTitle = item.mediaMetadata.albumTitle?.toString() ?: return null,
-            author = item.mediaMetadata.artist?.toString(),
-            narrator = item.mediaMetadata.composer?.toString(),
-            duration = item.mediaMetadata.durationMs?.toDouble() ?: return null,
-            mimeType = item.localConfiguration?.mimeType ?: return null,
-            coverUri = item.mediaMetadata.artworkUri
-        )
-    }
+    private fun getTrackFromMediaItem(item: MediaItem): Track? = Track.fromMediaItem(item)
 
     fun getTracks(): List<Track> {
         val player = controller ?: return listOf()

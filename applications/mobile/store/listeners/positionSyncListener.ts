@@ -5,14 +5,24 @@ import { getDownloadedPositions } from "@/database/positions"
 import { getDirtyStatuses, setBookStatusClean } from "@/database/statuses"
 import { logger } from "@/logger"
 import { areLocatorsEqual } from "@/modules/readium"
+import { type ReadiumLocator } from "@/modules/readium/src/Readium.types"
 import { serverPositionUpdated } from "@/store/actions"
 import { type AppDispatch } from "@/store/appState"
 import { localApi } from "@/store/localApi"
+import {
+  describePosition,
+  isNotablePositionChange,
+} from "@/store/locatorFormat"
 import { getIsPlaying } from "@/store/selectors/bookshelfSelectors"
 import { serverApi } from "@/store/serverApi"
 import { bookshelfSlice } from "@/store/slices/bookshelfSlice"
+import { type UUID } from "@/uuid"
 
 import { startAppListening } from "./listenerMiddleware"
+
+// The last position written to the server per book, so that only notable
+// writes (another resource, or backwards) are logged at info level.
+const lastWrittenLocators = new Map<UUID, ReadiumLocator>()
 
 export async function syncPositions(dispatch: AppDispatch) {
   logger.debug("Syncing positions with server")
@@ -21,6 +31,12 @@ export async function syncPositions(dispatch: AppDispatch) {
 
   for (const position of positions) {
     const { bookUuid, timestamp, locator, serverUuid } = position
+
+    // Seeded quietly with the first position seen, even if that write fails
+    // (e.g. offline), so a later reset is still compared with it.
+    if (!lastWrittenLocators.has(bookUuid)) {
+      lastWrittenLocators.set(bookUuid, locator)
+    }
 
     try {
       logger.debug(`Calling updatePosition`)
@@ -33,7 +49,15 @@ export async function syncPositions(dispatch: AppDispatch) {
         ),
       ).unwrap()
 
-      logger.debug("Wrote position to server")
+      const previous = lastWrittenLocators.get(bookUuid)
+      lastWrittenLocators.set(bookUuid, locator)
+      if (isNotablePositionChange(previous, locator)) {
+        logger.info(
+          `Wrote position of ${bookUuid} to server: ${describePosition(locator, timestamp)}`,
+        )
+      } else {
+        logger.debug("Wrote position to server")
+      }
     } catch (e) {
       if (
         typeof e === "object" &&
@@ -60,8 +84,8 @@ export async function syncPositions(dispatch: AppDispatch) {
             timestamp !== serverTimestamp ||
             !areLocatorsEqual(locator, serverLocator)
           ) {
-            logger.debug(
-              "Server position is different from local position, updating local position",
+            logger.info(
+              `Server has a newer position for ${bookUuid}, adopting it. Local: ${describePosition(locator, timestamp)}; server: ${describePosition(serverLocator, serverTimestamp)}`,
             )
             dispatch(
               serverPositionUpdated({
@@ -189,7 +213,7 @@ startAppListening({
     // Check the server before this device records new progress. If another
     // device (e.g. an e-reader) moved further since our last sync, the server
     // answers 409 and syncPositions moves playback to that newer position.
-    logger.debug("Playback started, syncing positions first")
+    logger.info("Playback started, syncing positions first")
     await requestPositionSync(listenerApi.dispatch)
   },
 })
