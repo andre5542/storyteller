@@ -37,15 +37,42 @@ describe("titleSortKey", () => {
   test("treats a missing language as English, like the web app's default", () => {
     assert.equal(titleSortKey("The Road", null), "road")
   })
+
+  test("folds accents, special letters, spacing and leading punctuation", () => {
+    assert.equal(titleSortKey("The  Hobbit ", "en"), "hobbit")
+    assert.equal(titleSortKey("Łódź", "pl"), "lodz")
+    assert.equal(titleSortKey("Straße", "de"), "strasse")
+    assert.equal(titleSortKey("Ærø Œuvre", "da"), "aero oeuvre")
+    assert.equal(titleSortKey("Þórr Đorđe", "is"), "thorr dorde")
+    assert.equal(titleSortKey("'Salem's Lot", "en"), "salem's lot")
+    assert.equal(titleSortKey("» The Road «", "en"), "road «")
+    assert.equal(titleSortKey("¿Qué?", "es"), "que?")
+  })
+
+  test("pads numbers so they sort naturally", () => {
+    assert.ok(titleSortKey("Book 9", "en") < titleSortKey("Book 10", "en"))
+    assert.ok(titleSortKey("2001", "en") < titleSortKey("10000", "en"))
+  })
 })
 
 describe("indexLetter", () => {
-  test("folds accents and puts digits and symbols under #", () => {
-    assert.equal(indexLetter("élan"), "E")
-    assert.equal(indexLetter("zebra"), "Z")
-    assert.equal(indexLetter("1984"), "#")
-    assert.equal(indexLetter("¡hola"), "#")
-    assert.equal(indexLetter(""), "#")
+  const letter = (title: string) => indexLetter(titleSortKey(title, "en"))
+
+  test("gives Latin letters A–Z, accents and special letters folded", () => {
+    assert.equal(letter("élan"), "E")
+    assert.equal(letter("zebra"), "Z")
+    assert.equal(letter("Łódź"), "L")
+    assert.equal(letter("Øya"), "O")
+    assert.equal(letter("ßtrange"), "S")
+    assert.equal(letter("¡hola"), "H")
+  })
+
+  test("puts digits and symbols under # and other scripts under •", () => {
+    assert.equal(letter("1984"), "#")
+    assert.equal(letter("..."), "#")
+    assert.equal(letter(""), "#")
+    assert.equal(letter("Война и мир"), "•")
+    assert.equal(letter("三体"), "•")
   })
 })
 
@@ -223,6 +250,67 @@ describe("letter index", () => {
       { letter: "A", index: 1 },
       { letter: "B", index: 2 },
     ])
+  })
+
+  test("follows the sort order for mixed scripts and symbols", () => {
+    const mixed = [
+      "Zebra",
+      "Война и мир",
+      "Łódź Stories",
+      "The  Hobbit",
+      "2001",
+      "Æsop",
+      "Ödön",
+      "Åsa",
+      "Lamb",
+      "...And Then",
+      "Oak",
+      "三体",
+      "ﬁsh",
+      "Straße",
+      "10 Things",
+      "Éclair",
+      "Hobbes",
+    ].map((title) => makeBook({ title, language: "en" }))
+    const sorted = sortBooks(mixed, "title")
+    const letters = bookIndexLetters(sorted, "title")!
+
+    assert.deepEqual(titles(sorted), [
+      "10 Things",
+      "2001",
+      "Æsop",
+      "...And Then",
+      "Åsa",
+      "Éclair",
+      "ﬁsh",
+      "Hobbes",
+      "The  Hobbit",
+      "Lamb",
+      "Łódź Stories",
+      "Oak",
+      "Ödön",
+      "Straße",
+      "Zebra",
+      "Война и мир",
+      "三体",
+    ])
+    const rail = letterOffsets(letters).map(({ letter }) => letter)
+    // Each letter is one block, and the blocks come in the rail's order
+    assert.equal(rail.length, new Set(letters).size)
+    assert.deepEqual(rail, ["#", "A", "E", "F", "H", "L", "O", "S", "Z", "•"])
+  })
+
+  test("puts books without an author under the last letter, like the sort", () => {
+    const books = sortBooks(
+      [
+        makeBook({ title: "x" }),
+        makeBook({ title: "y", authors: [{ uuid: "1", name: "Ann Lee" }] }),
+        makeBook({ title: "z", authors: [{ uuid: "2", name: "1st Author" }] }),
+      ],
+      "author",
+    )
+    assert.deepEqual(titles(books), ["z", "y", "x"])
+    assert.deepEqual(bookIndexLetters(books, "author"), ["#", "A", "•"])
   })
 
   test("is only offered for alphabetical sorts", () => {

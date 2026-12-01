@@ -17,7 +17,6 @@ export default function SearchScreen() {
       refreshable={false}
       sorts={["default", ...LIBRARY_SORTS]}
       defaultSortLabel="Best match"
-      sortKey="search"
       emptyText={
         search.trim() ? "No matching books." : "Type to search your library."
       }

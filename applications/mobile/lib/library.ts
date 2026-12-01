@@ -39,33 +39,88 @@ export interface BookGroup {
   uuid: UUID
   name: string
   description: string | null
-  /** Letter shown in the index rail, "#" for anything that is not A–Z */
+  /** Letter shown in the index rail; see indexLetter */
   letter: string
   books: BookWithRelations[]
   readCount: number
 }
 
-// Hermes ships Intl and normalize(), but if either were missing this module
-// would throw as soon as the home screen loaded it, so both degrade instead.
-const collator =
-  typeof Intl !== "undefined" && typeof Intl.Collator === "function"
-    ? new Intl.Collator(undefined, { numeric: true, sensitivity: "base" })
-    : { compare: (a: string, b: string) => (a < b ? -1 : a > b ? 1 : 0) }
-
 const COMBINING_MARKS = /[\u0300-\u036f]/g
 
+// Hermes ships normalize(), but if it were missing this module would throw as
+// soon as the home screen loaded it, so it degrades instead.
 const canNormalize = (() => {
   try {
-    return "\u00e9".normalize("NFD").length === 2
+    return "\u00e9".normalize("NFKD").length === 2
   } catch {
     return false
   }
 })()
 
+// NFKD also splits ligatures and full-width forms ("ﬁ" becomes "fi")
 function stripAccents(value: string) {
   return canNormalize
-    ? value.normalize("NFD").replace(COMBINING_MARKS, "")
+    ? value.normalize("NFKD").replace(COMBINING_MARKS, "")
     : value
+}
+
+/*
+ * Sorting compares folded keys with plain < and > instead of Intl.Collator:
+ * the collator follows the device locale (Swedish puts Å after Z, Ł and
+ * Cyrillic land in unexpected places), so the rail letters could not match
+ * the order, and on Hermes each compare is a slow call into Java. The keys
+ * are cached per book object, which keeps its identity across store updates
+ * unless that book changed, so re-sorting after a download tick is cheap.
+ */
+
+// Latin letters that do not decompose into a base letter and an accent
+const LETTER_FOLDS: Record<string, string> = {
+  ß: "ss",
+  æ: "ae",
+  œ: "oe",
+  ø: "o",
+  ł: "l",
+  đ: "d",
+  ð: "d",
+  þ: "th",
+}
+const UNFOLDED_LETTERS = /[ßæœøłđðþ]/g
+const NON_ASCII = /[\u0080-\uffff]/
+// Whitespace and common punctuation, so "'Salem's Lot" sorts under S
+const LEADING_PUNCTUATION =
+  /^[\s!-/:-@[-`{-~\u00a1-\u00bf\u2000-\u206f\u3001-\u3003\u3008-\u3011\u3014-\u301f]+/
+const DIGITS = /\d+/g
+
+function foldKey(value: string, articles?: readonly string[]) {
+  let key = value.toLowerCase()
+  // Most titles are ASCII; skip normalize(), another call into Java on Hermes
+  if (NON_ASCII.test(key)) {
+    key = stripAccents(key).replace(
+      UNFOLDED_LETTERS,
+      (letter) => LETTER_FOLDS[letter] ?? letter,
+    )
+  }
+  key = key.replace(/\s+/g, " ").replace(LEADING_PUNCTUATION, "")
+  const article = articles?.find((a) => key.startsWith(a))
+  if (article) key = key.slice(article.length).replace(LEADING_PUNCTUATION, "")
+  // Zero-padded so that "Book 9" sorts before "Book 10"
+  return key.trimEnd().replace(DIGITS, (digits) => digits.padStart(10, "0"))
+}
+
+function compareKeys(a: string, b: string) {
+  return a < b ? -1 : a > b ? 1 : 0
+}
+
+function cachedPerBook<T>(compute: (book: BookWithRelations) => T) {
+  const cache = new WeakMap<BookWithRelations, T>()
+  return (book: BookWithRelations) => {
+    let value = cache.get(book)
+    if (value === undefined) {
+      value = compute(book)
+      cache.set(book, value)
+    }
+    return value
+  }
 }
 
 // Matches the web app (useFilterSortedBooks): leading articles are ignored only
@@ -89,22 +144,35 @@ const ARTICLES: Record<string, string[]> = {
 }
 
 export function titleSortKey(title: string, language: string | null) {
-  const lower = title.trim().toLocaleLowerCase()
-  const articles = ARTICLES[(language ?? "en").slice(0, 2).toLowerCase()]
-  const article = articles?.find((a) => lower.startsWith(a))
-  return article ? lower.slice(article.length) : lower
+  return foldKey(title, ARTICLES[(language ?? "en").slice(0, 2).toLowerCase()])
 }
 
-/** "A"–"Z" for keys starting with a Latin letter (accents ignored), else "#" */
+/**
+ * The rail letter for a sort key, chosen so that each letter covers one
+ * contiguous block in key order: "#" (digits and symbols) sorts first, then
+ * "A"–"Z", then "•" for any other script.
+ */
 export function indexLetter(key: string) {
-  const first = stripAccents(key.trim().charAt(0)).charAt(0).toUpperCase()
-  return first >= "A" && first <= "Z" ? first : "#"
+  const first = key.charAt(0)
+  if (first >= "a" && first <= "z") return first.toUpperCase()
+  return first < "a" ? "#" : "•"
 }
 
-function authorSortKey(book: BookWithRelations) {
+const titleKey = cachedPerBook((book) =>
+  titleSortKey(book.title, book.language),
+)
+
+const authorKey = cachedPerBook((book) => {
   const author = book.authors[0]
-  return (author?.fileAs || author?.name || "").toLocaleLowerCase()
-}
+  return foldKey(author?.fileAs || author?.name || "")
+})
+
+const seriesKey = cachedPerBook((book) => {
+  const series = featuredSeries(book)
+  return series ? foldKey(series.name) : ""
+})
+
+const addedTime = cachedPerBook((book) => timeValue(book.createdAt))
 
 function timeValue(value: string | null | undefined) {
   if (!value) return 0
@@ -115,7 +183,8 @@ function timeValue(value: string | null | undefined) {
   return Number.isNaN(sqlite) ? 0 : sqlite
 }
 
-function featuredSeries(book: BookWithRelations) {
+/** The series a book is shown under: the featured one, else its first */
+export function featuredSeries(book: BookWithRelations) {
   return book.series.find((s) => s.featured === "true") ?? book.series[0]
 }
 
@@ -130,7 +199,7 @@ export function sortBooks(
   if (sort === "default") return books.slice()
 
   if (sort === "added") {
-    return decorate(books, (book) => timeValue(book.createdAt))
+    return decorate(books, addedTime)
       .sort((a, b) => b.key - a.key)
       .map(({ book }) => book)
   }
@@ -138,37 +207,37 @@ export function sortBooks(
   if (sort === "recent") {
     return decorate(
       books,
-      (book) =>
-        [book.position?.timestamp ?? 0, timeValue(book.createdAt)] as const,
+      (book) => [book.position?.timestamp ?? 0, addedTime(book)] as const,
     )
       .sort((a, b) => b.key[0] - a.key[0] || b.key[1] - a.key[1])
       .map(({ book }) => book)
   }
 
   if (sort === "author") {
-    return decorate(books, (book) => {
-      const series = featuredSeries(book)
-      return [
-        authorSortKey(book),
-        series?.name.toLocaleLowerCase() ?? "",
-        series?.position ?? Number.MAX_SAFE_INTEGER,
-        titleSortKey(book.title, book.language),
-      ] as const
-    })
+    return decorate(
+      books,
+      (book) =>
+        [
+          authorKey(book),
+          seriesKey(book),
+          featuredSeries(book)?.position ?? Number.MAX_SAFE_INTEGER,
+          titleKey(book),
+        ] as const,
+    )
       .sort(
         (a, b) =>
-          // Books without an author go last rather than under "#"
+          // Books without an author go last, under the rail's last letter
           Number(!a.key[0]) - Number(!b.key[0]) ||
-          collator.compare(a.key[0], b.key[0]) ||
-          collator.compare(a.key[1], b.key[1]) ||
+          compareKeys(a.key[0], b.key[0]) ||
+          compareKeys(a.key[1], b.key[1]) ||
           a.key[2] - b.key[2] ||
-          collator.compare(a.key[3], b.key[3]),
+          compareKeys(a.key[3], b.key[3]),
       )
       .map(({ book }) => book)
   }
 
-  return decorate(books, (book) => titleSortKey(book.title, book.language))
-    .sort((a, b) => collator.compare(a.key, b.key))
+  return decorate(books, titleKey)
+    .sort((a, b) => compareKeys(a.key, b.key))
     .map(({ book }) => book)
 }
 
@@ -183,10 +252,10 @@ export function sortBySeriesPosition(
       [
         book.series.find((s) => s.uuid === seriesUuid)?.position ??
           Number.MAX_SAFE_INTEGER,
-        titleSortKey(book.title, book.language),
+        titleKey(book),
       ] as const,
   )
-    .sort((a, b) => a.key[0] - b.key[0] || collator.compare(a.key[1], b.key[1]))
+    .sort((a, b) => a.key[0] - b.key[0] || compareKeys(a.key[1], b.key[1]))
     .map(({ book }) => book)
 }
 
@@ -195,20 +264,21 @@ export function sortBySeriesPosition(
  * books outside any series after them by title. Used for an author's books.
  */
 export function sortBySeries(books: readonly BookWithRelations[]) {
-  return decorate(books, (book) => {
-    const series = featuredSeries(book)
-    return [
-      series?.name.toLocaleLowerCase() ?? "",
-      series?.position ?? Number.MAX_SAFE_INTEGER,
-      titleSortKey(book.title, book.language),
-    ] as const
-  })
+  return decorate(
+    books,
+    (book) =>
+      [
+        seriesKey(book),
+        featuredSeries(book)?.position ?? Number.MAX_SAFE_INTEGER,
+        titleKey(book),
+      ] as const,
+  )
     .sort(
       (a, b) =>
         Number(!a.key[0]) - Number(!b.key[0]) ||
-        collator.compare(a.key[0], b.key[0]) ||
+        compareKeys(a.key[0], b.key[0]) ||
         a.key[1] - b.key[1] ||
-        collator.compare(a.key[2], b.key[2]),
+        compareKeys(a.key[2], b.key[2]),
     )
     .map(({ book }) => book)
 }
@@ -251,14 +321,13 @@ export function bookIndexLetters(
   sort: BookSort,
 ): string[] | null {
   if (sort === "title") {
-    return books.map((book) =>
-      indexLetter(titleSortKey(book.title, book.language)),
-    )
+    return books.map((book) => indexLetter(titleKey(book)))
   }
   if (sort === "author") {
     return books.map((book) => {
-      const key = authorSortKey(book)
-      return key ? indexLetter(key) : "#"
+      const key = authorKey(book)
+      // Books without an author are sorted last
+      return key ? indexLetter(key) : "•"
     })
   }
   return null
@@ -332,7 +401,7 @@ export function groupBooks(
     for (const member of groupMembers(book, kind)) {
       let group = groups.get(member.uuid)
       if (!group) {
-        const sortKey = member.sortName.trim().toLocaleLowerCase()
+        const sortKey = foldKey(member.sortName)
         group = {
           uuid: member.uuid,
           name: member.name,
@@ -352,7 +421,7 @@ export function groupBooks(
   }
 
   return Array.from(groups.values())
-    .sort((a, b) => collator.compare(a.sortKey, b.sortKey))
+    .sort((a, b) => compareKeys(a.sortKey, b.sortKey))
     .map(({ sortKey: _sortKey, ...group }) => group)
 }
 

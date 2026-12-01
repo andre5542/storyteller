@@ -62,7 +62,7 @@ function scoreField(terms: string[], fieldTokens: string[]) {
   return total
 }
 
-export function queryTerms(query: string) {
+function queryTerms(query: string) {
   return query
     .split(/\s+/)
     .map((t) => t.toLocaleLowerCase().replaceAll(PUNCTUATION, ""))
@@ -71,8 +71,8 @@ export function queryTerms(query: string) {
 
 /**
  * Scores every book against the query, matching title, authors, series and
- * tags, and returns matches sorted by relevance. All query terms must match at
- * least one field for a book to be included.
+ * tags, and returns matches sorted by relevance. A book is included when one
+ * of those fields matches every query term on its own.
  */
 export function searchBooks(index: SearchIndex, query: string) {
   const terms = queryTerms(query)

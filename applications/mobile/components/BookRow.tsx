@@ -1,11 +1,11 @@
 import { Link } from "expo-router"
 import { BookOpen, Headphones } from "lucide-react-native"
 import { memo } from "react"
-import { Pressable, View } from "react-native"
+import { Pressable, View, useWindowDimensions } from "react-native"
 
 import { type BookWithRelations } from "@/database/books"
 import { useBookMenuActions } from "@/hooks/useBookMenuActions"
-import { isDownloaded } from "@/lib/library"
+import { featuredSeries, isDownloaded } from "@/lib/library"
 
 import { AudiobookCover } from "./AudiobookCover"
 import { DownloadingIndicator } from "./DownloadingIndicator"
@@ -15,15 +15,22 @@ import { ReadaloudIcon } from "./ui/icon-readaloud"
 import { Menu } from "./ui/menu"
 import { Text } from "./ui/text"
 
-/** Every row has this height, so the list can jump to any letter exactly */
-export const BOOK_ROW_HEIGHT = 92
+const BASE_ROW_HEIGHT = 92
+
+/**
+ * Every row has this height, so the list can jump to any letter exactly. It
+ * grows with the system font size so that two-line titles still fit.
+ */
+export function useBookRowHeight() {
+  const { fontScale } = useWindowDimensions()
+  return Math.ceil(BASE_ROW_HEIGHT * Math.max(1, fontScale))
+}
 
 const COVER_WIDTH = 52
 const COVER_HEIGHT = 76
 
 function seriesLabel(book: BookWithRelations) {
-  const series =
-    book.series.find((s) => s.featured === "true") ?? book.series[0]
+  const series = featuredSeries(book)
   if (!series) return null
   return series.position == null
     ? series.name
@@ -32,6 +39,7 @@ function seriesLabel(book: BookWithRelations) {
 
 function BookRowComponent({ book }: { book: BookWithRelations }) {
   const menuActions = useBookMenuActions(book)
+  const height = useBookRowHeight()
 
   const downloading = [book.readaloud, book.ebook, book.audiobook].find(
     (format) => format?.downloadStatus === "DOWNLOADING",
@@ -55,7 +63,7 @@ function BookRowComponent({ book }: { book: BookWithRelations }) {
           accessibilityLabel={`Open details for ${book.title}`}
           accessibilityRole="link"
           className="active:bg-secondary flex-row items-center gap-3 rounded-lg px-2"
-          style={{ height: BOOK_ROW_HEIGHT }}
+          style={{ height }}
         >
           <View
             className="bg-secondary items-center justify-center overflow-hidden rounded"

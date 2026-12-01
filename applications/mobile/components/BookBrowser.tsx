@@ -31,8 +31,8 @@ import {
 import { usesSystemHeader } from "@/lib/nativeChrome"
 import { cn } from "@/lib/utils"
 
-import { BOOK_ROW_HEIGHT, BookRow } from "./BookRow"
-import { BookThumbnail } from "./BookThumbnail"
+import { BookRow, useBookRowHeight } from "./BookRow"
+import { BookThumbnail, THUMBNAIL_HEIGHT_RATIO } from "./BookThumbnail"
 import { LETTER_RAIL_WIDTH, LetterRail } from "./LetterRail"
 import { calculateBookGridLayout } from "./bookGridLayout"
 import { Button } from "./ui/button"
@@ -64,7 +64,10 @@ interface Props {
   sorts?: readonly BookSort[]
   /** Menu label for the "default" sort */
   defaultSortLabel?: string
-  /** Remembers the chosen sort per kind of screen */
+  /**
+   * Remembers the chosen sort per kind of screen; without one the sort resets
+   * each time the screen opens
+   */
   sortKey?: string
   /** Show the reading status and "On device" filter chips */
   showFilters?: boolean
@@ -117,7 +120,7 @@ export function BookBrowser({
   books,
   sorts = [],
   defaultSortLabel = "Default",
-  sortKey = "default",
+  sortKey,
   showFilters = false,
   header,
   refreshable = true,
@@ -126,15 +129,19 @@ export function BookBrowser({
   const dimensions = useWindowDimensions()
   const insets = useSafeAreaInsets()
   const listRef = useRef<LegendListRef>(null)
+  const rowHeight = useBookRowHeight()
 
   const { isLoading, refetch } = useListAllServerBooks()
 
   const [view, setView] = useLibraryPref("view", VIEWS, "grid")
-  const [sort, setSort] = useLibraryPref(
-    `sort.${sortKey}`,
+  const [savedSort, setSavedSort] = useLibraryPref(
+    `sort.${sortKey ?? ""}`,
     sorts,
     sorts[0] ?? "default",
   )
+  const [localSort, setLocalSort] = useState<BookSort>(sorts[0] ?? "default")
+  const sort = sortKey ? savedSort : localSort
+  const setSort = sortKey ? setSavedSort : setLocalSort
   const [filter, setFilter] = useState<BookFilter>("all")
   const [downloadedOnly, setDownloadedOnly] = useState(false)
 
@@ -151,13 +158,15 @@ export function BookBrowser({
   }, [shown, sort])
   const showRail = offsets.length > 1
 
-  const { numColumns, thumbnailWidth } = calculateBookGridLayout(
-    dimensions.width -
-      insets.left -
-      insets.right -
-      (showRail ? LETTER_RAIL_WIDTH : 0),
+  // The rail narrows the covers rather than dropping a column, so the grid
+  // (and the list, keyed on its columns) stays put as the rail comes and goes
+  const grid = calculateBookGridLayout(
+    dimensions.width - insets.left - insets.right,
   )
-  const columns = view === "list" ? 1 : numColumns
+  const thumbnailWidth = showRail
+    ? Math.floor(grid.thumbnailWidth - LETTER_RAIL_WIDTH / grid.numColumns)
+    : grid.thumbnailWidth
+  const columns = view === "list" ? 1 : grid.numColumns
 
   // A new order or filter starts from the top rather than mid-list
   useEffect(() => {
@@ -242,9 +251,9 @@ export function BookBrowser({
 
   const itemHeight =
     view === "list"
-      ? BOOK_ROW_HEIGHT
+      ? rowHeight
       : // Cover, author and two title lines, plus the cell's vertical margins
-        Math.round(thumbnailWidth * (176 / 116)) + 60
+        Math.round(thumbnailWidth * THUMBNAIL_HEIGHT_RATIO) + 60
 
   return (
     <>
@@ -254,14 +263,23 @@ export function BookBrowser({
       <KeyboardGestureArea style={{ flex: 1 }} enableSwipeToDismiss>
         <View className="flex-1">
           <BookLegendList
-            key={`${view}-${columns}`}
+            // Fixed sizes are cached per row, so a new height needs a new list
+            key={`${view}-${columns}-${rowHeight}`}
             ref={listRef}
             className="flex-1"
             contentContainerClassName="px-safe-or-3"
+            // px-safe-or-3's right padding, plus room for the rail
             contentContainerStyle={
-              showRail ? { paddingRight: LETTER_RAIL_WIDTH } : undefined
+              showRail
+                ? {
+                    paddingRight:
+                      Math.max(insets.right, 12) + LETTER_RAIL_WIDTH,
+                  }
+                : undefined
             }
             data={shown as BookWithRelations[]}
+            // Rendered rows only update for new data or extraData
+            extraData={thumbnailWidth}
             ListHeaderComponent={
               usesSystemHeader ? (
                 <>
@@ -272,15 +290,13 @@ export function BookBrowser({
             }
             ListEmptyComponent={
               <Text className="text-muted-foreground px-safe-or-3 py-8 text-center">
-                {emptyText}
+                {books.length ? "No books match these filters." : emptyText}
               </Text>
             }
             numColumns={columns}
             keyExtractor={(book) => book.uuid}
             estimatedItemSize={itemHeight}
-            {...(view === "list"
-              ? { getFixedItemSize: () => BOOK_ROW_HEIGHT }
-              : {})}
+            {...(view === "list" ? { getFixedItemSize: () => rowHeight } : {})}
             recycleItems
             drawDistance={dimensions.height}
             keyboardDismissMode="interactive"

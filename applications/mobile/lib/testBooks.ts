@@ -4,7 +4,7 @@
  */
 import { type BookWithRelations } from "@/database/books"
 
-type Partial = {
+type BookSpec = {
   uuid?: string
   title: string
   language?: string | null
@@ -26,7 +26,7 @@ type Partial = {
 
 let counter = 0
 
-export function makeBook(book: Partial): BookWithRelations {
+export function makeBook(book: BookSpec): BookWithRelations {
   counter++
   return {
     uuid: book.uuid ?? `book-${counter}`,
@@ -108,6 +108,8 @@ const WORDS = [
   "ocean",
   "crown",
   "fire",
+  "Łódź",
+  "война",
 ]
 
 /** A deterministic library of `count` books spread over authors and series */

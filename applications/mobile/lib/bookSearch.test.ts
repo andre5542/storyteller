@@ -49,7 +49,8 @@ function scoreField(
 /**
  * Scores every book in the library against the query, matching title,
  * authors, series and tags, and returns matches sorted by relevance.
- * All query terms must match at least one field for a book to be included.
+ * A book is included when one of those fields matches every query term on
+ * its own.
  */
 
 function oldSearch(

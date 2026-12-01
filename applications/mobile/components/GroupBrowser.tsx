@@ -7,6 +7,7 @@ import {
   KeyboardAwareScrollView,
   KeyboardGestureArea,
 } from "react-native-keyboard-controller"
+import { useSafeAreaInsets } from "react-native-safe-area-context"
 import { withUniwind } from "uniwind"
 
 import { type BookGroup, type GroupKind, letterOffsets } from "@/lib/library"
@@ -20,14 +21,20 @@ import { Text } from "./ui/text"
 
 const GroupLegendList = withUniwind(LegendList<BookGroup>)
 
-export const GROUP_ROW_HEIGHT = 80
+const BASE_ROW_HEIGHT = 80
 
 const COVER_WIDTH = 40
 const COVER_HEIGHT = 60
 const COVER_OVERLAP = 16
 const RAIL_MIN_GROUPS = 20
 
-export function groupHref(kind: GroupKind, uuid: string): Href {
+// Grows with the system font size so that two-line names still fit
+function useGroupRowHeight() {
+  const { fontScale } = useWindowDimensions()
+  return Math.ceil(BASE_ROW_HEIGHT * Math.max(1, fontScale))
+}
+
+function groupHref(kind: GroupKind, uuid: string): Href {
   switch (kind) {
     case "collection":
       return { pathname: "/collection/[uuid]", params: { uuid } }
@@ -55,6 +62,7 @@ function GroupRowComponent({
   kind: GroupKind
 }) {
   const covers = group.books.slice(0, 3)
+  const height = useGroupRowHeight()
 
   return (
     <Link asChild href={groupHref(kind, group.uuid)}>
@@ -62,7 +70,7 @@ function GroupRowComponent({
         accessibilityRole="link"
         accessibilityLabel={`${group.name}, ${countLabel(group)}`}
         className="active:bg-secondary flex-row items-center gap-3 rounded-lg px-2"
-        style={{ height: GROUP_ROW_HEIGHT }}
+        style={{ height }}
       >
         <View
           style={{
@@ -117,7 +125,9 @@ interface Props {
 /** A list of collections, series, authors, narrators or tags, A to Z */
 export function GroupBrowser({ groups, kind, header, emptyText }: Props) {
   const dimensions = useWindowDimensions()
+  const insets = useSafeAreaInsets()
   const listRef = useRef<LegendListRef>(null)
+  const rowHeight = useGroupRowHeight()
 
   const offsets = useMemo(
     () =>
@@ -150,12 +160,19 @@ export function GroupBrowser({ groups, kind, header, emptyText }: Props) {
       <KeyboardGestureArea style={{ flex: 1 }} enableSwipeToDismiss>
         <View className="flex-1">
           <GroupLegendList
-            key={kind}
+            // Fixed sizes are cached per row, so a new height needs a new list
+            key={`${kind}-${rowHeight}`}
             ref={listRef}
             className="flex-1"
             contentContainerClassName="px-safe-or-3"
+            // px-safe-or-3's right padding, plus room for the rail
             contentContainerStyle={
-              showRail ? { paddingRight: LETTER_RAIL_WIDTH } : undefined
+              showRail
+                ? {
+                    paddingRight:
+                      Math.max(insets.right, 12) + LETTER_RAIL_WIDTH,
+                  }
+                : undefined
             }
             data={groups as BookGroup[]}
             ListHeaderComponent={
@@ -172,8 +189,8 @@ export function GroupBrowser({ groups, kind, header, emptyText }: Props) {
               </Text>
             }
             keyExtractor={(group) => group.uuid}
-            estimatedItemSize={GROUP_ROW_HEIGHT}
-            getFixedItemSize={() => GROUP_ROW_HEIGHT}
+            estimatedItemSize={rowHeight}
+            getFixedItemSize={() => rowHeight}
             recycleItems
             drawDistance={dimensions.height}
             keyboardDismissMode="interactive"

@@ -65,10 +65,12 @@ export default function LibraryScreen() {
     [index, books, deferredQuery],
   )
 
-  // Newest first, so each group's preview covers are its latest books
+  // Newest first, so each group's preview covers are its latest books. Only
+  // depends on whether a group tab is open, so switching groups keeps it.
+  const groupTab = tab !== "books"
   const newestFirst = useMemo(
-    () => (tab === "books" ? EMPTY_BOOKS : sortBooks(books, "added")),
-    [books, tab],
+    () => (groupTab ? sortBooks(books, "added") : EMPTY_BOOKS),
+    [books, groupTab],
   )
   const groups = useMemo(() => {
     if (tab === "books") return []
