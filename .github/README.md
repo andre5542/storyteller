@@ -9,32 +9,10 @@
 > [official project on GitLab](https://gitlab.com/storyteller-platform/storyteller)
 > and please don't report this fork's changes there.
 
-## What's different
-
-All changes are in the Android app (`applications/mobile`). The server is
-upstream Storyteller, unchanged.
-
-- **Library for big collections** (home > All books): sort by title, author,
-  date added or last read; filter by reading status or "On device"; switch
-  between covers and a compact list; jump with an A–Z bar. Collections, series,
-  authors, narrators and tags each have their own A–Z list.
-- **Background sync while listening**: the position syncs about once a minute,
-  on pause and when you leave the app, also with the screen off and in Android
-  Auto. Before playback starts, newer progress from an e-reader wins.
-- **Server status**: a cloud icon in the library header, and a line per server
-  in Settings.
-- **Edit a server's address** without losing the login, books or downloads.
-  Logging out removes only that server's books.
-- **Playback speed button** in Android Auto and the media notification.
-- **Downloads continue in the background**, with a notification.
-- **Books with commas in their file names open.** Upstream shows "Web page not
-  available" after the cover for Calibre-split books named like
-  `Author,First-Title_split_000.html`.
-- **Tailscale relay**, so the app and your e-readers reach the server from
-  anywhere. See [Tailscale relay](#tailscale-relay).
-
-It installs as **Storyteller+** (`io.github.andre5542.storyteller`), next to the
-Play Store app.
+Storyteller+ lets the Android app and your e-readers reach your home Storyteller
+server from anywhere, through a Tailscale relay built into the app. The server
+is upstream Storyteller, unchanged; all changes are in the Android app
+(`applications/mobile`).
 
 ## Tailscale relay
 
@@ -53,16 +31,22 @@ flowchart LR
   relay == "Tailscale, encrypted" ==> server
 ```
 
-The app joins your tailnet itself and passes connections to your server. The app
-then needs no Tailscale app, and e-readers on the phone's hotspot or an allowed
-Wi-Fi network reach the server at `http://storyteller.local:8001`.
-
-- Only the ports you set (`8001`) on the one server you set are reachable.
-  Mobile data and VPN networks never get access.
-- Allowing a Wi-Fi network needs location access: Android shows Wi-Fi names only
-  to apps that have it. The relay never uses your location.
-- Where another device already answers `storyteller.local` (your server at home,
-  say), the phone stays quiet.
+- **No Tailscale app needed**: Storyteller+ joins your tailnet itself and passes
+  connections to your server.
+- **E-readers away from home**: devices on the phone's hotspot, or on a Wi-Fi
+  network you allow, reach the server at `http://storyteller.local:8001`, with
+  nothing to install on them.
+- **One address everywhere**: with **Switch automatically** on, the app keeps
+  `http://storyteller.local:8001` as its server and goes through the relay
+  (`127.0.0.1:8001`) while the relay is connected. When it isn't, the app uses
+  `storyteller.local` directly, for example at home.
+- **Only what you share**: just the ports you set (`8001`) on the one server you
+  set are reachable. Mobile data and VPN networks never get access.
+- **Wi-Fi allowlist**: allowing a Wi-Fi network needs location access, because
+  Android shows Wi-Fi names only to apps that have it. The relay never uses your
+  location.
+- **Quiet at home**: where another device already answers `storyteller.local`
+  (your server, say), the phone stays quiet.
 
 ### Set up the phone
 
@@ -70,7 +54,10 @@ Wi-Fi network reach the server at `http://storyteller.local:8001`.
 2. Enter the server's Tailscale IP or MagicDNS name, and save.
 3. Under **Who can use it**, turn on **Hotspot**. For Wi-Fi, turn on **Wi-Fi
    network**, join the network and tap **Share on "name"**.
-4. In the Tailscale admin console, turn off key expiry for `storyteller-relay`.
+4. Under **This phone**, turn on **Switch automatically**. Then set the app's
+   server address to `http://storyteller.local:8001` (Settings, pencil next to
+   the address).
+5. In the Tailscale admin console, turn off key expiry for `storyteller-relay`.
 
 ### Set up a Kindle
 
@@ -92,6 +79,28 @@ the same login, to browse the library.
 
 At home without the phone, publish the name from the server instead, for example
 `avahi-publish -a -R storyteller.local <server's home IP>`.
+
+## Other changes
+
+- **Library for big collections** (home > All books): sort by title, author,
+  date added or last read; filter by reading status or "On device"; switch
+  between covers and a compact list; jump with an A–Z bar. Collections, series,
+  authors, narrators and tags each have their own A–Z list.
+- **Background sync while listening**: the position syncs about once a minute,
+  on pause and when you leave the app, also with the screen off and in Android
+  Auto. Before playback starts, newer progress from an e-reader wins.
+- **Server status**: a cloud icon in the library header, and a line per server
+  in Settings.
+- **Edit a server's address** without losing the login, books or downloads.
+  Logging out removes only that server's books.
+- **Playback speed button** in Android Auto and the media notification.
+- **Downloads continue in the background**, with a notification.
+- **Books with commas in their file names open.** Upstream shows "Web page not
+  available" after the cover for Calibre-split books named like
+  `Author,First-Title_split_000.html`.
+
+It installs as **Storyteller+** (`io.github.andre5542.storyteller`), next to the
+Play Store app.
 
 ## Install
 
