@@ -94,6 +94,7 @@ function urlFor(host: string, port: number) {
 }
 
 const FINE_LOCATION = PermissionsAndroid.PERMISSIONS.ACCESS_FINE_LOCATION
+const COARSE_LOCATION = PermissionsAndroid.PERMISSIONS.ACCESS_COARSE_LOCATION
 const BACKGROUND_LOCATION =
   PermissionsAndroid.PERMISSIONS.ACCESS_BACKGROUND_LOCATION
 // "Allow all the time" exists from Android 10
@@ -134,13 +135,12 @@ function WifiNetworks({
   onPermissionChange,
 }: WifiNetworksProps) {
   async function allowLocation() {
-    const result = await PermissionsAndroid.request(FINE_LOCATION, {
-      title: "Allow location to see Wi-Fi names",
-      message:
-        "Android shows Wi-Fi names only to apps with location access. The relay uses the name to check that a network is allowed and never uses your location. Choose Precise.",
-      buttonPositive: "Continue",
-    })
-    if (result === PermissionsAndroid.RESULTS.NEVER_ASK_AGAIN) {
+    // Android 12+ ignores a request for Precise location without Approximate
+    const results = await PermissionsAndroid.requestMultiple([
+      FINE_LOCATION,
+      COARSE_LOCATION,
+    ])
+    if (results[FINE_LOCATION] === PermissionsAndroid.RESULTS.NEVER_ASK_AGAIN) {
       await Linking.openSettings()
     }
     onPermissionChange()
@@ -174,17 +174,22 @@ function WifiNetworks({
             {lanShared ? "Sharing on " : "Not sharing on "}
             {current}.
           </Text>
-          {!lanShared && !config.lanAnyNetwork && (
-            <Button
-              className="mt-2"
-              variant="outline"
-              onPress={() =>
-                void save({ ...config, lanNetworks: [...allowed, wifiName] })
-              }
-            >
-              <Text>Share on &ldquo;{wifiName}&rdquo;</Text>
-            </Button>
-          )}
+          {!lanShared &&
+            !config.lanAnyNetwork &&
+            !allowed.includes(wifiName) && (
+              <Button
+                className="mt-2"
+                variant="outline"
+                onPress={() =>
+                  void save({
+                    ...config,
+                    lanNetworks: [...new Set([...allowed, wifiName])],
+                  })
+                }
+              >
+                <Text>Share on &ldquo;{wifiName}&rdquo;</Text>
+              </Button>
+            )}
         </>
       ) : config.lanAnyNetwork ? (
         <Text className="text-sm">Sharing on this Wi-Fi.</Text>
@@ -207,8 +212,8 @@ function WifiNetworks({
         <>
           <Text className="text-muted-foreground text-sm">
             To share only on networks you allow, the relay needs the Wi-Fi name,
-            which Android shows only with location access. Your location is
-            never used.
+            which Android shows only with location access. Choose Precise. Your
+            location is never used.
           </Text>
           <Button
             className="mt-2"
@@ -256,8 +261,8 @@ function WifiNetworks({
             allowed.length > 0 && (
               <>
                 <Text className="text-muted-foreground mt-3 text-sm">
-                  After a restart, sharing waits until you open Storyteller+,
-                  unless location is allowed all the time.
+                  After a restart or an app update, sharing waits until you open
+                  Storyteller+, unless location is allowed all the time.
                 </Text>
                 <Button
                   className="mt-2"

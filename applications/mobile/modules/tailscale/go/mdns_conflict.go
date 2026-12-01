@@ -15,9 +15,9 @@ import (
 //
 // Answers are never delayed for this. Instead of probing before claiming the
 // name, the relay asks for it in the background (when the shared networks
-// change, then every minute) and listens to the answers other devices send.
-// Until another device has been heard, the relay answers right away, as
-// before.
+// change, then every minute) and listens to the answers and probes other
+// devices send. Until another device has been heard, the relay answers right
+// away, as before.
 
 const (
 	mdnsProbeInterval = time.Minute
@@ -27,8 +27,19 @@ const (
 )
 
 type mdnsDeferral struct {
-	other net.IP // the address the other device gives for the name
-	seen  time.Time
+	other net.IP    // the address the other device gives for the name
+	seen  time.Time // wall clock, see wallNow
+}
+
+// wallNow is the time without Go's monotonic reading: that clock stops while
+// the phone sleeps, which would stretch the hold far past mdnsDeferHold.
+func wallNow() time.Time { return time.Now().Round(0) }
+
+// active reports whether the other device was heard within the hold time. A
+// clock set back ends the hold rather than prolonging it.
+func (d mdnsDeferral) active(now time.Time) bool {
+	age := now.Sub(d.seen)
+	return age >= 0 && age < mdnsDeferHold
 }
 
 var (
@@ -129,26 +140,53 @@ func noteMDNSResponse(msg []byte, src *net.UDPAddr, host string, nets []net.IPNe
 		return
 	}
 	key := n.IP.String()
+	changed := false
 	for _, rec := range mdnsAddressRecords(msg, host) {
-		if isOwnAddress(rec.ip, nets) {
+		// Devices on this network may not reach an address outside it
+		if isOwnAddress(rec.ip, nets) || !n.Contains(rec.ip) {
 			continue
 		}
+		now := wallNow()
 		mdnsMu.Lock()
 		prev, had := mdnsDeferrals[key]
-		active := had && time.Since(prev.seen) < mdnsDeferHold
+		active := had && prev.active(now)
 		if rec.ttl == 0 {
+			if !had || !prev.other.Equal(rec.ip) {
+				mdnsMu.Unlock()
+				continue // a goodbye for an address the relay isn't deferring to
+			}
 			delete(mdnsDeferrals, key)
 			mdnsMu.Unlock()
 			if active {
+				changed = true
 				userLogf("mdns: %s stopped answering %s; answering for devices near %s again", rec.ip, host, key)
 			}
 			continue
 		}
-		mdnsDeferrals[key] = mdnsDeferral{other: rec.ip, seen: time.Now()}
+		mdnsDeferrals[key] = mdnsDeferral{other: rec.ip, seen: now}
 		mdnsMu.Unlock()
 		if !active || !prev.other.Equal(rec.ip) {
+			changed = true
 			userLogf("mdns: %s also answers %s on the network of %s, so the relay leaves the name to it there", rec.ip, host, key)
 		}
+	}
+	if changed {
+		publish()
+	}
+}
+
+// noteMDNSProbe records another device (other) claiming host on the network
+// where the phone has the address answer.
+func noteMDNSProbe(answer, other net.IP, host string) {
+	key := answer.String()
+	now := wallNow()
+	mdnsMu.Lock()
+	prev, had := mdnsDeferrals[key]
+	mdnsDeferrals[key] = mdnsDeferral{other: other, seen: now}
+	mdnsMu.Unlock()
+	if !had || !prev.active(now) || !prev.other.Equal(other) {
+		userLogf("mdns: %s is claiming %s on the network of %s, so the relay leaves the name to it there", other, host, key)
+		publish()
 	}
 }
 
@@ -157,36 +195,76 @@ func noteMDNSResponse(msg []byte, src *net.UDPAddr, host string, nets []net.IPNe
 func deferredTo(answer net.IP) net.IP {
 	key := answer.String()
 	mdnsMu.Lock()
-	defer mdnsMu.Unlock()
 	d, ok := mdnsDeferrals[key]
 	if !ok {
+		mdnsMu.Unlock()
 		return nil
 	}
-	if time.Since(d.seen) >= mdnsDeferHold {
+	if !d.active(wallNow()) {
 		delete(mdnsDeferrals, key)
+		mdnsMu.Unlock()
 		userLogf("mdns: %s no longer answers near %s; the relay answers there again", d.other, key)
+		publish()
 		return nil
 	}
+	mdnsMu.Unlock()
 	return d.other
 }
 
-// pruneDeferralsLocked forgets networks that are no longer shared.
-func pruneDeferralsLocked(nets []net.IPNet) {
-	for key := range mdnsDeferrals {
+// expireDeferrals forgets other devices not heard within the hold time, and
+// reports whether there were any, so the status can be published.
+func expireDeferrals() bool {
+	now := wallNow()
+	mdnsMu.Lock()
+	defer mdnsMu.Unlock()
+	expired := false
+	for key, d := range mdnsDeferrals {
+		if !d.active(now) {
+			delete(mdnsDeferrals, key)
+			userLogf("mdns: %s no longer answers near %s; the relay answers there again", d.other, key)
+			expired = true
+		}
+	}
+	return expired
+}
+
+// pruneDeferralsLocked forgets networks that are no longer shared, and
+// reports whether that changed the status.
+func pruneDeferralsLocked(nets []net.IPNet) bool {
+	now := wallNow()
+	changed := false
+	for key, d := range mdnsDeferrals {
 		if !isOwnAddress(net.ParseIP(key), nets) {
+			changed = changed || d.active(now)
 			delete(mdnsDeferrals, key)
 		}
 	}
+	return changed
+}
+
+// clearLanDeferralsLocked forgets what was heard on the Wi-Fi network, and
+// reports whether that changed the status.
+func clearLanDeferralsLocked() bool {
+	now := wallNow()
+	changed := false
+	for key, d := range mdnsDeferrals {
+		if isLanAddress(net.ParseIP(key)) {
+			changed = changed || d.active(now)
+			delete(mdnsDeferrals, key)
+		}
+	}
+	return changed
 }
 
 // mdnsDeferredList returns the other devices the relay currently leaves the
 // name to, for the status.
 func mdnsDeferredList() []string {
+	now := wallNow()
 	mdnsMu.Lock()
 	defer mdnsMu.Unlock()
 	var out []string
 	for _, d := range mdnsDeferrals {
-		if time.Since(d.seen) < mdnsDeferHold {
+		if d.active(now) {
 			out = append(out, d.other.String())
 		}
 	}
@@ -221,6 +299,10 @@ func probeMDNS(c *net.UDPConn) {
 		mdnsMu.Unlock()
 		if !current {
 			return
+		}
+		// Tell the app about expiries, which no query may notice
+		if expireDeferrals() {
+			publish()
 		}
 		if name == "" {
 			continue

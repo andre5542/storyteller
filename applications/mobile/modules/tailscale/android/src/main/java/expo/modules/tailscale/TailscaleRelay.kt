@@ -68,17 +68,25 @@ data class RelayConfig(
                     .filter { it in 1..65535 }
                     .distinct()
             } ?: DEFAULT_PORTS
+            val shareOnLan = json.optBoolean("shareOnLan", false)
             return RelayConfig(
                 enabled = json.optBoolean("enabled", false),
                 target = json.optString("target", "").trim(),
                 ports = ports,
                 shareLocal = json.optBoolean("shareLocal", true),
                 useInApp = json.optBoolean("useInApp", false),
-                shareOnLan = json.optBoolean("shareOnLan", false),
-                lanAnyNetwork = json.optBoolean("lanAnyNetwork", false),
+                shareOnLan = shareOnLan,
+                // Configs saved before the allowlist existed shared on any
+                // Wi-Fi network: keep doing so after an update
+                lanAnyNetwork = json.optBoolean(
+                    "lanAnyNetwork",
+                    shareOnLan && !json.has("lanNetworks"),
+                ),
+                // Not trimmed: a Wi-Fi name may have spaces at either end, and
+                // NetworkScanner reports it as it is
                 lanNetworks = json.optJSONArray("lanNetworks")?.let { array ->
                     (0 until array.length())
-                        .map { array.optString(it).trim() }
+                        .map { array.optString(it) }
                         .filter { it.isNotEmpty() }
                         .distinct()
                 } ?: emptyList(),

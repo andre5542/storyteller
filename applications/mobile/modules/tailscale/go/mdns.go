@@ -96,11 +96,14 @@ func SetAnswerAddresses(addressesJSON string) error {
 	changed := !sameNets(nets, mdnsNets)
 	mdnsNets = nets
 	joinMDNSLocked()
-	pruneDeferralsLocked(answerNetsLocked())
+	pruned := pruneDeferralsLocked(answerNetsLocked())
 	mdnsMu.Unlock()
 	if changed {
 		// Ask right away whether another device answers the name there
 		wakeMDNSProbe()
+	}
+	if pruned {
+		publish()
 	}
 	return nil
 }
@@ -138,10 +141,24 @@ func parseAnswerAddress(a string) (net.IPNet, bool) {
 // Direct mDNS replies to devices on that network go out through it.
 func SetLanNetworkHandle(handle int64) {
 	mdnsMu.Lock()
-	defer mdnsMu.Unlock()
 	if handle == lanReplyHandle {
+		mdnsMu.Unlock()
 		return
 	}
+	openLanReplyLocked(handle)
+	// Another Wi-Fi network, possibly with the same address as the last one:
+	// another device heard there may not be on this one, so ask again.
+	cleared := clearLanDeferralsLocked()
+	mdnsMu.Unlock()
+	wakeMDNSProbe()
+	if cleared {
+		publish()
+	}
+}
+
+// openLanReplyLocked replaces the socket for direct replies on the Wi-Fi
+// network with one tied to the network with this handle.
+func openLanReplyLocked(handle int64) {
 	if lanReply != nil {
 		lanReply.Close()
 		lanReply = nil
@@ -315,6 +332,13 @@ func handleMDNS(c *net.UDPConn, msg []byte, src *net.UDPAddr) {
 		}
 	}
 	if answer == nil {
+		return
+	}
+	// A probe (RFC 6762 section 8.1: the proposed records in the authority
+	// section) is another device claiming the name, e.g. the server after a
+	// reboot. Answering would make it rename itself, so leave the name to it.
+	if binary.BigEndian.Uint16(msg[8:10]) > 0 {
+		noteMDNSProbe(answer, from, name+".local")
 		return
 	}
 	if other := deferredTo(answer); other != nil {

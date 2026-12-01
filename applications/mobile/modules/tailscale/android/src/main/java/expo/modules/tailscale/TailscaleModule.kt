@@ -1,5 +1,6 @@
 package expo.modules.tailscale
 
+import android.util.Log
 import expo.modules.kotlin.modules.Module
 import expo.modules.kotlin.modules.ModuleDefinition
 import org.json.JSONObject
@@ -25,6 +26,23 @@ class TailscaleModule : Module() {
 
         OnDestroy {
             TailscaleRelay.removeStatusListener(statusListener)
+        }
+
+        // Android 14+ refuses the location service type when the relay starts
+        // in the background (after a reboot or an app update), which hides the
+        // Wi-Fi name. With the app in front, the refresh restarts it with that
+        // type and re-reads the name, also after Location or location access
+        // was turned on in system settings.
+        OnActivityEntersForeground {
+            try {
+                val context = appContext.applicationContext
+                val config = TailscaleRelay.loadConfig(context)
+                if (config.enabled && config.needsWifiName) {
+                    TailscaleRelayService.refresh(context)
+                }
+            } catch (e: Exception) {
+                Log.w("TailscaleRelay", "Couldn't refresh the relay", e)
+            }
         }
 
         Function("getStatus") {

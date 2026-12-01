@@ -3,6 +3,7 @@ package tsrelay
 import (
 	"encoding/binary"
 	"net"
+	"strings"
 	"testing"
 	"time"
 )
@@ -108,5 +109,112 @@ func TestIgnoresAnswersFromOutsideSharedNetworks(t *testing.T) {
 	noteMDNSResponse(avahiAnswer("storyteller.local", stranger.IP, 120), stranger, "storyteller.local", []net.IPNet{lan})
 	if deferredTo(lan.IP) != nil {
 		t.Fatal("deferred because of a device on another network")
+	}
+}
+
+// probeLike builds a probe like Avahi's: a QM question for the name, type
+// ANY, with the proposed A record in the authority section.
+func probeLike(host string, ip net.IP) []byte {
+	b := make([]byte, 12)
+	binary.BigEndian.PutUint16(b[4:], 1) // one question
+	binary.BigEndian.PutUint16(b[8:], 1) // one authority record
+	b = append(b, encodeDNSName(host)...)
+	b = binary.BigEndian.AppendUint16(b, 255)
+	b = binary.BigEndian.AppendUint16(b, 1)
+	b = binary.BigEndian.AppendUint16(b, 0xc00c)
+	b = binary.BigEndian.AppendUint16(b, 1)
+	b = binary.BigEndian.AppendUint16(b, 1)
+	b = binary.BigEndian.AppendUint32(b, 120)
+	b = binary.BigEndian.AppendUint16(b, 4)
+	return append(b, ip.To4()...)
+}
+
+func TestProbeDefersInsteadOfAnswering(t *testing.T) {
+	resetDeferrals()
+	lan, _ := parseAnswerAddress("192.168.1.23/24")
+	server := &net.UDPAddr{IP: net.IPv4(192, 168, 1, 50), Port: 5353}
+	mdnsMu.Lock()
+	mdnsName, mdnsNets = "storyteller", []net.IPNet{lan}
+	mdnsMu.Unlock()
+	defer func() {
+		mdnsMu.Lock()
+		mdnsName, mdnsNets = "", nil
+		mdnsMu.Unlock()
+	}()
+	c, err := net.ListenUDP("udp4", &net.UDPAddr{IP: net.IPv4(127, 0, 0, 1)})
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer c.Close()
+	handleMDNS(c, probeLike("storyteller.local", server.IP), server)
+	if other := deferredTo(lan.IP); !other.Equal(server.IP) {
+		t.Fatalf("deferredTo(LAN) = %v after a probe, want %v", other, server.IP)
+	}
+}
+
+func TestGoodbyeOnlyForTheDeferredAddress(t *testing.T) {
+	resetDeferrals()
+	lan, _ := parseAnswerAddress("192.168.1.23/24")
+	nets := []net.IPNet{lan}
+	server := &net.UDPAddr{IP: net.IPv4(192, 168, 1, 50), Port: 5353}
+	// The server moves to .51, then says goodbye for .50
+	noteMDNSResponse(avahiAnswer("storyteller.local", net.IPv4(192, 168, 1, 51), 120), server, "storyteller.local", nets)
+	noteMDNSResponse(avahiAnswer("storyteller.local", net.IPv4(192, 168, 1, 50), 0), server, "storyteller.local", nets)
+	if deferredTo(lan.IP) == nil {
+		t.Fatal("a goodbye for another address ended the deferral")
+	}
+}
+
+func TestIgnoresAddressesOutsideTheNetwork(t *testing.T) {
+	resetDeferrals()
+	hotspot, _ := parseAnswerAddress("10.184.49.99/24")
+	laptop := &net.UDPAddr{IP: net.IPv4(10, 184, 49, 7), Port: 5353}
+	noteMDNSResponse(avahiAnswer("storyteller.local", net.IPv4(100, 64, 1, 2), 120), laptop, "storyteller.local", []net.IPNet{hotspot})
+	if other := deferredTo(hotspot.IP); other != nil {
+		t.Fatalf("deferred to %v, which isn't on the network", other)
+	}
+}
+
+func TestHoldUsesWallClock(t *testing.T) {
+	resetDeferrals()
+	lan, _ := parseAnswerAddress("192.168.1.23/24")
+	server := &net.UDPAddr{IP: net.IPv4(192, 168, 1, 50), Port: 5353}
+	noteMDNSResponse(avahiAnswer("storyteller.local", server.IP, 120), server, "storyteller.local", []net.IPNet{lan})
+	mdnsMu.Lock()
+	d := mdnsDeferrals[lan.IP.String()]
+	mdnsMu.Unlock()
+	// The monotonic clock stops while the phone sleeps
+	if strings.Contains(d.seen.String(), " m=") {
+		t.Fatalf("seen has a monotonic reading: %v", d.seen)
+	}
+}
+
+func TestNewWifiNetworkClearsItsDeferral(t *testing.T) {
+	resetDeferrals()
+	lan, _ := parseAnswerAddress("192.168.1.23/24")
+	hotspot, _ := parseAnswerAddress("10.184.49.99/24")
+	nets := []net.IPNet{lan, hotspot}
+	if err := SetLanAddresses(`["192.168.1.23/24"]`); err != nil {
+		t.Fatal(err)
+	}
+	defer SetLanAddresses(`[]`)
+	SetLanNetworkHandle(100)
+	defer SetLanNetworkHandle(0)
+	noteMDNSResponse(avahiAnswer("storyteller.local", net.IPv4(192, 168, 1, 50), 120),
+		&net.UDPAddr{IP: net.IPv4(192, 168, 1, 50), Port: 5353}, "storyteller.local", nets)
+	noteMDNSResponse(avahiAnswer("storyteller.local", net.IPv4(10, 184, 49, 7), 120),
+		&net.UDPAddr{IP: net.IPv4(10, 184, 49, 7), Port: 5353}, "storyteller.local", nets)
+
+	SetLanNetworkHandle(100) // the same network
+	if deferredTo(lan.IP) == nil {
+		t.Fatal("cleared without a network change")
+	}
+	// Another Wi-Fi network that gave the phone the same address
+	SetLanNetworkHandle(200)
+	if other := deferredTo(lan.IP); other != nil {
+		t.Fatalf("still deferred to %v on the new Wi-Fi network", other)
+	}
+	if deferredTo(hotspot.IP) == nil {
+		t.Fatal("the hotspot's deferral was cleared too")
 	}
 }

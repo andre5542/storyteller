@@ -142,6 +142,12 @@ class TailscaleRelayService : Service() {
         executor.execute {
             setMulticastLock(false)
             runCatching { Tsrelay.stop() }
+            // After any queued refresh, so the screen doesn't show sharing
+            // on a network while the relay is off
+            TailscaleRelay.hotspotAddresses = emptyList()
+            TailscaleRelay.lanAddresses = emptyList()
+            TailscaleRelay.wifiName = null
+            TailscaleRelay.lanShared = false
             TailscaleRelay.reportStopped()
         }
         executor.shutdown()
