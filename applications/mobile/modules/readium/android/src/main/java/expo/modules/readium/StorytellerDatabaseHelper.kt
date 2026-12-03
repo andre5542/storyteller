@@ -8,6 +8,16 @@ import android.net.Uri
 import androidx.core.content.FileProvider
 import java.io.File
 
+data class CoverInfo(
+    val bookUuid: String,
+    val baseUrl: String?,
+    val audioCoverSha256: String?,
+    val textCoverSha256: String?,
+    val serverUpdatedAt: String?,
+    val audiobookCoverPath: String?,
+    val ebookCoverPath: String?,
+)
+
 data class BookEntry(
     val uuid: String,
     val title: String,
@@ -185,6 +195,39 @@ class StorytellerDatabaseHelper(private val context: Context) {
             arrayOf(bookUuid),
         ).use { cursor ->
             if (cursor.moveToFirst()) ServerInfo(cursor.getString(0), cursor.getString(1)) else null
+        }
+    }
+
+    // SELECT b.* so an older schema without the cover hash columns (added in
+    // 1792504252170_add_book_cover_shas) still answers; missing columns are null.
+    fun getCoverInfo(bookUuid: String): CoverInfo? = readOnlyOrNull { db ->
+        db.rawQuery(
+            """
+            SELECT b.*, s.base_url AS server_base_url
+            FROM book b
+            LEFT JOIN server s ON s.uuid = b.server_uuid
+            WHERE b.uuid = ?
+            LIMIT 1
+            """.trimIndent(),
+            arrayOf(bookUuid),
+        ).use { cursor ->
+            if (!cursor.moveToFirst()) return@use null
+            fun column(vararg names: String): String? {
+                for (name in names) {
+                    val index = cursor.getColumnIndex(name)
+                    if (index >= 0) return cursor.getStringOrNull(index)?.takeIf { it.isNotBlank() }
+                }
+                return null
+            }
+            CoverInfo(
+                bookUuid = bookUuid,
+                baseUrl = column("server_base_url"),
+                audioCoverSha256 = column("audio_cover_sha256", "audioCoverSha256"),
+                textCoverSha256 = column("text_cover_sha256", "textCoverSha256"),
+                serverUpdatedAt = column("server_updated_at", "serverUpdatedAt"),
+                audiobookCoverPath = column("audiobook_cover_url"),
+                ebookCoverPath = column("ebook_cover_url"),
+            )
         }
     }
 
