@@ -65,6 +65,18 @@ export const serverPositionUpdated = createAction(
   }),
 )
 
+/** A position picked from the book's sync history, saved as the newest. */
+export const positionRestored = createAction(
+  "positionRestored",
+  (payload: {
+    bookUuid: UUID
+    locator: ReadiumLocator
+    timestamp: number
+  }) => ({
+    payload,
+  }),
+)
+
 export const navItemPressed = createAction(
   "navitemPressed",
   (payload: {

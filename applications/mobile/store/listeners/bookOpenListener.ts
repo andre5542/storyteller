@@ -221,6 +221,7 @@ startAppListening({
                 bookUuid,
                 locator: remapped,
                 timestamp: book.position.timestamp,
+                cause: "remap",
               },
               { track: false },
             ),

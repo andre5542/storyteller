@@ -23,12 +23,14 @@ import {
   playerPositionSeeked,
   playerTotalPositionSeeked,
   playerTrackChanged,
+  positionRestored,
   prevTrackPressed,
   returnToPreviousPosition,
   serverPositionUpdated,
 } from "@/store/actions"
 import { type AppDispatch, type RootState } from "@/store/appState"
 import { localApi } from "@/store/localApi"
+import { type PositionChangeCause } from "@/store/positionHistoryFormat"
 import {
   getCurrentlyPlayingBookUuid,
   getCurrentlyPlayingFormat,
@@ -49,7 +51,19 @@ const matchReaderLocatorUpdate = isAnyOf(
   navItemPressed,
   bookmarkPressed,
   returnToPreviousPosition,
+  positionRestored,
 )
+
+const READER_LOCATOR_UPDATE_CAUSES: Record<string, PositionChangeCause> = {
+  [bookDoubleTapped.type]: "tap",
+  [miniPlayerSliderChapterPositionChanged.type]: "slider",
+  [bookLocatorChanged.type]: "reading",
+  [serverPositionUpdated.type]: "server",
+  [navItemPressed.type]: "navigation",
+  [bookmarkPressed.type]: "bookmark",
+  [returnToPreviousPosition.type]: "return",
+  [positionRestored.type]: "restore",
+}
 
 startAppListening({
   matcher: matchReaderLocatorUpdate,
@@ -80,6 +94,7 @@ startAppListening({
           bookUuid,
           locator,
           timestamp,
+          cause: READER_LOCATOR_UPDATE_CAUSES[action.type] ?? "reading",
         },
         { track: false },
       ),
@@ -246,6 +261,7 @@ async function saveCurrentPlaybackPosition(
     bookUuid: currentBookUuid,
     locator: locator,
     timestamp: Date.now(),
+    cause: "playback" as const,
   }
 
   await dispatch(
@@ -316,6 +332,7 @@ startAppListening({
         bookUuid: currentBookUuid,
         locator: locator,
         timestamp: Date.now(),
+        cause: "playback" as const,
       }
 
       await listenerApi
