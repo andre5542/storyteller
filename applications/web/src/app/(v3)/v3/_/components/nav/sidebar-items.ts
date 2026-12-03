@@ -9,7 +9,7 @@ import {
 
 export type SidebarGroup = SidebarBuiltinGroup
 
-type AppSidebarLabelKey = "home" | "books" | "alignmentQuality"
+type AppSidebarLabelKey = "home" | "books" | "alignmentQuality" | "readingStats"
 type LibraryLabelKey =
   | "Series.plain"
   | "Authors.plain"
@@ -58,6 +58,12 @@ const BUILTIN_META = {
     permission: "bookProcess",
     labelNs: "AppSidebar",
     labelKey: "alignmentQuality",
+  },
+  "reading-stats": {
+    icon: icon.ChartBar,
+    href: "/stats",
+    labelNs: "AppSidebar",
+    labelKey: "readingStats",
   },
   series: {
     icon: icon.List,

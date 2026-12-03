@@ -23,6 +23,7 @@ export const V3_ROOTS = [
   "shelves",
   "formats",
   "quality",
+  "stats",
   "identifiers",
   "not-found",
   "test",
