@@ -8,7 +8,7 @@ import { getDirtyStatuses, setBookStatusClean } from "@/database/statuses"
 import { logger } from "@/logger"
 import { areLocatorsEqual } from "@/modules/readium"
 import { type ReadiumLocator } from "@/modules/readium/src/Readium.types"
-import { serverPositionUpdated } from "@/store/actions"
+import { serverPositionUpdated, syncPromptShown } from "@/store/actions"
 import { type AppDispatch } from "@/store/appState"
 import { localApi } from "@/store/localApi"
 import {
@@ -65,6 +65,29 @@ function decline(
 // Books with a server position prompt on screen
 const openPrompts = new Set<UUID>()
 
+// Books whose reader or player screen is on screen. An automatic "Prompt"
+// waits until its book is open, so the question is about the book in front
+// of the person rather than one they aren't looking at.
+const openReaders = new Map<UUID, number>()
+
+export function isReaderOpen(bookUuid: UUID) {
+  return (openReaders.get(bookUuid) ?? 0) > 0
+}
+
+/**
+ * The reader for this book came on screen: check the server now so a
+ * waiting prompt shows straight away. Returns the matching close.
+ */
+export function readerOpened(dispatch: AppDispatch, bookUuid: UUID) {
+  openReaders.set(bookUuid, (openReaders.get(bookUuid) ?? 0) + 1)
+  void requestPositionSync(dispatch)
+  return () => {
+    const count = (openReaders.get(bookUuid) ?? 1) - 1
+    if (count > 0) openReaders.set(bookUuid, count)
+    else openReaders.delete(bookUuid)
+  }
+}
+
 // The server timestamp last adopted per book. The local copy is written by
 // another listener a moment later, so a check right after adopting can't
 // rely on the local position having caught up yet.
@@ -91,6 +114,7 @@ function adoptServerPosition(
   bookUuid: UUID,
   local: SyncedPosition,
   server: SyncedPosition,
+  { chosen = false }: { chosen?: boolean } = {},
 ) {
   logger.info(
     `Adopting server position for ${bookUuid}. Local: ${describePosition(local.locator, local.timestamp)}; server: ${describePosition(server.locator, server.timestamp)}`,
@@ -102,8 +126,13 @@ function adoptServerPosition(
       bookUuid,
       locator: server.locator,
       timestamp: server.timestamp,
-      // Offered as "Take me back" in the reader
-      ...(moved && { previousLocator: local.locator, movedAt: Date.now() }),
+      // Offered as "Take me back" in the reader; when the person picked
+      // "Use server" themselves, only in the Contents sheet, not as a banner
+      ...(moved && {
+        previousLocator: local.locator,
+        movedAt: Date.now(),
+        ...(chosen && { chosen }),
+      }),
     }),
   )
   reportSyncState(dispatch, bookUuid, "synced", server.locator)
@@ -197,8 +226,17 @@ async function handleServerPosition(
   reportSyncState(dispatch, bookUuid, "waiting")
   // A dialog can't be shown from the background; ask when the app is back
   if (AppState.currentState !== "active") return
+  // Ask about a book only once it's open, unless the person asked to check
+  if (!manual && !isReaderOpen(bookUuid)) {
+    logger.debug(`Waiting for ${bookUuid} to be opened before asking`)
+    return
+  }
 
   openPrompts.add(bookUuid)
+  // One question at a time: an earlier "Take me back" banner goes (the way
+  // back stays in the Contents sheet) while this one is on screen
+  dispatch(syncPromptShown({ bookUuid }))
+  const title = await getBookTitle(bookUuid)
   const answered = (keepLocal: boolean) => {
     openPrompts.delete(bookUuid)
     if (keepLocal) {
@@ -207,19 +245,27 @@ async function handleServerPosition(
         requestPositionSync(dispatch),
       )
     } else {
-      adoptServerPosition(dispatch, bookUuid, local, server)
+      adoptServerPosition(dispatch, bookUuid, local, server, { chosen: true })
     }
   }
 
   Alert.alert(
     "Sync reading position",
-    serverPositionPrompt(local.locator, server.locator),
+    serverPositionPrompt(local.locator, server.locator, title),
     [
       { text: "Keep local and sync", onPress: () => answered(true) },
       { text: "Use server", onPress: () => answered(false) },
     ],
     { cancelable: false },
   )
+}
+
+async function getBookTitle(bookUuid: UUID) {
+  try {
+    return (await getBook(bookUuid))?.title ?? null
+  } catch {
+    return null
+  }
 }
 
 async function getSyncableBook(dispatch: AppDispatch, bookUuid: UUID) {

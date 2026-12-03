@@ -22,6 +22,7 @@ import { Button } from "@/components/ui/button"
 import { Icon } from "@/components/ui/icon"
 import { PortalHost } from "@/components/ui/portal-context"
 import { Text } from "@/components/ui/text"
+import { useReaderOpenForSync } from "@/hooks/useReaderOpenForSync"
 import { useSpansFold } from "@/lib/pose"
 import { cn } from "@/lib/utils"
 import {
@@ -131,6 +132,8 @@ export default function PlayerScreen() {
   useEffect(() => {
     dispatch(bookshelfSlice.actions.bookOpened({ bookUuid: uuid, format }))
   }, [dispatch, format, uuid])
+
+  useReaderOpenForSync(uuid)
 
   const tracks = useAppSelector(getTracks)
   const currentTrackIndex = useAppSelector(getCurrentTrackIndex)

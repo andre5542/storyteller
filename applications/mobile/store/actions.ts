@@ -64,9 +64,24 @@ export const serverPositionUpdated = createAction(
     previousLocator?: ReadiumLocator | undefined
     /** When this device moved, for the "Take me back" offer */
     movedAt?: number | undefined
+    /**
+     * The person picked "Use server" in the prompt, so the way back is kept
+     * in the Contents sheet without a "Take me back" banner
+     */
+    chosen?: boolean | undefined
   }) => ({
     payload,
   }),
+)
+
+/**
+ * A "Sync reading position" prompt is on screen for this book. Any "Take me
+ * back" banner goes so the two never show at once; the way back stays in
+ * the Contents sheet.
+ */
+export const syncPromptShown = createAction(
+  "syncPromptShown",
+  (payload: { bookUuid: UUID }) => ({ payload }),
 )
 
 /** A position picked from the book's sync history, saved as the newest. */

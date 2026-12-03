@@ -3,6 +3,7 @@ import { type ReadiumLocator } from "@/modules/readium/src/Readium.types"
 import {
   type PositionSyncPreferences,
   type PositionSyncStrategy,
+  defaultPreferences,
 } from "@/database/preferencesTypes"
 
 import { formatPercent, totalProgressionOf } from "./positionHistoryFormat"
@@ -34,12 +35,14 @@ export function decideServerPosition(
   manual: boolean,
 ): PositionSyncStrategy {
   if (manual) return "prompt"
-  return preferences?.[direction] ?? "prompt"
+  return preferences?.[direction] ?? defaultPreferences.positionSync[direction]
 }
 
 export function serverPositionPrompt(
   local: ReadiumLocator | null | undefined,
   server: ReadiumLocator | null | undefined,
+  bookTitle?: string | null,
 ): string {
-  return `New position from server is ${formatPercent(totalProgressionOf(server))}. You are at ${formatPercent(totalProgressionOf(local))}.`
+  const book = bookTitle ? `${bookTitle}\n\n` : ""
+  return `${book}New position from server is ${formatPercent(totalProgressionOf(server))}. You are at ${formatPercent(totalProgressionOf(local))}.`
 }

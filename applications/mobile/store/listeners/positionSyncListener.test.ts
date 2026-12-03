@@ -20,7 +20,11 @@ const { fake, alert } = vi.hoisted(() => {
     serverDown: false as false | "network" | "500",
     linked: true,
     actions: [] as { type: string; payload?: unknown }[],
-    positionSyncPreference: { forward: "prompt", backward: "prompt" },
+    positionSyncPreference: { forward: "prompt", backward: "prompt" } as {
+      forward: string
+      backward: string
+    } | null,
+    appState: "active" as "active" | "background",
   }
   const alert = vi.fn()
   return { fake, alert }
@@ -28,7 +32,12 @@ const { fake, alert } = vi.hoisted(() => {
 
 vi.mock("react-native", () => ({
   Alert: { alert },
-  AppState: { currentState: "active", addEventListener: vi.fn() },
+  AppState: {
+    get currentState() {
+      return fake.appState
+    },
+    addEventListener: vi.fn(),
+  },
 }))
 vi.mock("@/logger", () => ({
   logger: { info: vi.fn(), debug: vi.fn(), error: vi.fn(), warn: vi.fn() },
@@ -42,13 +51,19 @@ vi.mock("@/modules/readium", () => ({
     a.locations?.totalProgression === b.locations?.totalProgression,
 }))
 vi.mock("./listenerMiddleware", () => ({ startAppListening: vi.fn() }))
-vi.mock("@/database/books", () => ({ getBook: vi.fn() }))
+vi.mock("@/database/books", () => ({
+  getBook: async () => ({ uuid: "book", title: "Revelation Space" }),
+}))
 vi.mock("@/database/statuses", () => ({
   getDirtyStatuses: async () => [],
   setBookStatusClean: vi.fn(),
 }))
 vi.mock("@/database/preferences", () => ({
-  getPreference: async () => fake.positionSyncPreference,
+  getPreference: async () => {
+    // Before the preference row exists, reading it throws
+    if (!fake.positionSyncPreference) throw new Error("no result")
+    return fake.positionSyncPreference
+  },
 }))
 vi.mock("@/database/positions", () => ({
   getBookPosition: async () => fake.local,
@@ -119,7 +134,10 @@ vi.mock("@/store/serverApi", () => {
                 if (fake.server && fake.server.timestamp >= arg.timestamp) {
                   throw { status: 409, data: null }
                 }
-                fake.server = { locator: arg.locator, timestamp: arg.timestamp }
+                fake.server = {
+                  locator: arg.locator,
+                  timestamp: arg.timestamp,
+                }
                 return null
               },
             }),
@@ -129,7 +147,11 @@ vi.mock("@/store/serverApi", () => {
   }
 })
 
-import { syncBookNow } from "./positionSyncListener"
+import {
+  readerOpened,
+  requestPositionSync,
+  syncBookNow,
+} from "./positionSyncListener"
 import { type UUID } from "@/uuid"
 
 const BOOK = "book" as UUID
@@ -157,6 +179,7 @@ beforeEach(() => {
   fake.linked = true
   fake.actions = []
   fake.positionSyncPreference = { forward: "prompt", backward: "prompt" }
+  fake.appState = "active"
   alert.mockReset()
 })
 
@@ -280,4 +303,75 @@ test("book not linked to a server: says so", async () => {
 
   assert.equal(alert.mock.calls.length, 1)
   assert.match(String(alert.mock.calls[0]![1]), /isn't linked/)
+})
+
+type AlertButton = { text: string; onPress: () => void }
+
+test("default setting: a Kindle position is followed in the background, with Take me back", async () => {
+  fake.positionSyncPreference = null // falls back to the default
+  fake.appState = "background"
+  fake.local = { locator: at(0.2), timestamp: 1000 }
+  fake.server = { locator: at(0.6), timestamp: 2000 }
+
+  await requestPositionSync(dispatch as never)
+
+  assert.equal(alert.mock.calls.length, 0)
+  const moved = fake.actions.find((a) => a.type === "serverPositionUpdated")
+  assert.ok(moved)
+  const payload = moved.payload as {
+    locator: unknown
+    previousLocator: unknown
+    chosen?: boolean
+  }
+  assert.deepEqual(payload.locator, at(0.6))
+  // Shown as the in-book "Take me back" banner
+  assert.deepEqual(payload.previousLocator, at(0.2))
+  assert.equal(payload.chosen, undefined)
+  assert.equal(statuses().at(-1), "synced")
+})
+
+test("Prompt setting: waits until the book is open, then names it", async () => {
+  fake.local = { locator: at(0.492), timestamp: 1000 }
+  fake.server = { locator: at(0.503), timestamp: 2000 }
+
+  // Not open: nothing asked, nothing moved, nothing overwritten
+  await requestPositionSync(dispatch as never)
+  assert.equal(alert.mock.calls.length, 0)
+  assert.equal(statuses().at(-1), "waiting")
+  assert.equal(fake.server.locator.locations.totalProgression, 0.503)
+  assert.ok(!fake.actions.some((a) => a.type === "serverPositionUpdated"))
+
+  const close = readerOpened(dispatch as never, BOOK)
+  await vi.waitFor(() => {
+    assert.equal(alert.mock.calls.length, 1)
+  })
+  const [title, message, buttons] = alert.mock.calls[0]! as [
+    string,
+    string,
+    AlertButton[],
+  ]
+  assert.equal(title, "Sync reading position")
+  assert.match(message, /^Revelation Space\n/)
+  assert.match(message, /50\.3%.*49\.2%/)
+  // Any Take me back banner is put away while the prompt is up
+  assert.ok(fake.actions.some((a) => a.type === "syncPromptShown"))
+
+  // Picked "Use server": the way back is kept, without a banner as well
+  buttons.find((b) => b.text === "Use server")!.onPress()
+  const moved = fake.actions.find((a) => a.type === "serverPositionUpdated")
+  assert.ok(moved)
+  assert.equal((moved.payload as { chosen?: boolean }).chosen, true)
+  close()
+})
+
+test("Prompt setting: a closed reader stops prompting again", async () => {
+  fake.local = { locator: at(0.2), timestamp: 1000 }
+  fake.server = { locator: at(0.6), timestamp: 2000 }
+
+  const close = readerOpened(dispatch as never, BOOK)
+  close()
+  await requestPositionSync(dispatch as never)
+
+  assert.equal(alert.mock.calls.length, 0)
+  assert.equal(statuses().at(-1), "waiting")
 })

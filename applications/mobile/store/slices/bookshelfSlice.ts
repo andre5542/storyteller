@@ -11,6 +11,7 @@ import {
   navItemPressed,
   returnToPreviousPosition,
   serverPositionUpdated,
+  syncPromptShown,
 } from "@/store/actions"
 import { localApi } from "@/store/localApi"
 import { type UUID } from "@/uuid"
@@ -222,12 +223,18 @@ export const bookshelfSlice = createSlice({
       },
     )
     builder.addMatcher(serverPositionUpdated.match, (state, action) => {
-      const { bookUuid, previousLocator, movedAt } = action.payload
+      const { bookUuid, previousLocator, movedAt, chosen } = action.payload
       if (!previousLocator) return
       state.returnToPositions[bookUuid] = {
         locator: previousLocator,
-        source: "sync",
+        source: chosen ? "navigation" : "sync",
         at: movedAt ?? action.payload.timestamp,
+      }
+    })
+    builder.addMatcher(syncPromptShown.match, (state, action) => {
+      const returnPosition = state.returnToPositions[action.payload.bookUuid]
+      if (returnPosition?.source === "sync") {
+        returnPosition.source = "navigation"
       }
     })
     builder.addMatcher(

@@ -24,7 +24,8 @@ test("follows the setting for the direction, and always asks on a manual fetch",
   assert.equal(decideServerPosition(preferences, "forward", false), "silent")
   assert.equal(decideServerPosition(preferences, "backward", false), "never")
   assert.equal(decideServerPosition(preferences, "backward", true), "prompt")
-  assert.equal(decideServerPosition(undefined, "forward", false), "prompt")
+  // Follows the server by default; "Take me back" undoes it
+  assert.equal(decideServerPosition(undefined, "forward", false), "silent")
 })
 
 test("words the prompt like KOReader", () => {

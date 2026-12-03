@@ -15,6 +15,7 @@ import { type Bookmark } from "@/database/bookmarks"
 import { type BookWithRelations } from "@/database/books"
 import { deepEquals } from "@/deepEquals"
 import { useColorTheme } from "@/hooks/useColorTheme"
+import { useReaderOpenForSync } from "@/hooks/useReaderOpenForSync"
 import { useSpansFold } from "@/lib/pose"
 import { cn } from "@/lib/utils"
 import { EPUBView } from "@/modules/readium"
@@ -64,6 +65,7 @@ function EpubKeepAwake() {
 
 export function Epub({ book, format, locator }: Props) {
   const shouldKeepAwake = useAppSelector(getShouldKeepReaderAwake)
+  useReaderOpenForSync(book.uuid)
 
   const { foreground, background } = useColorTheme()
   const insets = useSafeAreaInsets()
