@@ -57,6 +57,10 @@ import {
   down as insertPositionSyncPreferenceDown,
   up as insertPositionSyncPreferenceUp,
 } from "./1796256000001_insert_position_sync_preference"
+import {
+  down as positionSyncFollowServerDown,
+  up as positionSyncFollowServerUp,
+} from "./1796342400000_position_sync_follow_server"
 
 export const migrations = {
   "1757893743063_init": {
@@ -120,5 +124,9 @@ export const migrations = {
   "1796256000001_insert_position_sync_preference": {
     up: insertPositionSyncPreferenceUp,
     down: insertPositionSyncPreferenceDown,
+  },
+  "1796342400000_position_sync_follow_server": {
+    up: positionSyncFollowServerUp,
+    down: positionSyncFollowServerDown,
   },
 }

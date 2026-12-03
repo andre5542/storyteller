@@ -61,9 +61,11 @@ export const defaultPreferences: Preferences = {
     enabled: true,
   },
   logLevel: "info",
+  // Follow the server (e.g. a Kindle or e-reader) and offer "Take me back"
+  // in the book; "Prompt" is opt-in
   positionSync: {
-    forward: "prompt",
-    backward: "prompt",
+    forward: "silent",
+    backward: "silent",
   },
 }
 

@@ -24,7 +24,10 @@ import { Icon } from "@/components/ui/icon"
 import { Slider } from "@/components/ui/slider"
 import { Switch } from "@/components/ui/switch"
 import { Text } from "@/components/ui/text"
-import { type PositionSyncStrategy } from "@/database/preferencesTypes"
+import {
+  type PositionSyncStrategy,
+  defaultPreferences,
+} from "@/database/preferencesTypes"
 import { DiscordIcon } from "@/icons/DiscordIcon"
 import { usesSystemHeader } from "@/lib/nativeChrome"
 import { TailscaleRelay } from "@/modules/tailscale"
@@ -212,8 +215,10 @@ export default function Settings() {
           <Text variant="h2">Position sync</Text>
           <Text variant="p" className="text-sm">
             What to do when the server has a different position for a book, for
-            example from an e-reader. Fetch and push by hand from a book&apos;s
-            sync history.
+            example from an e-reader. Silently moves there and offers Take me
+            back in the book; Prompt asks once that book is open. Roll back or
+            fetch and push by hand from a book&apos;s sync history (Contents
+            sheet in the book, or below under Logging).
           </Text>
           {(
             [
@@ -226,15 +231,16 @@ export default function Settings() {
                 {label}
               </Text>
               <ButtonGroup
-                value={preferences.positionSync?.[direction] ?? "prompt"}
+                value={
+                  preferences.positionSync?.[direction] ??
+                  defaultPreferences.positionSync[direction]
+                }
                 onChange={(value: PositionSyncStrategy) => {
                   updatePreference({
                     name: "positionSync",
                     value: {
-                      ...(preferences.positionSync ?? {
-                        forward: "prompt",
-                        backward: "prompt",
-                      }),
+                      ...(preferences.positionSync ??
+                        defaultPreferences.positionSync),
                       [direction]: value,
                     },
                   })

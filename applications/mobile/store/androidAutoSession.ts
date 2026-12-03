@@ -9,6 +9,7 @@ import { generateTracks } from "@/store/tracks"
 import { type UUID } from "@/uuid"
 
 import { localApi } from "./localApi"
+import { requestPositionSync } from "./listeners/positionSyncListener"
 import { getPlaybackRate } from "./selectors/bookshelfSelectors"
 
 /**
@@ -96,4 +97,11 @@ export async function attachToAndroidAutoSession(
   logger.info(
     `Attached to Android Auto session for ${bookUuid} (${format}), playing ${position}s at ${track?.relativeUri ?? "unknown track"}; saved position ${describePosition(book.position?.locator, book.position?.timestamp)}`,
   )
+
+  // The session started from the saved position, which may predate reading
+  // on another device (e.g. a Kindle) since the last background sync. Check
+  // the server now, before the first progress save about a minute in: a
+  // newer server position moves playback there (with the default Silently
+  // setting), and the phone's older one can't overwrite it.
+  await requestPositionSync(store.dispatch)
 }
