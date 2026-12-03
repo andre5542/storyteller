@@ -50,10 +50,14 @@ export const GET = withHasPermission<Params>("bookRead", {
     Number.isNaN(width) ? 0 : width,
   )
 
-  const location =
-    size > 0
-      ? `/api/v2/images/${image.sha256}?s=${size.toString()}`
-      : `/api/v2/images/${image.sha256}`
+  const query = new URLSearchParams()
+  if (size > 0) query.set("s", size.toString())
+  // Passed through for clients that cannot decode WebP (see the images route).
+  if (request.nextUrl.searchParams.get("format") === "jpeg")
+    query.set("format", "jpeg")
+  const location = query.size
+    ? `/api/v2/images/${image.sha256}?${query.toString()}`
+    : `/api/v2/images/${image.sha256}`
 
   return new Response(null, {
     status: 307,

@@ -51,10 +51,14 @@ export type EncodedImage = {
   mimeType: string
 }
 
+/** "jpeg" for clients that cannot decode WebP (e-readers, OPDS apps). */
+export type OutputFormat = "jpeg"
+
 export async function resizeToFit(
   data: Buffer | Uint8Array,
   longestEdge: number,
   sourceMimeType: string,
+  output?: OutputFormat,
 ): Promise<EncodedImage> {
   const sharp = await getSharp()
   const transformer = sharp(data)
@@ -65,6 +69,12 @@ export async function resizeToFit(
     })
 
   const quality = 75
+
+  if (output === "jpeg") {
+    // JPEG has no alpha: put transparent covers on white, as a page would.
+    transformer.flatten({ background: "#ffffff" }).jpeg({ quality: 80 })
+    return { data: await transformer.toBuffer(), mimeType: MediaType.JPEG.mime }
+  }
 
   if (sourceMimeType === MediaType.AVIF.mime) {
     transformer.avif({ quality: Math.max(quality - 20, 1), effort: 1 })
