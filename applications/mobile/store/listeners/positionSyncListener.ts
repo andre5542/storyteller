@@ -27,6 +27,11 @@ import {
 import { getIsPlaying } from "@/store/selectors/bookshelfSelectors"
 import { serverApi } from "@/store/serverApi"
 import { bookshelfSlice } from "@/store/slices/bookshelfSlice"
+import {
+  type BookSyncState,
+  bookSyncChecked,
+} from "@/store/slices/syncStatusSlice"
+import { syncFailureState } from "@/store/syncStatusFormat"
 import { type UUID } from "@/uuid"
 
 import { startAppListening } from "./listenerMiddleware"
@@ -60,6 +65,27 @@ function decline(
 // Books with a server position prompt on screen
 const openPrompts = new Set<UUID>()
 
+// The server timestamp last adopted per book. The local copy is written by
+// another listener a moment later, so a check right after adopting can't
+// rely on the local position having caught up yet.
+const adoptedServerTimestamps = new Map<UUID, number>()
+
+function reportSyncState(
+  dispatch: AppDispatch,
+  bookUuid: UUID,
+  state: BookSyncState,
+  locator?: ReadiumLocator,
+) {
+  dispatch(
+    bookSyncChecked({
+      bookUuid,
+      state,
+      at: Date.now(),
+      progress: locator ? totalProgressionOf(locator) : null,
+    }),
+  )
+}
+
 function adoptServerPosition(
   dispatch: AppDispatch,
   bookUuid: UUID,
@@ -69,13 +95,18 @@ function adoptServerPosition(
   logger.info(
     `Adopting server position for ${bookUuid}. Local: ${describePosition(local.locator, local.timestamp)}; server: ${describePosition(server.locator, server.timestamp)}`,
   )
+  const moved = !areLocatorsEqual(local.locator, server.locator)
+  adoptedServerTimestamps.set(bookUuid, server.timestamp)
   dispatch(
     serverPositionUpdated({
       bookUuid,
       locator: server.locator,
       timestamp: server.timestamp,
+      // Offered as "Take me back" in the reader
+      ...(moved && { previousLocator: local.locator, movedAt: Date.now() }),
     }),
   )
+  reportSyncState(dispatch, bookUuid, "synced", server.locator)
 }
 
 /**
@@ -125,9 +156,13 @@ async function handleServerPosition(
     declinedServerPositions.get(bookUuid)?.serverTimestamp === server.timestamp
   ) {
     logger.debug("Server position already declined, keeping local")
+    reportSyncState(dispatch, bookUuid, "kept-local")
     return
   }
-  if (openPrompts.has(bookUuid)) return
+  if (openPrompts.has(bookUuid)) {
+    reportSyncState(dispatch, bookUuid, "waiting")
+    return
+  }
 
   // Same place, only the time differs: nothing to ask about
   if (areLocatorsEqual(local.locator, server.locator)) {
@@ -155,9 +190,11 @@ async function handleServerPosition(
 
   if (decision === "never") {
     decline(bookUuid, local, server)
+    reportSyncState(dispatch, bookUuid, "kept-local")
     return
   }
 
+  reportSyncState(dispatch, bookUuid, "waiting")
   // A dialog can't be shown from the background; ask when the app is back
   if (AppState.currentState !== "active") return
 
@@ -189,7 +226,7 @@ async function getSyncableBook(dispatch: AppDispatch, bookUuid: UUID) {
   const book = await dispatch(
     localApi.endpoints.getBook.initiate(
       { uuid: bookUuid },
-      { subscribe: false },
+      { forceRefetch: true, subscribe: false },
     ),
   ).unwrap()
   if (!book?.serverUuid || !book.position) return null
@@ -219,8 +256,8 @@ export async function fetchSyncStatus(dispatch: AppDispatch, bookUuid: UUID) {
   } catch (e) {
     logger.info(`Fetch sync status for ${bookUuid} failed`)
     logger.info(e)
-    const notFound =
-      typeof e === "object" && e !== null && "status" in e && e.status === 404
+    reportSyncState(dispatch, bookUuid, syncFailureState(e))
+    const notFound = isNotFound(e)
     Alert.alert(
       "Fetch sync status",
       notFound
@@ -235,10 +272,101 @@ export async function fetchSyncStatus(dispatch: AppDispatch, bookUuid: UUID) {
     timestamp: book.position.timestamp,
   }
   if (areLocatorsEqual(local.locator, server.locator)) {
+    reportSyncState(dispatch, bookUuid, "synced", local.locator)
     Alert.alert(
       "Fetch sync status",
       `Already in sync at ${formatPercent(totalProgressionOf(local.locator))}.`,
     )
+    return
+  }
+
+  await handleServerPosition(dispatch, {
+    bookUuid,
+    local,
+    server,
+    manual: true,
+  })
+}
+
+function isNotFound(error: unknown) {
+  return (
+    typeof error === "object" &&
+    error !== null &&
+    "status" in error &&
+    error.status === 404
+  )
+}
+
+/**
+ * "Sync now" for one book: pushes pending changes, then checks the server
+ * position right away. A different server position is always asked about,
+ * even one turned down earlier or covered by a "Never" setting, since the
+ * person asked for it. The outcome shows in the book's sync status line.
+ *
+ * Uses only the position endpoints every Storyteller server has.
+ */
+export async function syncBookNow(dispatch: AppDispatch, bookUuid: UUID) {
+  const linked = await getSyncableBook(dispatch, bookUuid)
+  if (!linked) {
+    Alert.alert("Sync now", "This book isn't linked to a server.")
+    return
+  }
+
+  declinedServerPositions.delete(bookUuid)
+  adoptedServerTimestamps.delete(bookUuid)
+  await requestPositionSync(dispatch)
+  if (openPrompts.has(bookUuid)) return
+
+  // Re-read: the sync above may have moved the local position
+  const book = await getSyncableBook(dispatch, bookUuid)
+  if (!book) return
+  const local = {
+    locator: book.position.locator,
+    timestamp: book.position.timestamp,
+  }
+
+  let server: SyncedPosition
+  try {
+    const { locator, timestamp } = await dispatch(
+      serverApi.endpoints.getPosition.initiate(
+        { bookUuid, serverUuid: book.serverUuid },
+        { forceRefetch: true, subscribe: false },
+      ),
+    ).unwrap()
+    server = { locator, timestamp }
+  } catch (e) {
+    if (!isNotFound(e)) {
+      logger.info(`Sync now for ${bookUuid} failed`)
+      logger.info(e)
+      reportSyncState(dispatch, bookUuid, syncFailureState(e))
+      return
+    }
+    // The server has nothing for this book yet (e.g. not downloaded here, so
+    // the regular sync skips it): give it this device's position
+    try {
+      await dispatch(
+        serverApi.endpoints.updatePosition.initiate(
+          { bookUuid, serverUuid: book.serverUuid, ...local },
+          { track: false },
+        ),
+      ).unwrap()
+      logger.info(`Sync now sent the first position of ${bookUuid}`)
+      reportSyncState(dispatch, bookUuid, "synced", local.locator)
+    } catch (pushError) {
+      logger.info(`Sync now for ${bookUuid} failed`)
+      logger.info(pushError)
+      reportSyncState(dispatch, bookUuid, syncFailureState(pushError))
+    }
+    return
+  }
+
+  if (adoptedServerTimestamps.get(bookUuid) === server.timestamp) {
+    // Adopted by the sync above; the local copy may still be being saved
+    reportSyncState(dispatch, bookUuid, "synced", server.locator)
+    return
+  }
+  if (areLocatorsEqual(local.locator, server.locator)) {
+    reportSyncState(dispatch, bookUuid, "synced", local.locator)
     return
   }
 
@@ -270,6 +398,7 @@ export async function pushSyncStatus(dispatch: AppDispatch, bookUuid: UUID) {
     logger.info(
       `Pushed position of ${bookUuid}: ${describePosition(pushed.locator, pushed.timestamp)}`,
     )
+    reportSyncState(dispatch, bookUuid, "synced", pushed.locator)
     Alert.alert(
       "Push sync status",
       `Sent ${formatPercent(totalProgressionOf(pushed.locator))} to the server.`,
@@ -279,6 +408,9 @@ export async function pushSyncStatus(dispatch: AppDispatch, bookUuid: UUID) {
     logger.info(e)
     const conflict =
       typeof e === "object" && e !== null && "status" in e && e.status === 409
+    // A 409 is the server answering that it has a newer position, not a
+    // sync failure; the next check reports what it finds
+    if (!conflict) reportSyncState(dispatch, bookUuid, syncFailureState(e))
     Alert.alert(
       "Push sync status",
       conflict
@@ -297,9 +429,13 @@ export async function syncPositions(dispatch: AppDispatch) {
     const { bookUuid, timestamp, locator, serverUuid } = position
 
     // Wait for the person's answer before overwriting either side
-    if (openPrompts.has(bookUuid)) continue
+    if (openPrompts.has(bookUuid)) {
+      reportSyncState(dispatch, bookUuid, "waiting")
+      continue
+    }
     // A declined server position stays until this device moves on
     if (declinedServerPositions.get(bookUuid)?.localTimestamp === timestamp) {
+      reportSyncState(dispatch, bookUuid, "kept-local")
       continue
     }
 
@@ -320,6 +456,7 @@ export async function syncPositions(dispatch: AppDispatch) {
         ),
       ).unwrap()
 
+      reportSyncState(dispatch, bookUuid, "synced", locator)
       const previous = lastWrittenLocators.get(bookUuid)
       lastWrittenLocators.set(bookUuid, locator)
       if (isNotablePositionChange(previous, locator)) {
@@ -364,15 +501,18 @@ export async function syncPositions(dispatch: AppDispatch) {
           } else {
             logger.debug("Ignoring server update, equal to local position")
             logger.debug(serverLocator)
+            reportSyncState(dispatch, bookUuid, "synced", locator)
           }
         } catch (getError) {
           logger.debug(`Failed to get new position`)
           logger.debug(getError)
+          reportSyncState(dispatch, bookUuid, syncFailureState(getError))
           // Ignore any errors here; we'll retry again at the next interval anyway
         }
       } else {
         logger.debug(`Failed to call updatePosition`)
         logger.debug(e)
+        reportSyncState(dispatch, bookUuid, syncFailureState(e))
       }
     }
   }

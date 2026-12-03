@@ -41,6 +41,7 @@ import { BackButton } from "./BackButton"
 import { LoadingView } from "./LoadingView"
 import { MiniPlayer } from "./MiniPlayer"
 import { SelectionMenu } from "./SelectionMenu"
+import { SyncJumpBanner } from "./SyncJumpBanner"
 import { Toolbar } from "./Toolbar"
 import { Group } from "./ui/Group"
 import { HideableView } from "./ui/HideableView"
@@ -226,6 +227,15 @@ export function Epub({ book, format, locator }: Props) {
           </Group>
         </HideableView>
       )}
+      <View
+        pointerEvents="box-none"
+        className="px-safe-or-4 absolute right-0 left-0 z-4"
+        style={{
+          top: (floatingToolbar ? insets.top : toolbarHeight) + 8,
+        }}
+      >
+        <SyncJumpBanner bookUuid={book.uuid} />
+      </View>
       {selection && (
         <SelectionMenu
           bookUuid={book.uuid}

@@ -10,12 +10,17 @@ import {
   clearReturnPosition,
   navItemPressed,
   returnToPreviousPosition,
+  serverPositionUpdated,
 } from "@/store/actions"
 import { localApi } from "@/store/localApi"
 import { type UUID } from "@/uuid"
 
 export type ReturnToPosition = {
   locator: ReadiumLocator
+  /** "sync" when a server position moved the book, offered as "Take me back" */
+  source?: "navigation" | "sync"
+  /** When the jump happened */
+  at?: number
 }
 
 export type BookshelfState = {
@@ -209,9 +214,22 @@ export const bookshelfSlice = createSlice({
       (state, action) => {
         const { bookUuid, currentLocator } = action.payload
         if (!currentLocator) return
-        state.returnToPositions[bookUuid] = { locator: currentLocator }
+        state.returnToPositions[bookUuid] = {
+          locator: currentLocator,
+          source: "navigation",
+          at: action.payload.timestamp,
+        }
       },
     )
+    builder.addMatcher(serverPositionUpdated.match, (state, action) => {
+      const { bookUuid, previousLocator, movedAt } = action.payload
+      if (!previousLocator) return
+      state.returnToPositions[bookUuid] = {
+        locator: previousLocator,
+        source: "sync",
+        at: movedAt ?? action.payload.timestamp,
+      }
+    })
     builder.addMatcher(
       isAnyOf(clearReturnPosition, returnToPreviousPosition),
       (state, action) => {

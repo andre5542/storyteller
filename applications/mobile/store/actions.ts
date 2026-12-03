@@ -60,6 +60,10 @@ export const serverPositionUpdated = createAction(
     bookUuid: UUID
     locator: ReadiumLocator
     timestamp: number
+    /** The local position this replaced, when it was somewhere else */
+    previousLocator?: ReadiumLocator | undefined
+    /** When this device moved, for the "Take me back" offer */
+    movedAt?: number | undefined
   }) => ({
     payload,
   }),

@@ -16,6 +16,7 @@ import { AudiobookCover } from "@/components/AudiobookCover"
 import { LoadingView } from "@/components/LoadingView"
 import { PlayPause } from "@/components/PlayPause"
 import { ProgressBar } from "@/components/ProgressBar"
+import { SyncJumpBanner } from "@/components/SyncJumpBanner"
 import { Toolbar } from "@/components/Toolbar"
 import { Button } from "@/components/ui/button"
 import { Icon } from "@/components/ui/icon"
@@ -285,6 +286,7 @@ export default function PlayerScreen() {
             vertical={rail}
           />
         </View>
+        <SyncJumpBanner bookUuid={uuid} className="mx-4 mb-2" />
 
         <View className="pr-safe mb-4 flex-1 items-center">
           {isLoading && <LoadingView />}
