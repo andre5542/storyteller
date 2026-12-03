@@ -15,6 +15,7 @@ import {
   upsertPosition,
 } from "@/database/positions"
 import {
+  deleteStaleProgressions,
   ProgressionConflictError,
   ProgressionNoopError,
   upsertProgression,
@@ -115,8 +116,11 @@ export const POST = withHasPermission<Params>("bookRead")(async (
   const fallbackOrigin = request.headers.get("Origin") ?? request.nextUrl.origin
   const baseUrl = await getStorytellerBaseUrl(fallbackOrigin)
 
+  let progressionResult: Awaited<
+    ReturnType<typeof locatorToProgressionDocument>
+  > = null
   try {
-    const progressionResult = await locatorToProgressionDocument(
+    progressionResult = await locatorToProgressionDocument(
       book,
       body.locator,
       body.timestamp,
@@ -125,26 +129,47 @@ export const POST = withHasPermission<Params>("bookRead")(async (
         name: describeUserAgent(request.headers.get("User-Agent")) ?? "Unknown",
       },
     )
+  } catch (e) {
+    logger.debug({
+      msg: "Failed to upgrade locator to v3 progression document",
+      err: e,
+    })
+  }
 
+  try {
     // If the upsert succeeds, also update the v3 progression document
+    let conflict = false
     if (progressionResult) {
       try {
         await upsertProgression(user.id, bookUuid, null, progressionResult)
       } catch (e) {
-        if (
-          e instanceof ProgressionConflictError ||
-          e instanceof ProgressionNoopError
-        ) {
+        if (e instanceof ProgressionConflictError) {
+          conflict = true
+        } else if (e instanceof ProgressionNoopError) {
           // ignore
         } else {
           throw e
         }
       }
     }
+
+    // Formats this position couldn't be converted to would otherwise keep
+    // their previous, older position and serve it to v3 clients (KOReader,
+    // CrossInk) as current. Leave them alone when a newer v3 progression
+    // exists, since then this position isn't the latest.
+    if (!conflict) {
+      await deleteStaleProgressions(
+        user.id,
+        bookUuid,
+        (["ebook", "readaloud", "audiobook"] as const).filter(
+          (format) => !progressionResult?.[format],
+        ),
+        new Date(body.timestamp),
+      )
+    }
   } catch (e) {
-    // Ignore
-    logger.debug({
-      msg: "Failed to upgrade locator to v3 progression document",
+    logger.error({
+      msg: "Failed to update v3 progressions from the v2 position",
       err: e,
     })
   }

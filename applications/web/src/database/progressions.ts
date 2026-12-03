@@ -168,6 +168,19 @@ export async function upsertProgression(
         logger.debug("Updated existing progression")
       }
 
+      // Drop the reference kinds this write no longer carries. Otherwise a
+      // kind the server couldn't convert this time (say, the read-aloud audio
+      // position for text outside the narration) keeps its old value, and
+      // clients that read that kind get the previous position.
+      const kinds = references
+        .map((reference) => reference.fragmentKind)
+        .filter((kind) => !!kind)
+      await tr
+        .deleteFrom("progressionReference")
+        .where("progressionUuid", "=", uuid)
+        .$if(kinds.length > 0, (qb) => qb.where("kind", "not in", kinds))
+        .execute()
+
       for (const reference of references) {
         const kind = reference.fragmentKind
         if (!kind) continue
@@ -280,6 +293,55 @@ export async function upsertProgression(
         .onConflict((oc) => oc.doNothing())
         .execute()
     }
+  })
+}
+
+/**
+ * Deletes this book's progressions in `formats` that are older than
+ * `modified`. Called after a newer position was saved but couldn't be
+ * converted to those formats, so they don't keep serving the previous
+ * position as if it were current. A client that then asks for one gets
+ * "not found" (or the on-the-fly conversion of the v2 position) and keeps
+ * its own position.
+ */
+export async function deleteStaleProgressions(
+  userId: UUID,
+  bookUuid: UUID,
+  formats: ("ebook" | "audiobook" | "readaloud")[],
+  modified: Date,
+) {
+  if (!formats.length) return []
+
+  return await db.transaction().execute(async (tr) => {
+    const rows = await tr
+      .selectFrom("progression")
+      .select(["uuid", "format", "modified"])
+      .where("userId", "=", userId)
+      .where("bookUuid", "=", bookUuid)
+      .where("format", "in", formats)
+      .execute()
+
+    const stale = rows.filter(
+      (row) => row.modified.valueOf() < modified.valueOf(),
+    )
+    if (!stale.length) return []
+
+    await tr
+      .deleteFrom("progression")
+      .where(
+        "uuid",
+        "in",
+        stale.map((row) => row.uuid),
+      )
+      .execute()
+
+    logger.debug({
+      msg: "Deleted progressions that a newer position couldn't be converted to",
+      bookUuid,
+      formats: stale.map((row) => row.format),
+    })
+
+    return stale.map((row) => row.format)
   })
 }
 

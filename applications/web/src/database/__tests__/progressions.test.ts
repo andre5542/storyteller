@@ -5,7 +5,9 @@ import {
   setupTestDb,
   type TestDbContext,
 } from "@/__tests__/harness/testDb"
+import { deletePositionIfOlder, upsertPosition } from "@/database/positions"
 import {
+  deleteStaleProgressions,
   getProgressionDocument,
   ProgressionConflictError,
   ProgressionNoopError,
@@ -565,6 +567,113 @@ describe("getProgressionDocument", () => {
 
     expect(await getProgressionDocument(userId, bookUuid, "audiobook")).toEqual(
       undefined,
+    )
+  })
+})
+
+describe("stale positions after a conversion fails", () => {
+  const progressionAt = (
+    modified: string,
+    refs: string[],
+  ): Parameters<typeof upsertProgression>[3]["ebook"] => ({
+    modified,
+    progression: 0.5,
+    device: DEVICE,
+    title: "Chapter One",
+    references: refs.map((ref) => new UriReference(ref)),
+  })
+
+  async function storedKinds(format: "ebook" | "readaloud") {
+    const rows = await ctx.db
+      .selectFrom("progressionReference")
+      .innerJoin(
+        "progression",
+        "progression.uuid",
+        "progressionReference.progressionUuid",
+      )
+      .select(["progressionReference.kind", "progressionReference.value"])
+      .where("progression.format", "=", format)
+      .orderBy("progressionReference.kind")
+      .execute()
+    return rows.map((row) => `${row.kind}:${row.value}`)
+  }
+
+  it("drops reference kinds an update no longer carries", async () => {
+    await upsertProgression(userId, bookUuid, "readaloud", {
+      readaloud: progressionAt("2024-01-01T00:00:00.000Z", [
+        `${CHAPTER_1}#char=10`,
+        `${AUDIO_1}#t=5`,
+      ]),
+    })
+
+    // The audio position couldn't be converted this time
+    await upsertProgression(userId, bookUuid, "readaloud", {
+      readaloud: progressionAt("2024-02-01T00:00:00.000Z", [
+        `${CHAPTER_1}#char=500`,
+      ]),
+    })
+
+    expect(await storedKinds("readaloud")).toEqual([
+      `char:${CHAPTER_1}#char=500`,
+    ])
+  })
+
+  it("deletes older progressions in the given formats only", async () => {
+    await upsertProgression(userId, bookUuid, null, {
+      ebook: progressionAt("2024-01-01T00:00:00.000Z", [
+        `${CHAPTER_1}#char=10`,
+      ]),
+      readaloud: progressionAt("2024-01-01T00:00:00.000Z", [
+        `${CHAPTER_1}#char=10`,
+      ]),
+    })
+
+    const deleted = await deleteStaleProgressions(
+      userId,
+      bookUuid,
+      ["readaloud", "audiobook"],
+      new Date("2024-02-01T00:00:00.000Z"),
+    )
+
+    expect(deleted).toEqual(["readaloud"])
+    expect(
+      await getProgressionDocument(userId, bookUuid, "readaloud"),
+    ).toBeUndefined()
+    expect(await storedKinds("readaloud")).toEqual([])
+    expect(
+      await getProgressionDocument(userId, bookUuid, "ebook"),
+    ).toBeDefined()
+  })
+
+  it("keeps a progression newer than the failed write", async () => {
+    await upsertProgression(userId, bookUuid, "readaloud", {
+      readaloud: progressionAt("2024-03-01T00:00:00.000Z", [
+        `${CHAPTER_1}#char=10`,
+      ]),
+    })
+
+    expect(
+      await deleteStaleProgressions(
+        userId,
+        bookUuid,
+        ["readaloud"],
+        new Date("2024-02-01T00:00:00.000Z"),
+      ),
+    ).toEqual([])
+    expect(
+      await getProgressionDocument(userId, bookUuid, "readaloud"),
+    ).toBeDefined()
+  })
+
+  it("deletes the v2 position only when it is older", async () => {
+    const locator = { href: CHAPTER_1, type: "application/xhtml+xml" }
+    await upsertPosition(userId, bookUuid, locator, 1000)
+
+    expect(await deletePositionIfOlder(userId, bookUuid, 1000)).toBe(false)
+    expect(await deletePositionIfOlder(userId, bookUuid, 999)).toBe(false)
+    expect(await deletePositionIfOlder(userId, bookUuid, 2000)).toBe(true)
+    expect(await ctx.db.selectFrom("position").selectAll().execute()).toEqual(
+      [],
     )
   })
 })
