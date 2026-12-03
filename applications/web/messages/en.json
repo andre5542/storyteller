@@ -1798,12 +1798,46 @@
     "formatsTitle": "Formats",
     "daysLastUsed": "{count, plural, one {# day} other {# days}} · last {date}",
     "recentBooks": "Recent books",
+    "syncLogLink": "See every position update devices sent (sync log)",
     "bookProgress": "{start} → {latest} · {count, plural, one {# day} other {# days}}",
     "formats": {
       "ebook": "Ebook",
       "audiobook": "Audiobook",
       "readaloud": "Readaloud",
       "unknown": "Unknown"
+    }
+  },
+  "SyncLogPage": {
+    "title": "Sync log",
+    "statsTitle": "Reading stats",
+    "explainer": "Every reading position a device sent to this server, newest first, including ones the server rejected. Use it to see which device moved a book backward. Entries are kept for 180 days. Times follow this browser's time zone; hover a time to see the time the device claimed.",
+    "empty": "No position updates logged yet. Updates appear here once a device syncs a reading position.",
+    "book": "Book",
+    "allBooks": "All books",
+    "newest": "Back to newest",
+    "older": "Older entries",
+    "unknownDevice": "Unknown device",
+    "clientTime": "Device time: {time}",
+    "fromLocation": "Was: {location}",
+    "toLocation": "Sent: {location}",
+    "previouslyFrom": "was from {device}",
+    "columns": {
+      "received": "Received",
+      "book": "Book",
+      "device": "Device",
+      "change": "Position",
+      "result": "Result"
+    },
+    "outcome": {
+      "accepted": "Saved",
+      "unchanged": "Already saved",
+      "rejected": "Rejected",
+      "error": "Error"
+    },
+    "formats": {
+      "ebook": "Ebook",
+      "audiobook": "Audiobook",
+      "readaloud": "Readaloud"
     }
   },
   "AppSidebar": {
@@ -1813,6 +1847,7 @@
     "books": "Books",
     "alignmentQuality": "Book Reports",
     "readingStats": "Reading stats",
+    "syncLog": "Sync log",
     "allBooks": "All books",
     "collections": "Collections",
     "allCollections": "All collections",

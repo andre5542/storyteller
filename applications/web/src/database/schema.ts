@@ -424,6 +424,27 @@ export interface Position {
   uuid: Generated<import("@/uuid").UUID>
 }
 
+export interface PositionUpdateLog {
+  api: "v2" | "v3"
+  bookUuid: import("@/uuid").UUID
+  clientModified: Date | null
+  deviceId: string | null
+  deviceName: string | null
+  format: "ebook" | "audiobook" | "readaloud" | null
+  fromDeviceName: string | null
+  fromLocation: string | null
+  fromModified: Date | null
+  fromProgression: number | null
+  outcome: "accepted" | "unchanged" | "rejected" | "error"
+  reason: string | null
+  receivedAt: Date
+  toLocation: string | null
+  toProgression: number | null
+  userAgent: string | null
+  userId: import("@/uuid").UUID
+  uuid: Generated<import("@/uuid").UUID>
+}
+
 export interface Progression {
   bookUuid: import("@/uuid").UUID
   createdAt: Generated<string>
@@ -724,6 +745,7 @@ export interface DB {
   job: Job
   migration: Migration
   position: Position
+  positionUpdateLog: PositionUpdateLog
   progression: Progression
   progressionHistory: ProgressionHistory
   progressionReference: ProgressionReference
