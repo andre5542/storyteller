@@ -1,19 +1,12 @@
 import { describe, expect, it } from "vitest"
 
-import {
-  addDays,
-  computeReadingStats,
-  type HistoryPoint,
-} from "@/readingStats"
+import { addDays, computeReadingStats, type HistoryPoint } from "@/readingStats"
 
 const TZ = "America/Toronto"
 // 2026-12-03 15:00 in Toronto
 const NOW = Date.parse("2026-12-03T20:00:00Z")
 
-function at(
-  iso: string,
-  overrides: Partial<HistoryPoint> = {},
-): HistoryPoint {
+function at(iso: string, overrides: Partial<HistoryPoint> = {}): HistoryPoint {
   return {
     bookUuid: "book-a",
     modified: Date.parse(iso),

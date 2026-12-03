@@ -1,6 +1,6 @@
 "use client"
 
-import { useMemo } from "react"
+import { useMemo, useSyncExternalStore } from "react"
 
 import { SiteHeader } from "@v3/_/components/site-header"
 import {
@@ -27,6 +27,10 @@ import {
 
 const MAX_BOOKS = 20
 
+function subscribeNever() {
+  return () => {}
+}
+
 function percent(value: number) {
   return `${Math.round(value * 100)}%`
 }
@@ -43,9 +47,7 @@ function intensity(points: number) {
 function Heatmap({ calendar }: { calendar: DayCount[] }) {
   const first = calendar[0]
   // Pad so each column is one Sunday-to-Saturday week
-  const padding = first
-    ? new Date(`${first.date}T12:00:00Z`).getUTCDay()
-    : 0
+  const padding = first ? new Date(`${first.date}T12:00:00Z`).getUTCDay() : 0
   return (
     <div className="overflow-x-auto">
       <div className="grid w-max grid-flow-col grid-rows-7 gap-[3px]">
@@ -118,13 +120,16 @@ export function StatsPage({
 }) {
   const t = useTranslation("ReadingStatsPage")
 
-  // Computed in the browser so days follow the reader's own time zone
+  // Days and streaks follow the reader's own time zone, which only the
+  // browser knows. The server renders without stats, so hydration matches.
+  const timeZone = useSyncExternalStore(
+    subscribeNever,
+    () => Intl.DateTimeFormat().resolvedOptions().timeZone,
+    () => null,
+  )
   const stats = useMemo(
-    () =>
-      computeReadingStats(points, {
-        timeZone: Intl.DateTimeFormat().resolvedOptions().timeZone,
-      }),
-    [points],
+    () => (timeZone ? computeReadingStats(points, { timeZone }) : null),
+    [points, timeZone],
   )
 
   const formatLabel = (key: string) => {
@@ -152,11 +157,17 @@ export function StatsPage({
 
             {points.length === 0 ? (
               <p className="text-sm">{t("empty")}</p>
-            ) : (
+            ) : !stats ? null : (
               <>
                 <div className="grid grid-cols-2 gap-4 md:grid-cols-5">
-                  <Stat label={t("currentStreak")} value={stats.currentStreak} />
-                  <Stat label={t("longestStreak")} value={stats.longestStreak} />
+                  <Stat
+                    label={t("currentStreak")}
+                    value={stats.currentStreak}
+                  />
+                  <Stat
+                    label={t("longestStreak")}
+                    value={stats.longestStreak}
+                  />
                   <Stat
                     label={t("activeDaysLast30")}
                     value={stats.activeDaysLast30}
@@ -165,7 +176,10 @@ export function StatsPage({
                     label={t("totalActiveDays")}
                     value={stats.totalActiveDays}
                   />
-                  <Stat label={t("booksFinished")} value={stats.booksFinished} />
+                  <Stat
+                    label={t("booksFinished")}
+                    value={stats.booksFinished}
+                  />
                 </div>
 
                 <Card>

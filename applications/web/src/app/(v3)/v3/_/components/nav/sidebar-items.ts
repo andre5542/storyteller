@@ -9,11 +9,7 @@ import {
 
 export type SidebarGroup = SidebarBuiltinGroup
 
-type AppSidebarLabelKey =
-  | "home"
-  | "books"
-  | "alignmentQuality"
-  | "readingStats"
+type AppSidebarLabelKey = "home" | "books" | "alignmentQuality" | "readingStats"
 type LibraryLabelKey =
   | "Series.plain"
   | "Authors.plain"
