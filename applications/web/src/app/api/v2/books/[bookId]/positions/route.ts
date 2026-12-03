@@ -1,6 +1,14 @@
 import { withHasPermission } from "@/auth/auth"
 import { getBook, getBookUuid } from "@/database/books"
 import {
+  describeLocator,
+  locatorProgression,
+  logPositionUpdate,
+  safeSnapshot,
+  snapshotV2Position,
+  v2ClientModified,
+} from "@/database/positionUpdateLog"
+import {
   type Position,
   PositionConflictError,
   getPosition,
@@ -55,17 +63,54 @@ export const POST = withHasPermission<Params>("bookRead")(async (
     )
   }
 
+  const userAgent = request.headers.get("User-Agent")
+  const from = await safeSnapshot(() => snapshotV2Position(user.id, bookUuid))
+  const clientModified = v2ClientModified(body.timestamp)
+  const logEntry = {
+    userId: user.id,
+    bookUuid,
+    api: "v2" as const,
+    format: null,
+    deviceName: describeUserAgent(userAgent),
+    userAgent,
+    clientModified,
+    from,
+    toProgression: locatorProgression(body.locator),
+    toLocation: describeLocator(body.locator),
+  }
+
   try {
     await upsertPosition(user.id, bookUuid, body.locator, body.timestamp)
   } catch (e) {
     if (e instanceof PositionConflictError) {
+      await logPositionUpdate({
+        ...logEntry,
+        outcome: "rejected",
+        reason:
+          from?.modified && clientModified && from.modified > clientModified
+            ? "Server has a newer position"
+            : "Same timestamp, different position",
+      })
       return Response.json(
         { message: "Position already exists with a later timestamp" },
         { status: 409 },
       )
     }
+    await logPositionUpdate({
+      ...logEntry,
+      outcome: "error",
+      reason: e instanceof Error ? e.message : String(e),
+    })
     throw e
   }
+
+  await logPositionUpdate({
+    ...logEntry,
+    outcome:
+      from?.modified != null && from.modified === clientModified
+        ? "unchanged"
+        : "accepted",
+  })
 
   const fallbackOrigin = request.headers.get("Origin") ?? request.nextUrl.origin
   const baseUrl = await getStorytellerBaseUrl(fallbackOrigin)

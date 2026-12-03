@@ -152,7 +152,10 @@ export function StatsPage({
         <PageContent>
           <div className="flex flex-col gap-6 p-6">
             <p className="text-muted-foreground max-w-prose text-sm">
-              {t("explainer")}
+              {t("explainer")}{" "}
+              <V3Link href="/stats/sync-log" className="underline">
+                {t("syncLogLink")}
+              </V3Link>
             </p>
 
             {points.length === 0 ? (

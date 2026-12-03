@@ -3,6 +3,11 @@ import { flattenError, z } from "zod"
 import { withHasPermission } from "@/auth/auth.ts"
 import { getBook } from "@/database/books.ts"
 import {
+  logPositionUpdate,
+  safeSnapshot,
+  snapshotV3Progression,
+} from "@/database/positionUpdateLog"
+import {
   getPosition,
   PositionConflictError,
   upsertPosition,
@@ -25,6 +30,7 @@ import {
   type ProgressionDocument,
   ProgressionDocumentSchema,
 } from "@/schemas/v3/progress.ts"
+import { describeUserAgent } from "@/userAgent"
 
 type Params = Promise<{
   bookId: string
@@ -61,15 +67,45 @@ export const POST = withHasPermission<Params>("bookRead")(async (
       { status: 404 },
     )
   }
+  const userAgent = request.headers.get("User-Agent")
+  const from = await safeSnapshot(() =>
+    snapshotV3Progression(userId, bookUuid, format),
+  )
+
   const body: unknown = await request.json()
   const progressionDocumentResult = z.safeParse(ProgressionDocumentSchema, body)
   if (!progressionDocumentResult.success) {
+    await logPositionUpdate({
+      userId,
+      bookUuid,
+      api: "v3",
+      format,
+      outcome: "rejected",
+      reason: "Invalid progression document",
+      deviceName: describeUserAgent(userAgent),
+      userAgent,
+      from,
+    })
     return Response.json(flattenError(progressionDocumentResult.error), {
       status: 400,
     })
   }
 
   const progressionDocument = progressionDocumentResult.data
+  const logEntry = {
+    userId,
+    bookUuid,
+    api: "v3" as const,
+    format,
+    deviceId: progressionDocument.device.id,
+    deviceName: progressionDocument.device.name,
+    userAgent,
+    clientModified: new Date(progressionDocument.modified).toISOString(),
+    from,
+    toProgression: progressionDocument.progression,
+    toLocation:
+      progressionDocument.title ?? progressionDocument.references[0] ?? null,
+  }
 
   const references = await resolveReferences(
     book,
@@ -90,14 +126,27 @@ export const POST = withHasPermission<Params>("bookRead")(async (
     await upsertProgression(userId, bookUuid, format, progressionDocuments)
   } catch (e) {
     if (e instanceof ProgressionConflictError) {
+      await logPositionUpdate({
+        ...logEntry,
+        outcome: "rejected",
+        reason: "Server has a newer position",
+      })
       return Response.json({ message: e.message }, { status: 409 })
     }
     if (e instanceof ProgressionNoopError) {
+      await logPositionUpdate({ ...logEntry, outcome: "unchanged" })
       return Response.json(result, { status: 200 })
     }
 
+    await logPositionUpdate({
+      ...logEntry,
+      outcome: "error",
+      reason: e instanceof Error ? e.message : String(e),
+    })
     throw e
   }
+
+  await logPositionUpdate({ ...logEntry, outcome: "accepted" })
 
   try {
     const locator = await locatorFromReferences(book, references)
