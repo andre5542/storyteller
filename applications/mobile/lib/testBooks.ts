@@ -22,12 +22,15 @@ type BookSpec = {
   status?: string | null
   timestamp?: number | null
   downloaded?: boolean
+  /** Formats the book has; defaults to just an ebook */
+  formats?: ("ebook" | "audiobook" | "readaloud" | "readaloud-unaligned")[]
 }
 
 let counter = 0
 
 export function makeBook(book: BookSpec): BookWithRelations {
   counter++
+  const formats = book.formats ?? ["ebook"]
   return {
     uuid: book.uuid ?? `book-${counter}`,
     title: book.title,
@@ -68,15 +71,23 @@ export function makeBook(book: BookSpec): BookWithRelations {
       book.timestamp == null
         ? null
         : { uuid: "p", locator: {}, timestamp: book.timestamp, createdAt: "" },
-    ebook: {
-      uuid: "e",
-      downloadStatus: book.downloaded ? "DOWNLOADED" : "NONE",
-      downloadProgress: 0,
-      format: "ebook",
-      createdAt: "",
-    },
-    audiobook: null,
-    readaloud: null,
+    ebook: formats.includes("ebook")
+      ? {
+          uuid: "e",
+          downloadStatus: book.downloaded ? "DOWNLOADED" : "NONE",
+          downloadProgress: 0,
+          format: "ebook",
+          createdAt: "",
+        }
+      : null,
+    audiobook: formats.includes("audiobook")
+      ? { uuid: "a", downloadStatus: "NONE", format: "audiobook" }
+      : null,
+    readaloud: formats.includes("readaloud")
+      ? { uuid: "r", downloadStatus: "NONE", status: "ALIGNED" }
+      : formats.includes("readaloud-unaligned")
+        ? { uuid: "r", downloadStatus: "NONE", status: "QUEUED" }
+        : null,
   } as unknown as BookWithRelations
 }
 

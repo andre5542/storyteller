@@ -27,6 +27,38 @@ export const BOOK_FILTER_LABELS: Record<BookFilter, string> = {
   read: "Read",
 }
 
+/**
+ * Format filters, matching the server's smart shelf "format" rule
+ * (formatPredicate in applications/web/src/database/fieldSql.ts): a book
+ * matches when it has that format, and a read-aloud only once it is aligned.
+ */
+export type BookFormatFilter = "all" | "ebook" | "audiobook" | "readaloud"
+
+export const BOOK_FORMAT_LABELS: Record<
+  Exclude<BookFormatFilter, "all">,
+  string
+> = {
+  ebook: "Ebook",
+  audiobook: "Audiobook",
+  readaloud: "Read-aloud",
+}
+
+export function hasFormat(
+  book: BookWithRelations,
+  format: BookFormatFilter,
+): boolean {
+  switch (format) {
+    case "all":
+      return true
+    case "ebook":
+      return !!book.ebook
+    case "audiobook":
+      return !!book.audiobook
+    case "readaloud":
+      return book.readaloud?.status === "ALIGNED"
+  }
+}
+
 const STATUS_FOR_FILTER: Record<Exclude<BookFilter, "all">, string> = {
   reading: "Reading",
   "to-read": "To read",
@@ -302,13 +334,15 @@ export function filterBooks(
   books: readonly BookWithRelations[],
   filter: BookFilter,
   downloadedOnly: boolean,
+  format: BookFormatFilter = "all",
 ): readonly BookWithRelations[] {
-  if (filter === "all" && !downloadedOnly) return books
+  if (filter === "all" && !downloadedOnly && format === "all") return books
   const status = filter === "all" ? null : STATUS_FOR_FILTER[filter]
   return books.filter(
     (book) =>
       (status === null || book.status?.name === status) &&
-      (!downloadedOnly || isDownloaded(book)),
+      (!downloadedOnly || isDownloaded(book)) &&
+      hasFormat(book, format),
   )
 }
 
