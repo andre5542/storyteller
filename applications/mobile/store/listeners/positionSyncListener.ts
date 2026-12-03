@@ -277,7 +277,14 @@ export async function pushSyncStatus(dispatch: AppDispatch, bookUuid: UUID) {
   } catch (e) {
     logger.info(`Push sync status for ${bookUuid} failed`)
     logger.info(e)
-    Alert.alert("Push sync status", "Couldn't reach the server.")
+    const conflict =
+      typeof e === "object" && e !== null && "status" in e && e.status === 409
+    Alert.alert(
+      "Push sync status",
+      conflict
+        ? "The server has a newer position (check this phone's clock). Use Fetch sync status to compare."
+        : "Couldn't reach the server.",
+    )
   }
 }
 
