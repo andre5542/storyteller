@@ -20,8 +20,10 @@ import { useLibraryPref } from "@/hooks/useLibraryPrefs"
 import { useListAllServerBooks } from "@/hooks/useListAllServerBooks"
 import {
   BOOK_FILTER_LABELS,
+  BOOK_FORMAT_LABELS,
   BOOK_SORT_LABELS,
   type BookFilter,
+  type BookFormatFilter,
   type BookSort,
   bookIndexLetters,
   filterBooks,
@@ -51,6 +53,10 @@ export const LIBRARY_SORTS: readonly BookSort[] = [
 
 const VIEWS = ["grid", "list"] as const
 const FILTERS = Object.keys(BOOK_FILTER_LABELS) as BookFilter[]
+const FORMATS = Object.keys(BOOK_FORMAT_LABELS) as Exclude<
+  BookFormatFilter,
+  "all"
+>[]
 
 /** Below this many books an index rail is more clutter than help */
 const RAIL_MIN_BOOKS = 30
@@ -69,7 +75,7 @@ interface Props {
    * each time the screen opens
    */
   sortKey?: string
-  /** Show the reading status and "On device" filter chips */
+  /** Show the reading status, "On device" and format filter chips */
   showFilters?: boolean
   header?: ReactNode
   refreshable?: boolean
@@ -144,10 +150,11 @@ export function BookBrowser({
   const setSort = sortKey ? setSavedSort : setLocalSort
   const [filter, setFilter] = useState<BookFilter>("all")
   const [downloadedOnly, setDownloadedOnly] = useState(false)
+  const [format, setFormat] = useState<BookFormatFilter>("all")
 
   const shown = useMemo(
-    () => sortBooks(filterBooks(books, filter, downloadedOnly), sort),
-    [books, filter, downloadedOnly, sort],
+    () => sortBooks(filterBooks(books, filter, downloadedOnly, format), sort),
+    [books, filter, downloadedOnly, format, sort],
   )
 
   const offsets = useMemo(() => {
@@ -171,7 +178,7 @@ export function BookBrowser({
   // A new order or filter starts from the top rather than mid-list
   useEffect(() => {
     void listRef.current?.scrollToOffset({ offset: 0, animated: false })
-  }, [sort, filter, downloadedOnly])
+  }, [sort, filter, downloadedOnly, format])
 
   const sortActions: MenuAction[] = sorts.map((option) => ({
     id: `sort-${option}`,
@@ -244,6 +251,17 @@ export function BookBrowser({
               setDownloadedOnly(!downloadedOnly)
             }}
           />
+          {FORMATS.map((option) => (
+            <Chip
+              key={option}
+              label={BOOK_FORMAT_LABELS[option]}
+              selected={format === option}
+              onPress={() => {
+                // Tapping the selected format clears it, like "On device"
+                setFormat(format === option ? "all" : option)
+              }}
+            />
+          ))}
         </ScrollView>
       )}
     </View>

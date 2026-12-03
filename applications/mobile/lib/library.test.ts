@@ -189,6 +189,26 @@ describe("filterBooks", () => {
     assert.deepEqual(titles([...filterBooks(books, "reading", true)]), ["a"])
     assert.deepEqual(titles([...filterBooks(books, "all", true)]), ["a"])
   })
+
+  test("filters by format like the server's smart shelf rule", () => {
+    const formatBooks = [
+      makeBook({ title: "ebook", formats: ["ebook"] }),
+      makeBook({ title: "audio", formats: ["audiobook"] }),
+      makeBook({
+        title: "aligned",
+        formats: ["ebook", "audiobook", "readaloud"],
+      }),
+      makeBook({
+        title: "aligning",
+        formats: ["ebook", "audiobook", "readaloud-unaligned"],
+      }),
+    ]
+    const by = (format: "ebook" | "audiobook" | "readaloud") =>
+      titles([...filterBooks(formatBooks, "all", false, format)])
+    assert.deepEqual(by("ebook"), ["ebook", "aligned", "aligning"])
+    assert.deepEqual(by("audiobook"), ["audio", "aligned", "aligning"])
+    assert.deepEqual(by("readaloud"), ["aligned"])
+  })
 })
 
 describe("groupBooks", () => {
