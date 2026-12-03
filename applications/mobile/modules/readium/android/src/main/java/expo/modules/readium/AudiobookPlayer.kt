@@ -540,7 +540,7 @@ class PlaybackService : MediaLibraryService() {
     private enum class ChildStyle { LIST, GRID }
 
     private fun bookCoverUri(bookUuid: String): Uri =
-        Uri.parse("content://${packageName}.autocover/$bookUuid")
+        AudioCoverProvider.uriFor(this, bookUuid)
 
     private fun bookBrowseItem(entry: BookEntry, groupTitle: String? = null): MediaItem {
         val extras = groupTitle?.let {
@@ -896,6 +896,9 @@ class PlaybackService : MediaLibraryService() {
                                 val mediaItem = session.player.getMediaItemAt(i)
 
                                 scheduleMessages(mediaItem, i)
+                                grantArtworkUriPermissions(
+                                    mediaItem.mediaMetadata.artworkUri ?: continue
+                                )
                             }
                         } else {
                             session.player.addListener(object : Player.Listener {
@@ -1136,7 +1139,10 @@ class AudiobookPlayer(
                     val metadata = MediaMetadata.Builder().apply {
                         setTrackNumber(index + 1)
                         setTotalTrackCount(tracks.size)
-                        setArtworkUri(track.coverUri)
+                        // The cover provider falls back to the ebook and EPUB
+                        // cover, which readaloud books need: they rarely have
+                        // a separate audiobook cover, so track.coverUri is null.
+                        setArtworkUri(AudioCoverProvider.uriFor(context, bookUuid))
                         setArtist(track.author)
                         setComposer(track.narrator)
                         setAlbumTitle(track.bookTitle)

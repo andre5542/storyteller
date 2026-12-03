@@ -2,34 +2,33 @@ package expo.modules.readium
 
 import android.content.ContentProvider
 import android.content.ContentValues
+import android.content.Context
 import android.database.Cursor
 import android.net.Uri
 import android.os.ParcelFileDescriptor
-import com.bumptech.glide.Glide
-import com.bumptech.glide.load.model.GlideUrl
+import android.util.Log
 
-// Serves audio cover art to Android Auto by reading from the expo-image Glide
-// disk cache that listBooksListener populates on every server sync. Missing
-// entries return null and Android Auto renders a placeholder.
+// Serves book covers to the media session (Android Auto, lock screen and the
+// notification) at content://<applicationId>.autocover/<bookUuid>. See
+// CoverArtResolver for where the image comes from. Missing covers return null
+// and Android Auto renders a placeholder.
 class AudioCoverProvider : ContentProvider() {
     override fun onCreate(): Boolean = true
 
     override fun openFile(uri: Uri, mode: String): ParcelFileDescriptor? {
         val ctx = context ?: return null
         val bookUuid = uri.lastPathSegment?.takeIf { it.isNotEmpty() } ?: return null
-        val server = StorytellerDatabaseHelper(ctx).getServerInfoForBook(bookUuid) ?: return null
-        val url = "${server.baseUrl.trimEnd('/')}/api/v2/books/$bookUuid/cover?audio=true&h=232&w=232"
-        return try {
-            val file = Glide.with(ctx.applicationContext)
-                .asFile()
-                .load(GlideUrl(url))
-                .onlyRetrieveFromCache(true)
-                .submit()
-                .get()
-            ParcelFileDescriptor.open(file, ParcelFileDescriptor.MODE_READ_ONLY)
-        } catch (_: Exception) {
+        val file = try {
+            CoverArtResolver(ctx).resolve(bookUuid)
+        } catch (e: Exception) {
+            Log.w("StorytellerCover", "Could not resolve the cover of $bookUuid", e)
             null
         }
+        if (file == null) {
+            Log.d("StorytellerCover", "No cover found for $bookUuid")
+            return null
+        }
+        return ParcelFileDescriptor.open(file, ParcelFileDescriptor.MODE_READ_ONLY)
     }
 
     // Read-only provider. All other ContentProvider hooks are unused.
@@ -41,7 +40,7 @@ class AudioCoverProvider : ContentProvider() {
         sortOrder: String?,
     ): Cursor? = null
 
-    override fun getType(uri: Uri): String = "image/jpeg"
+    override fun getType(uri: Uri): String = "image/*"
     override fun insert(uri: Uri, values: ContentValues?): Uri? = null
     override fun delete(uri: Uri, selection: String?, selectionArgs: Array<out String>?): Int = 0
     override fun update(
@@ -50,4 +49,9 @@ class AudioCoverProvider : ContentProvider() {
         selection: String?,
         selectionArgs: Array<out String>?,
     ): Int = 0
+
+    companion object {
+        fun uriFor(context: Context, bookUuid: String): Uri =
+            Uri.parse("content://${context.packageName}.autocover/$bookUuid")
+    }
 }
