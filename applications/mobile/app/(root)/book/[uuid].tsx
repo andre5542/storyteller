@@ -17,6 +17,7 @@ import { BookThumbnailImage } from "@/components/BookThumbnail"
 import { LoadingView } from "@/components/LoadingView"
 import { MiniPlayerWidget } from "@/components/MiniPlayerWidget"
 import { ScreenBackButton } from "@/components/ScreenBackButton"
+import { SyncStatusLine } from "@/components/SyncStatusLine"
 import { Group } from "@/components/ui/Group"
 import { Stack } from "@/components/ui/Stack"
 import {
@@ -388,6 +389,13 @@ export default function BookDetailsScreen() {
                 </Group>
               </Stack>
             </Group>
+            {!!book.position && (
+              <SyncStatusLine
+                bookUuid={book.uuid}
+                linked={!!book.serverUuid}
+                className="mb-4 self-stretch"
+              />
+            )}
             {!!book.series.length && (
               <>
                 <Group className="mb-2 flex-row items-center gap-1">

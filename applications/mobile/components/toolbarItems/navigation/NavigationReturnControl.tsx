@@ -23,10 +23,15 @@ export function NavigationReturnControl({
 
   if (!bookUuid || !returnPosition) return null
 
+  const label =
+    returnPosition.source === "sync"
+      ? "Take me back to before the sync"
+      : "Back to previous position"
+
   return (
     <View className="border-border bg-background h-10 flex-row items-center gap-1 border-b px-2">
       <Button
-        accessibilityLabel="Back to previous position"
+        accessibilityLabel={label}
         className="h-9 flex-1 justify-start px-2"
         onPress={() => {
           dispatch(
@@ -45,7 +50,7 @@ export function NavigationReturnControl({
           className="text-blue-700 dark:text-blue-300"
         />
         <Text className="text-sm font-bold text-blue-700 dark:text-blue-300">
-          Back to previous position
+          {label}
         </Text>
       </Button>
       <Button

@@ -3,6 +3,7 @@ import { ChevronDownIcon, ChevronLeftIcon } from "lucide-react-native"
 import { Alert, View } from "react-native"
 import { FlatList } from "react-native-gesture-handler"
 
+import { SyncStatusLine } from "@/components/SyncStatusLine"
 import { Button } from "@/components/ui/button"
 import { Icon } from "@/components/ui/icon"
 import { Text } from "@/components/ui/text"
@@ -14,6 +15,7 @@ import {
   pushSyncStatus,
 } from "@/store/listeners/positionSyncListener"
 import {
+  useGetBookQuery,
   useGetBooksWithPositionHistoryQuery,
   useGetPositionHistoryQuery,
 } from "@/store/localApi"
@@ -86,6 +88,7 @@ function BookList({ onSelect }: { onSelect: (uuid: UUID) => void }) {
 function BookHistory({ bookUuid }: { bookUuid: UUID }) {
   const dispatch = useAppDispatch()
   const { data: entries } = useGetPositionHistoryQuery({ bookUuid })
+  const { data: book } = useGetBookQuery({ uuid: bookUuid })
 
   return (
     <FlatList
@@ -94,6 +97,13 @@ function BookHistory({ bookUuid }: { bookUuid: UUID }) {
       keyExtractor={(entry) => String(entry.id)}
       ListHeaderComponent={
         <View>
+          {book && (
+            <SyncStatusLine
+              bookUuid={bookUuid}
+              linked={!!book.serverUuid}
+              className="pb-3"
+            />
+          )}
           <View className="flex-row gap-2 pb-3">
             <Button
               variant="outline"

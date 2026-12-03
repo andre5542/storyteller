@@ -23,6 +23,7 @@ import { serverApi } from "./serverApi"
 import { bookshelfSlice } from "./slices/bookshelfSlice"
 import { serverConnectionSlice } from "./slices/serverConnectionSlice"
 import { sleepTimerSlice } from "./slices/sleepTimerSlice"
+import { syncStatusSlice } from "./slices/syncStatusSlice"
 import { transferFeedbackSlice } from "./slices/transferFeedbackSlice"
 
 export const store = configureStore({
@@ -30,6 +31,7 @@ export const store = configureStore({
     bookshelf: bookshelfSlice.reducer,
     serverConnection: serverConnectionSlice.reducer,
     sleepTimer: sleepTimerSlice.reducer,
+    syncStatus: syncStatusSlice.reducer,
     transferFeedback: transferFeedbackSlice.reducer,
     [serverApi.reducerPath]: serverApi.reducer,
     [localApi.reducerPath]: localApi.reducer,

@@ -5,6 +5,7 @@ import { View } from "react-native"
 import { useCSSVariable } from "uniwind"
 
 import { NavigationReturnControl } from "@/components/toolbarItems/navigation/NavigationReturnControl"
+import { NavigationSyncStatus } from "@/components/toolbarItems/navigation/NavigationSyncStatus"
 import {
   getNavigationMenuTabFromPathname,
   setLastNavigationMenuTab,
@@ -64,6 +65,7 @@ export default function NavigationMenuLayout() {
         bookUuid={params.uuid}
         onReturn={() => router.dismiss()}
       />
+      {params.uuid && <NavigationSyncStatus bookUuid={params.uuid} />}
       <View className="flex-1">
         <Tabs
           safeAreaInsets={{ bottom: 0 }}
