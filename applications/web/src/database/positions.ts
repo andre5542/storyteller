@@ -187,6 +187,27 @@ export async function upsertPosition(
   }
 }
 
+/**
+ * Deletes the v2 position if it is older than `timestamp`. Called after a
+ * newer v3 progression was saved but couldn't be converted to a v2 locator,
+ * so v2 clients (the mobile app) don't keep getting the previous position as
+ * if it were current. They get "not found" and keep their own position.
+ */
+export async function deletePositionIfOlder(
+  userId: UUID,
+  bookUuid: UUID,
+  timestamp: number,
+) {
+  const result = await db
+    .deleteFrom("position")
+    .where("userId", "=", userId)
+    .where("bookUuid", "=", bookUuid)
+    .where("timestamp", "<", timestamp)
+    .executeTakeFirst()
+
+  return Number(result.numDeletedRows) > 0
+}
+
 export async function getPosition(userId: UUID, bookUuid: UUID) {
   const result = await db
     .selectFrom("position")

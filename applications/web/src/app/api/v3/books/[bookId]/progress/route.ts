@@ -8,11 +8,13 @@ import {
   snapshotV3Progression,
 } from "@/database/positionUpdateLog"
 import {
+  deletePositionIfOlder,
   getPosition,
   PositionConflictError,
   upsertPosition,
 } from "@/database/positions.ts"
 import {
+  deleteStaleProgressions,
   getProgressionDocument,
   ProgressionConflictError,
   ProgressionNoopError,
@@ -148,19 +150,39 @@ export const POST = withHasPermission<Params>("bookRead")(async (
 
   await logPositionUpdate({ ...logEntry, outcome: "accepted" })
 
-  try {
-    const locator = await locatorFromReferences(book, references)
+  const modified = new Date(progressionDocument.modified)
 
+  // Formats this position couldn't be converted to would otherwise keep
+  // their previous, older position and serve it as current.
+  try {
+    await deleteStaleProgressions(
+      userId,
+      bookUuid,
+      (["ebook", "readaloud", "audiobook"] as const).filter(
+        (other) => !references[other],
+      ),
+      modified,
+    )
+  } catch (e) {
+    logger.error({ msg: "Failed to clear stale progressions", err: e })
+  }
+
+  let locator: Awaited<ReturnType<typeof locatorFromReferences>> = null
+  try {
+    locator = await locatorFromReferences(book, references)
+  } catch (e) {
+    logger.debug({
+      msg: "Failed to downgrade progression document to v2 locator",
+      err: e,
+    })
+  }
+
+  try {
     // If the v3 progression write succeeds without conflict, also write
     // the equivalent v2 position
     if (locator) {
       try {
-        await upsertPosition(
-          userId,
-          bookUuid,
-          locator,
-          new Date(progressionDocument.modified).valueOf(),
-        )
+        await upsertPosition(userId, bookUuid, locator, modified.valueOf())
       } catch (e) {
         if (e instanceof PositionConflictError) {
           // ignore
@@ -168,13 +190,12 @@ export const POST = withHasPermission<Params>("bookRead")(async (
           throw e
         }
       }
+    } else {
+      // Same for the v2 position (the mobile app's read-aloud position)
+      await deletePositionIfOlder(userId, bookUuid, modified.valueOf())
     }
   } catch (e) {
-    // Ignore
-    logger.debug({
-      msg: "Failed to downgrade progression document to v2 locator",
-      err: e,
-    })
+    logger.error({ msg: "Failed to update the v2 position", err: e })
   }
 
   return Response.json(
@@ -265,9 +286,16 @@ export const GET = withHasPermission<Params>("bookRead")(async (
       logger.debug({ msg: `Failed to save newly migrated v3`, err: e })
     }
 
-    progressionDocument = progressionResult[format] && {
-      ...progressionResult[format],
-      references: progressionResult[format].references.map((ref) => ref.href),
+    const converted = progressionResult[format]
+    if (!converted) {
+      // The position couldn't be placed in this format, for example the
+      // ebook format of a book that only has a read-aloud EPUB.
+      return Response.json({ message: "No progression found" }, { status: 404 })
+    }
+
+    progressionDocument = {
+      ...converted,
+      references: converted.references.map((ref) => ref.href),
     }
   }
 
