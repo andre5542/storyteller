@@ -83,6 +83,13 @@ async function writeVariantCache(path: string, data: Buffer) {
   }
 }
 
+/** The format resized variants are stored in when no format is asked for. */
+export function variantMimeType(image: { mimeType: string }) {
+  return image.mimeType === MediaType.AVIF.mime
+    ? MediaType.AVIF.mime
+    : MediaType.WEBP.mime
+}
+
 export async function getImageVariant(
   image: VariantSource,
   variant: ImageVariant,
@@ -90,11 +97,7 @@ export async function getImageVariant(
 ): Promise<EncodedImage | null> {
   const cachePath = getVariantCachePath(variant, image, output)
   const mimeType =
-    output === "jpeg"
-      ? MediaType.JPEG.mime
-      : image.mimeType === MediaType.AVIF.mime
-        ? MediaType.AVIF.mime
-        : MediaType.WEBP.mime
+    output === "jpeg" ? MediaType.JPEG.mime : variantMimeType(image)
 
   try {
     return { data: await readFile(cachePath), mimeType }

@@ -1,32 +1,8 @@
 import { withHasPermission } from "@/auth/auth"
 import { getImageBySha256 } from "@/database/images"
 import { getImageVariant, resolveVariant } from "@/images"
-import { type OutputFormat } from "@/images/derive"
-
-/**
- * WebP (or AVIF) by default. JPEG when asked with `format=jpeg`, or when the
- * Accept header lists image types but neither WebP nor a wildcard, so clients
- * without a WebP decoder (e-readers, OPDS apps) still get a cover.
- */
-function outputFormat(
-  request: Request,
-  format: string | null,
-): OutputFormat | undefined {
-  if (format === "jpeg") return "jpeg"
-  const accept = request.headers.get("accept")
-  if (!accept) return undefined
-  const types = accept
-    .split(",")
-    .map((part) => part.split(";")[0]?.trim().toLowerCase() ?? "")
-  if (
-    types.some(
-      (type) => type === "image/webp" || type === "image/*" || type === "*/*",
-    )
-  ) {
-    return undefined
-  }
-  return types.includes("image/jpeg") ? "jpeg" : undefined
-}
+import { etagMatches, outputFormat } from "@/images/negotiate"
+import { variantMimeType } from "@/images/variants"
 
 export const dynamic = "force-dynamic"
 
@@ -56,14 +32,28 @@ export const GET = withHasPermission<Params>("bookRead", {
     image,
   )
 
+  const explicitFormat = request.nextUrl.searchParams.get("format")
   const output = outputFormat(
-    request,
-    request.nextUrl.searchParams.get("format"),
+    request.headers.get("accept"),
+    explicitFormat,
+    variantMimeType(image),
   )
 
+  // Without format=jpeg the encoding depends on the Accept header, so caches
+  // must key on it (Vary) and the response can't be marked immutable: a cache
+  // that ignores Vary would otherwise keep serving one client's encoding to
+  // another forever. format=jpeg URLs always get the same bytes.
+  const negotiated = explicitFormat !== "jpeg"
+  const cacheHeaders: Record<string, string> = negotiated
+    ? { "Cache-Control": "public, max-age=86400", Vary: "Accept" }
+    : { "Cache-Control": "public, max-age=31536000, immutable" }
+
   const etag = `"${image.sha256}-${variant}${output ? `-${output}` : ""}"`
-  if (request.headers.get("if-none-match") === etag) {
-    return new Response(null, { status: 304 })
+  if (etagMatches(request.headers.get("if-none-match"), etag)) {
+    return new Response(null, {
+      status: 304,
+      headers: { ...cacheHeaders, Etag: etag },
+    })
   }
 
   const encoded = await getImageVariant(image, variant, output)
@@ -77,10 +67,8 @@ export const GET = withHasPermission<Params>("bookRead", {
   return new Response(new Uint8Array(encoded.data), {
     headers: {
       "Content-Type": encoded.mimeType,
-      "Cache-Control": "public, max-age=31536000, immutable",
+      ...cacheHeaders,
       Etag: etag,
-      // The format can depend on Accept (see outputFormat).
-      Vary: "Accept",
     },
   })
 })
