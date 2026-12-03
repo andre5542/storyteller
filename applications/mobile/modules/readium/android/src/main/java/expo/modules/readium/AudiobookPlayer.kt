@@ -649,11 +649,28 @@ class PlaybackService : MediaLibraryService() {
         return items
     }
 
+    /** First table of contents title pointing into each audio file, depth-first. */
+    private fun chapterTitlesByHref(toc: JSONArray?): Map<String, String> {
+        val titles = mutableMapOf<String, String>()
+        fun visit(links: JSONArray?) {
+            if (links == null) return
+            for (j in 0 until links.length()) {
+                val link = links.optJSONObject(j) ?: continue
+                val href = link.optNonEmptyString("href")?.substringBefore('#')
+                val title = link.optNonEmptyString("title")?.trim()
+                if (href != null && !title.isNullOrEmpty()) titles.putIfAbsent(href, title)
+                visit(link.optJSONArray("children"))
+            }
+        }
+        visit(toc)
+        return titles
+    }
+
     private fun tracksFromManifest(entry: BookEntry): List<MediaItem> {
         val manifestText = entry.manifestJson ?: return emptyList()
-        val readingOrder = runCatching {
-            JSONObject(manifestText).optJSONArray("readingOrder") ?: JSONArray()
-        }.getOrElse { return emptyList() }
+        val manifest = runCatching { JSONObject(manifestText) }.getOrElse { return emptyList() }
+        val readingOrder = manifest.optJSONArray("readingOrder") ?: JSONArray()
+        val chapterTitles = chapterTitlesByHref(manifest.optJSONArray("toc"))
 
         val extractedDir = File(filesDir, "books/extracted/${entry.uuid}/${entry.format}")
         val total = readingOrder.length()
@@ -663,7 +680,11 @@ class PlaybackService : MediaLibraryService() {
             val href = resource.optNonEmptyString("href") ?: continue
             val mimeType = resource.optNonEmptyString("type")?.replace(Regex(";\\s*codecs=.*"), "")
             val durationSeconds = resource.optDouble("duration", 0.0)
-            val title = resource.optNonEmptyString("title") ?: entry.title
+            // Android Auto shows this per queue entry: name it after the
+            // chapter that starts in this file, not the book.
+            val title = chapterTitles[href.substringBefore('#')]
+                ?: resource.optNonEmptyString("title")
+                ?: "Chapter ${i + 1}"
 
             val metadata = MediaMetadata.Builder()
                 .setTrackNumber(i + 1)
