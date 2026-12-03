@@ -1,6 +1,4 @@
 import { Directory, File } from "expo-file-system"
-import { Image } from "expo-image"
-import * as SecureStore from "expo-secure-store"
 
 import { type BookWithRelations as ServerBook } from "@storyteller/web/src/database/books"
 
@@ -24,7 +22,6 @@ import {
   setLastListBooksResponse,
 } from "@/database/servers"
 import { deepEquals } from "@/deepEquals"
-import { routeServerUrl } from "@/lib/serverRoute"
 import { logger } from "@/logger"
 import { localApi } from "@/store/localApi"
 import {
@@ -33,7 +30,7 @@ import {
   getLocalBookCoverUrl,
   getLocalBookExtractedUrl,
 } from "@/store/persistence/files"
-import { getCoverUrl, serverApi } from "@/store/serverApi"
+import { serverApi } from "@/store/serverApi"
 import { type UUID } from "@/uuid"
 
 import { startAppListening } from "./listenerMiddleware"
@@ -328,47 +325,9 @@ startAppListening({
         }
       }
 
-      // Not via the relay: baseUrl is unreachable and prefetch has no cacheKey
-      if (routeServerUrl(server.baseUrl) === server.baseUrl) {
-        const accessToken = (await SecureStore.getItemAsync(
-          `server.${server.uuid}.token`,
-        ))!
-
-        Image.prefetch(
-          serverBooks.flatMap((book) => [
-            getCoverUrl(
-              server.baseUrl,
-              {
-                uuid: book.uuid,
-                textCoverSha256:
-                  book.ebook?.cover?.sha256 ??
-                  book.readaloud?.cover?.sha256 ??
-                  null,
-                audioCoverSha256: book.audiobook?.cover?.sha256 ?? null,
-                serverUpdatedAt: book.updatedAt,
-              },
-              "text",
-            ),
-            getCoverUrl(
-              server.baseUrl,
-              {
-                uuid: book.uuid,
-                textCoverSha256:
-                  book.ebook?.cover?.sha256 ??
-                  book.readaloud?.cover?.sha256 ??
-                  null,
-                audioCoverSha256: book.audiobook?.cover?.sha256 ?? null,
-                serverUpdatedAt: book.updatedAt,
-              },
-              "audio",
-            ),
-          ]),
-          {
-            cachePolicy: "disk",
-            headers: { Authorization: `Bearer ${accessToken}` },
-          },
-        ).catch(() => {})
-      }
+      // Covers aren't prefetched here: a first sync used to queue every
+      // cover in the library at once. The cover components load (and disk
+      // cache) each one as its book scrolls into view.
 
       logger.debug(`Updating ${existingBooks.length} books from server`)
       await upsertServerBooks(existingBooks, server.uuid)

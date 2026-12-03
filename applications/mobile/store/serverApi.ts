@@ -1,5 +1,6 @@
 import {
   type FetchArgs as BaseFetchArgs,
+  type FetchBaseQueryError,
   createApi,
   fetchBaseQuery,
 } from "@reduxjs/toolkit/query/react"
@@ -9,7 +10,10 @@ import { type BookWithRelations } from "@storyteller/web/src/database/books"
 import { type Position } from "@storyteller/web/src/database/positions"
 import { type Status } from "@storyteller/web/src/database/statuses"
 
+import { getServerBookUuids } from "@/database/books"
 import { upsertServerBooks } from "@/database/serverBooks"
+import { getLastListBooksResponse } from "@/database/servers"
+import { fetchLibrary, pageFetcher } from "@/lib/pagedBookSync"
 import { routeServerUrl } from "@/lib/serverRoute"
 import { type ReadiumLocator } from "@/modules/readium/src/Readium.types"
 import { type UUID } from "@/uuid"
@@ -86,7 +90,38 @@ export const serverApi = createApi({
   },
   endpoints: (build) => ({
     listBooks: build.query<BookWithRelations[], { serverUuid: UUID }>({
-      query: ({ serverUuid }) => ({ url: "/books", serverUuid }),
+      // Paged with limit/offset; an older server that ignores them returns
+      // the whole library in the first response (lib/pagedBookSync.ts).
+      async queryFn({ serverUuid }, _api, _extraOptions, baseQuery) {
+        const result = await fetchLibrary<BookWithRelations>(
+          pageFetcher((page) =>
+            baseQuery({
+              url: "/books",
+              serverUuid,
+              ...(page && {
+                params: {
+                  ...page,
+                  // Oldest first, so books added during a sync land on later
+                  // pages instead of shifting the ones already read
+                  orderBy: "createdAt",
+                  orderDirection: "asc",
+                },
+              }),
+            }),
+          ),
+          async () => {
+            const known = new Set<string>(await getServerBookUuids(serverUuid))
+            const lastResponse = await getLastListBooksResponse(serverUuid)
+            for (const book of lastResponse ?? []) known.add(book.uuid)
+            return known
+          },
+        )
+
+        if (!result.ok) {
+          return { error: result.error as FetchBaseQueryError }
+        }
+        return { data: result.books }
+      },
     }),
     getBook: build.query<
       BookWithRelations,
