@@ -146,6 +146,13 @@ export default function ModalLayout() {
           sheetShouldOverflowTopInset: true,
         }}
       />
+      <Stack.Screen
+        name="sync-history"
+        options={{
+          presentation: modalPresentation,
+          sheetShouldOverflowTopInset: true,
+        }}
+      />
     </Stack>
   )
 }

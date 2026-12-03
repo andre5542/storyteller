@@ -169,6 +169,16 @@ export interface Position {
   uuid: UUID
 }
 
+export interface PositionHistory {
+  id: Generated<number>
+  bookUuid: UUID
+  locator: ReadiumLocator
+  timestamp: number
+  recordedAt: number
+  cause: string
+  createdAt: Generated<string>
+}
+
 export interface Readaloud {
   bookUuid: UUID
   downloadStatus: Generated<
@@ -246,6 +256,7 @@ export interface DB {
   ebook: Ebook
   highlight: Highlight
   position: Position
+  positionHistory: PositionHistory
   preferences: Preferences
   readaloud: Readaloud
   series: Series

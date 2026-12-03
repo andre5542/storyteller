@@ -43,6 +43,11 @@ import {
   getHighlight,
   updateHighlight,
 } from "@/database/highlights"
+import {
+  getBooksWithPositionHistory,
+  getPositionHistory,
+  recordPositionChange,
+} from "@/database/positionHistory"
 import { updateBookPosition } from "@/database/positions"
 import {
   getPreferences,
@@ -65,6 +70,7 @@ import {
 import { type Status, getStatus, getStatuses } from "@/database/statuses"
 import { type Tag, getTag } from "@/database/tags"
 import { deepEquals } from "@/deepEquals"
+import { logger } from "@/logger"
 import {
   type ReadiumClip,
   type ReadiumLocator,
@@ -72,6 +78,7 @@ import {
 import { type UUID } from "@/uuid"
 
 import { deleteLocalBookFiles } from "./persistence/files"
+import { type PositionChangeCause } from "./positionHistoryFormat"
 
 export const localApi = createApi({
   reducerPath: "localApi",
@@ -90,6 +97,7 @@ export const localApi = createApi({
     "Creators",
     "Series",
     "Tags",
+    "PositionHistory",
   ],
   endpoints: (build) => ({
     getServerAccessToken: build.query<string | null, { serverUuid: UUID }>({
@@ -375,6 +383,24 @@ export const localApi = createApi({
       },
       providesTags: () => ["Highlights"],
     }),
+    getPositionHistory: build.query<
+      Awaited<ReturnType<typeof getPositionHistory>>,
+      { bookUuid: UUID }
+    >({
+      async queryFn({ bookUuid }) {
+        return { data: await getPositionHistory(bookUuid) }
+      },
+      providesTags: ["PositionHistory"],
+    }),
+    getBooksWithPositionHistory: build.query<
+      Awaited<ReturnType<typeof getBooksWithPositionHistory>>,
+      void
+    >({
+      async queryFn() {
+        return { data: await getBooksWithPositionHistory() }
+      },
+      providesTags: ["PositionHistory"],
+    }),
     getBookHighlights: build.query<Highlight[], { bookUuid: UUID }>({
       async queryFn({ bookUuid }) {
         const highlights = await getBookHighlights(bookUuid)
@@ -463,15 +489,28 @@ export const localApi = createApi({
     }),
     updatePosition: build.mutation<
       null,
-      { bookUuid: UUID; locator: ReadiumLocator; timestamp: number }
+      {
+        bookUuid: UUID
+        locator: ReadiumLocator
+        timestamp: number
+        cause: PositionChangeCause
+      }
     >({
-      async queryFn({ bookUuid, locator, timestamp }) {
+      async queryFn({ bookUuid, locator, timestamp, cause }) {
         await updateBookPosition(bookUuid, {
           locator: JSON.stringify(locator),
           timestamp,
         })
+        try {
+          await recordPositionChange(bookUuid, locator, timestamp, cause)
+        } catch (e) {
+          // The history is a debugging aid; never fail the save over it
+          logger.error("Failed to record position history")
+          logger.error(e)
+        }
         return { data: null }
       },
+      invalidatesTags: ["PositionHistory"],
       async onQueryStarted(
         { bookUuid, locator, timestamp },
         { dispatch, queryFulfilled },
@@ -594,6 +633,8 @@ export const {
   useGetBookBookmarksQuery,
   useGetBookHighlightsQuery,
   useGetBookPositionsQuery,
+  useGetPositionHistoryQuery,
+  useGetBooksWithPositionHistoryQuery,
   useGetBookQuery,
   useGetBookPreferencesQuery,
   useGetCollectionQuery,

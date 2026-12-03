@@ -239,6 +239,15 @@ export default function Settings() {
               <Text>View logs</Text>
             </Button>
           </Link>
+          <Link href="/sync-history" asChild>
+            <Button
+              accessibilityLabel="View sync history"
+              size="flex"
+              variant="ghost"
+            >
+              <Text>View sync history</Text>
+            </Button>
+          </Link>
         </View>
         <View className="my-8">
           <Text variant="h2">About</Text>
