@@ -389,6 +389,16 @@ export async function getBooks() {
   return await bookQuery().execute()
 }
 
+/** Uuids of the local books that came from this server. */
+export async function getServerBookUuids(serverUuid: UUID): Promise<UUID[]> {
+  const rows = await db
+    .selectFrom("book")
+    .select("uuid")
+    .where("serverUuid", "=", serverUuid)
+    .execute()
+  return rows.map((row) => row.uuid)
+}
+
 export async function getBooksWithAnnotations() {
   return await bookQuery()
     .select((eb) => [
