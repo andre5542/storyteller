@@ -18,11 +18,13 @@ import { ReadingSettings } from "@/components/ReadingSettings"
 import { ScreenBackButton } from "@/components/ScreenBackButton"
 import { ServerAddress } from "@/components/ServerAddress"
 import { ServerConnectionStatusLine } from "@/components/ServerConnectionIndicator"
+import { ButtonGroup, ButtonGroupButton } from "@/components/ui/ButtonGroup"
 import { Button } from "@/components/ui/button"
 import { Icon } from "@/components/ui/icon"
 import { Slider } from "@/components/ui/slider"
 import { Switch } from "@/components/ui/switch"
 import { Text } from "@/components/ui/text"
+import { type PositionSyncStrategy } from "@/database/preferencesTypes"
 import { DiscordIcon } from "@/icons/DiscordIcon"
 import { usesSystemHeader } from "@/lib/nativeChrome"
 import { TailscaleRelay } from "@/modules/tailscale"
@@ -205,6 +207,60 @@ export default function Settings() {
               }}
             />
           </View>
+        </View>
+        <View className="mt-8">
+          <Text variant="h2">Position sync</Text>
+          <Text variant="p" className="text-sm">
+            What to do when the server has a different position for a book, for
+            example from an e-reader. Fetch and push by hand from a book&apos;s
+            sync history.
+          </Text>
+          {(
+            [
+              ["forward", "Server position is further ahead"],
+              ["backward", "Server position is further back"],
+            ] as const
+          ).map(([direction, label]) => (
+            <View key={direction} className="my-3 w-full gap-2">
+              <Text maxFontSizeMultiplier={1} className="text-lg">
+                {label}
+              </Text>
+              <ButtonGroup
+                value={preferences.positionSync?.[direction] ?? "prompt"}
+                onChange={(value: PositionSyncStrategy) => {
+                  updatePreference({
+                    name: "positionSync",
+                    value: {
+                      ...(preferences.positionSync ?? {
+                        forward: "prompt",
+                        backward: "prompt",
+                      }),
+                      [direction]: value,
+                    },
+                  })
+                }}
+              >
+                <ButtonGroupButton
+                  accessibilityLabel={`${label}: move silently`}
+                  value="silent"
+                >
+                  <Text maxFontSizeMultiplier={1}>Silently</Text>
+                </ButtonGroupButton>
+                <ButtonGroupButton
+                  accessibilityLabel={`${label}: ask`}
+                  value="prompt"
+                >
+                  <Text maxFontSizeMultiplier={1}>Prompt</Text>
+                </ButtonGroupButton>
+                <ButtonGroupButton
+                  accessibilityLabel={`${label}: never move`}
+                  value="never"
+                >
+                  <Text maxFontSizeMultiplier={1}>Never</Text>
+                </ButtonGroupButton>
+              </ButtonGroup>
+            </View>
+          ))}
         </View>
         <ReadingSettings />
         <View className="mt-8 gap-4">

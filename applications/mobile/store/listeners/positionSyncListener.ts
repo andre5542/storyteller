@@ -1,7 +1,9 @@
-import { AppState } from "react-native"
+import { Alert, AppState } from "react-native"
 
 import { getBook } from "@/database/books"
-import { getDownloadedPositions } from "@/database/positions"
+import { getPreference } from "@/database/preferences"
+import { type PositionSyncPreferences } from "@/database/preferencesTypes"
+import { getBookPosition, getDownloadedPositions } from "@/database/positions"
 import { getDirtyStatuses, setBookStatusClean } from "@/database/statuses"
 import { logger } from "@/logger"
 import { areLocatorsEqual } from "@/modules/readium"
@@ -13,6 +15,15 @@ import {
   describePosition,
   isNotablePositionChange,
 } from "@/store/locatorFormat"
+import {
+  formatPercent,
+  totalProgressionOf,
+} from "@/store/positionHistoryFormat"
+import {
+  decideServerPosition,
+  serverPositionDirection,
+  serverPositionPrompt,
+} from "@/store/positionSyncDecision"
 import { getIsPlaying } from "@/store/selectors/bookshelfSelectors"
 import { serverApi } from "@/store/serverApi"
 import { bookshelfSlice } from "@/store/slices/bookshelfSlice"
@@ -24,6 +35,259 @@ import { startAppListening } from "./listenerMiddleware"
 // writes (another resource, or backwards) are logged at info level.
 const lastWrittenLocators = new Map<UUID, ReadiumLocator>()
 
+type SyncedPosition = { locator: ReadiumLocator; timestamp: number }
+
+// Server positions the person turned down (or a "Never" setting skipped), by
+// server timestamp, so the same one is not offered again every few seconds.
+// The next local change is newer and replaces it on the server.
+// Until the local position changes, it isn't pushed again either.
+const declinedServerPositions = new Map<
+  UUID,
+  { serverTimestamp: number; localTimestamp: number }
+>()
+
+function decline(
+  bookUuid: UUID,
+  local: SyncedPosition,
+  server: SyncedPosition,
+) {
+  declinedServerPositions.set(bookUuid, {
+    serverTimestamp: server.timestamp,
+    localTimestamp: local.timestamp,
+  })
+}
+
+// Books with a server position prompt on screen
+const openPrompts = new Set<UUID>()
+
+function adoptServerPosition(
+  dispatch: AppDispatch,
+  bookUuid: UUID,
+  local: SyncedPosition,
+  server: SyncedPosition,
+) {
+  logger.info(
+    `Adopting server position for ${bookUuid}. Local: ${describePosition(local.locator, local.timestamp)}; server: ${describePosition(server.locator, server.timestamp)}`,
+  )
+  dispatch(
+    serverPositionUpdated({
+      bookUuid,
+      locator: server.locator,
+      timestamp: server.timestamp,
+    }),
+  )
+}
+
+/**
+ * Saves the current local position again with a fresh timestamp and pushes
+ * it, so it replaces whatever the server has.
+ */
+async function pushLocalPosition(
+  dispatch: AppDispatch,
+  bookUuid: UUID,
+  cause: "keep-local" | "push",
+): Promise<SyncedPosition | null> {
+  const current = await getBookPosition(bookUuid)
+  if (!current) return null
+
+  const pushed = { locator: current.locator, timestamp: Date.now() }
+  await dispatch(
+    localApi.endpoints.updatePosition.initiate(
+      { bookUuid, ...pushed, cause },
+      { track: false },
+    ),
+  ).unwrap()
+  return pushed
+}
+
+/**
+ * Decides what to do with a server position that differs from the local one,
+ * following the forward/backward settings (Silently, Prompt or Never), like
+ * KOReader's progress sync. The reader's position is never moved without the
+ * person's say-so unless they chose "Silently".
+ */
+async function handleServerPosition(
+  dispatch: AppDispatch,
+  {
+    bookUuid,
+    local,
+    server,
+    manual,
+  }: {
+    bookUuid: UUID
+    local: SyncedPosition
+    server: SyncedPosition
+    manual: boolean
+  },
+) {
+  if (
+    !manual &&
+    declinedServerPositions.get(bookUuid)?.serverTimestamp === server.timestamp
+  ) {
+    logger.debug("Server position already declined, keeping local")
+    return
+  }
+  if (openPrompts.has(bookUuid)) return
+
+  // Same place, only the time differs: nothing to ask about
+  if (areLocatorsEqual(local.locator, server.locator)) {
+    adoptServerPosition(dispatch, bookUuid, local, server)
+    return
+  }
+
+  const direction = serverPositionDirection(local.locator, server.locator)
+  let preferences: PositionSyncPreferences | null = null
+  try {
+    preferences = await getPreference("positionSync")
+  } catch {
+    // Missing before the migration runs; the default is to ask
+  }
+  const decision = decideServerPosition(preferences, direction, manual)
+
+  logger.info(
+    `Server has a different position for ${bookUuid} (${direction}, ${decision}). Local: ${describePosition(local.locator, local.timestamp)}; server: ${describePosition(server.locator, server.timestamp)}`,
+  )
+
+  if (decision === "silent") {
+    adoptServerPosition(dispatch, bookUuid, local, server)
+    return
+  }
+
+  if (decision === "never") {
+    decline(bookUuid, local, server)
+    return
+  }
+
+  // A dialog can't be shown from the background; ask when the app is back
+  if (AppState.currentState !== "active") return
+
+  openPrompts.add(bookUuid)
+  const answered = (keepLocal: boolean) => {
+    openPrompts.delete(bookUuid)
+    if (keepLocal) {
+      logger.info(`Keeping local position of ${bookUuid} and pushing it`)
+      void pushLocalPosition(dispatch, bookUuid, "keep-local").then(() =>
+        requestPositionSync(dispatch),
+      )
+    } else {
+      adoptServerPosition(dispatch, bookUuid, local, server)
+    }
+  }
+
+  Alert.alert(
+    "Sync reading position",
+    serverPositionPrompt(local.locator, server.locator),
+    [
+      { text: "Keep local and sync", onPress: () => answered(true) },
+      { text: "Use server", onPress: () => answered(false) },
+    ],
+    { cancelable: false },
+  )
+}
+
+async function getSyncableBook(dispatch: AppDispatch, bookUuid: UUID) {
+  const book = await dispatch(
+    localApi.endpoints.getBook.initiate(
+      { uuid: bookUuid },
+      { subscribe: false },
+    ),
+  ).unwrap()
+  if (!book?.serverUuid || !book.position) return null
+  return { serverUuid: book.serverUuid, position: book.position }
+}
+
+/**
+ * "Fetch sync status": gets the server position now and, if it differs,
+ * asks which one to keep, whatever the automatic settings are.
+ */
+export async function fetchSyncStatus(dispatch: AppDispatch, bookUuid: UUID) {
+  const book = await getSyncableBook(dispatch, bookUuid)
+  if (!book) {
+    Alert.alert("Fetch sync status", "This book isn't linked to a server.")
+    return
+  }
+
+  let server: SyncedPosition
+  try {
+    const { locator, timestamp } = await dispatch(
+      serverApi.endpoints.getPosition.initiate(
+        { bookUuid, serverUuid: book.serverUuid },
+        { forceRefetch: true, subscribe: false },
+      ),
+    ).unwrap()
+    server = { locator, timestamp }
+  } catch (e) {
+    logger.info(`Fetch sync status for ${bookUuid} failed`)
+    logger.info(e)
+    const notFound =
+      typeof e === "object" && e !== null && "status" in e && e.status === 404
+    Alert.alert(
+      "Fetch sync status",
+      notFound
+        ? "The server has no position for this book yet."
+        : "Couldn't reach the server.",
+    )
+    return
+  }
+
+  const local = {
+    locator: book.position.locator,
+    timestamp: book.position.timestamp,
+  }
+  if (areLocatorsEqual(local.locator, server.locator)) {
+    Alert.alert(
+      "Fetch sync status",
+      `Already in sync at ${formatPercent(totalProgressionOf(local.locator))}.`,
+    )
+    return
+  }
+
+  await handleServerPosition(dispatch, {
+    bookUuid,
+    local,
+    server,
+    manual: true,
+  })
+}
+
+/** "Push sync status": makes the local position the server's, now. */
+export async function pushSyncStatus(dispatch: AppDispatch, bookUuid: UUID) {
+  const book = await getSyncableBook(dispatch, bookUuid)
+  if (!book) {
+    Alert.alert("Push sync status", "This book isn't linked to a server.")
+    return
+  }
+
+  try {
+    const pushed = await pushLocalPosition(dispatch, bookUuid, "push")
+    if (!pushed) return
+    await dispatch(
+      serverApi.endpoints.updatePosition.initiate(
+        { bookUuid, serverUuid: book.serverUuid, ...pushed },
+        { track: false },
+      ),
+    ).unwrap()
+    logger.info(
+      `Pushed position of ${bookUuid}: ${describePosition(pushed.locator, pushed.timestamp)}`,
+    )
+    Alert.alert(
+      "Push sync status",
+      `Sent ${formatPercent(totalProgressionOf(pushed.locator))} to the server.`,
+    )
+  } catch (e) {
+    logger.info(`Push sync status for ${bookUuid} failed`)
+    logger.info(e)
+    const conflict =
+      typeof e === "object" && e !== null && "status" in e && e.status === 409
+    Alert.alert(
+      "Push sync status",
+      conflict
+        ? "The server has a newer position (check this phone's clock). Use Fetch sync status to compare."
+        : "Couldn't reach the server.",
+    )
+  }
+}
+
 export async function syncPositions(dispatch: AppDispatch) {
   logger.debug("Syncing positions with server")
 
@@ -31,6 +295,13 @@ export async function syncPositions(dispatch: AppDispatch) {
 
   for (const position of positions) {
     const { bookUuid, timestamp, locator, serverUuid } = position
+
+    // Wait for the person's answer before overwriting either side
+    if (openPrompts.has(bookUuid)) continue
+    // A declined server position stays until this device moves on
+    if (declinedServerPositions.get(bookUuid)?.localTimestamp === timestamp) {
+      continue
+    }
 
     // Seeded quietly with the first position seen, even if that write fails
     // (e.g. offline), so a later reset is still compared with it.
@@ -84,16 +355,12 @@ export async function syncPositions(dispatch: AppDispatch) {
             timestamp !== serverTimestamp ||
             !areLocatorsEqual(locator, serverLocator)
           ) {
-            logger.info(
-              `Server has a newer position for ${bookUuid}, adopting it. Local: ${describePosition(locator, timestamp)}; server: ${describePosition(serverLocator, serverTimestamp)}`,
-            )
-            dispatch(
-              serverPositionUpdated({
-                bookUuid,
-                locator: serverLocator,
-                timestamp: serverTimestamp,
-              }),
-            )
+            await handleServerPosition(dispatch, {
+              bookUuid,
+              local: { locator, timestamp },
+              server: { locator: serverLocator, timestamp: serverTimestamp },
+              manual: false,
+            })
           } else {
             logger.debug("Ignoring server update, equal to local position")
             logger.debug(serverLocator)
@@ -214,6 +481,9 @@ startAppListening({
     // device (e.g. an e-reader) moved further since our last sync, the server
     // answers 409 and syncPositions moves playback to that newer position.
     logger.info("Playback started, syncing positions first")
+    // Starting playback is a fresh look: offer server positions turned
+    // down earlier again
+    declinedServerPositions.clear()
     await requestPositionSync(listenerApi.dispatch)
   },
 })

@@ -61,6 +61,10 @@ export const defaultPreferences: Preferences = {
     enabled: true,
   },
   logLevel: "info",
+  positionSync: {
+    forward: "prompt",
+    backward: "prompt",
+  },
 }
 
 export type ColorTheme = {
@@ -138,5 +142,18 @@ export interface Preferences {
   hideStatusbar: HideStatusbarPreferences
   automaticRewind: AutomaticRewindPreferences
   logLevel: "debug" | "info" | "error"
+  positionSync: PositionSyncPreferences
   floatingToolbar: boolean
+}
+
+/**
+ * What to do when the server has a different position for a book, as in
+ * KOReader's progress sync: separately for a server position further into
+ * the book (forward) and one further back (backward).
+ */
+export type PositionSyncStrategy = "silent" | "prompt" | "never"
+
+export type PositionSyncPreferences = {
+  forward: PositionSyncStrategy
+  backward: PositionSyncStrategy
 }

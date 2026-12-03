@@ -14,6 +14,8 @@ export type PositionChangeCause =
   | "server"
   | "remap"
   | "restore"
+  | "keep-local"
+  | "push"
 
 export const POSITION_CHANGE_CAUSE_LABELS: Record<PositionChangeCause, string> =
   {
@@ -27,6 +29,8 @@ export const POSITION_CHANGE_CAUSE_LABELS: Record<PositionChangeCause, string> =
     server: "From server",
     remap: "Audiobook position remapped",
     restore: "Restored from history",
+    "keep-local": "Kept local over server",
+    push: "Pushed to server",
   }
 
 export function describeCause(cause: string): string {

@@ -10,6 +10,10 @@ import { type ReadiumLocator } from "@/modules/readium/src/Readium.types"
 import { useAppDispatch } from "@/store/appState"
 import { positionRestored } from "@/store/actions"
 import {
+  fetchSyncStatus,
+  pushSyncStatus,
+} from "@/store/listeners/positionSyncListener"
+import {
   useGetBooksWithPositionHistoryQuery,
   useGetPositionHistoryQuery,
 } from "@/store/localApi"
@@ -89,11 +93,35 @@ function BookHistory({ bookUuid }: { bookUuid: UUID }) {
       data={entries ?? []}
       keyExtractor={(entry) => String(entry.id)}
       ListHeaderComponent={
-        <Text className="text-muted-foreground pb-2 text-sm">
-          Newest first. Red entries moved back more than 2% of the book.
-          Restoring saves that position as the newest, and it syncs like any
-          other change.
-        </Text>
+        <View>
+          <View className="flex-row gap-2 pb-3">
+            <Button
+              variant="outline"
+              className="flex-1"
+              accessibilityLabel="Fetch sync status"
+              onPress={() => {
+                void fetchSyncStatus(dispatch, bookUuid)
+              }}
+            >
+              <Text>Fetch sync status</Text>
+            </Button>
+            <Button
+              variant="outline"
+              className="flex-1"
+              accessibilityLabel="Push sync status"
+              onPress={() => {
+                void pushSyncStatus(dispatch, bookUuid)
+              }}
+            >
+              <Text>Push sync status</Text>
+            </Button>
+          </View>
+          <Text className="text-muted-foreground pb-2 text-sm">
+            Newest first. Red entries moved back more than 2% of the book.
+            Restoring saves that position as the newest, and it syncs like any
+            other change.
+          </Text>
+        </View>
       }
       renderItem={({ item: entry, index }) => {
         // Entries are newest first, so the change came from the next one
