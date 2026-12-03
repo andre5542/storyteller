@@ -53,6 +53,10 @@ import {
   down as addPositionHistoryDown,
   up as addPositionHistoryUp,
 } from "./1796256000000_add_position_history"
+import {
+  down as insertPositionSyncPreferenceDown,
+  up as insertPositionSyncPreferenceUp,
+} from "./1796256000001_insert_position_sync_preference"
 
 export const migrations = {
   "1757893743063_init": {
@@ -112,5 +116,9 @@ export const migrations = {
   "1796256000000_add_position_history": {
     up: addPositionHistoryUp,
     down: addPositionHistoryDown,
+  },
+  "1796256000001_insert_position_sync_preference": {
+    up: insertPositionSyncPreferenceUp,
+    down: insertPositionSyncPreferenceDown,
   },
 }
