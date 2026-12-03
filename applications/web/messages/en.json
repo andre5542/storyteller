@@ -1784,12 +1784,35 @@
       }
     }
   },
+  "ReadingStatsPage": {
+    "title": "Reading stats",
+    "explainer": "Built from the reading positions your devices sync to Storyteller. Storyteller keeps at most one position per book every 5 minutes, so these stats show which days you read or listened, not exact reading time. Days follow this browser's time zone.",
+    "empty": "No reading history yet. Stats appear once a device syncs a reading position.",
+    "currentStreak": "Current streak (days)",
+    "longestStreak": "Longest streak (days)",
+    "activeDaysLast30": "Active days, last 30",
+    "totalActiveDays": "Active days, all time",
+    "booksFinished": "Books finished",
+    "lastYear": "Last 12 months",
+    "devices": "Devices",
+    "formatsTitle": "Formats",
+    "daysLastUsed": "{count, plural, one {# day} other {# days}} · last {date}",
+    "recentBooks": "Recent books",
+    "bookProgress": "{start} → {latest} · {count, plural, one {# day} other {# days}}",
+    "formats": {
+      "ebook": "Ebook",
+      "audiobook": "Audiobook",
+      "readaloud": "Readaloud",
+      "unknown": "Unknown"
+    }
+  },
   "AppSidebar": {
     "openNavigation": "Open navigation",
     "create": "Create new",
     "home": "Home",
     "books": "Books",
     "alignmentQuality": "Book Reports",
+    "readingStats": "Reading stats",
     "allBooks": "All books",
     "collections": "Collections",
     "allCollections": "All collections",
