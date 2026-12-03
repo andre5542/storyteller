@@ -4,7 +4,10 @@ import { Platform } from "react-native"
 
 import { type BookWithRelations } from "@/database/books"
 import { getServer } from "@/database/servers"
-import { type StorytellerTrack } from "@/modules/readium/src/Readium.types"
+import {
+  type ReadiumLink,
+  type StorytellerTrack,
+} from "@/modules/readium/src/Readium.types"
 import { getLocalBookFileUrl } from "@/store/persistence/files"
 import { getCoverUrl } from "@/store/serverApi"
 
@@ -40,13 +43,19 @@ export async function generateTracks(
       : book.readaloud?.audioManifest
 
   const audioLinks = manifest?.readingOrder ?? []
+  const chapterTitles = chapterTitlesByHref(manifest?.toc)
 
-  return audioLinks.map((audioLink) => {
+  return audioLinks.map((audioLink, index) => {
     const uri = getLocalBookFileUrl(book.uuid, format, audioLink.href)
 
     return {
       bookUuid: book.uuid,
-      title: audioLink.title ?? book.title,
+      // Android Auto and the lock screen show this per queue entry, so name it
+      // after the chapter that starts in this file rather than the book.
+      title:
+        chapterTitles.get(stripFragment(audioLink.href)) ??
+        audioLink.title ??
+        `Chapter ${index + 1}`,
       bookTitle: book.title,
       uri,
       duration: audioLink.duration!,
@@ -61,4 +70,27 @@ export async function generateTracks(
       mimeType: audioLink.type.replace(/; codecs=.*/, ""),
     }
   })
+}
+
+function stripFragment(href: string) {
+  const hash = href.indexOf("#")
+  return hash === -1 ? href : href.slice(0, hash)
+}
+
+/**
+ * Maps each audio file href to the title of the first table of contents
+ * entry that points into it (depth-first, in reading order).
+ */
+function chapterTitlesByHref(toc: ReadiumLink[] | undefined) {
+  const titles = new Map<string, string>()
+  const visit = (links: ReadiumLink[]) => {
+    for (const link of links) {
+      const href = stripFragment(link.href)
+      const title = link.title?.trim()
+      if (title && !titles.has(href)) titles.set(href, title)
+      if (link.children) visit(link.children)
+    }
+  }
+  if (toc) visit(toc)
+  return titles
 }
