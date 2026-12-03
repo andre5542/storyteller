@@ -6,7 +6,7 @@ import { MediaType } from "@storyteller/media-types"
 
 import { IMAGE_CACHE_DIR } from "@/directories"
 
-import { type EncodedImage, resizeToFit } from "./derive"
+import { type EncodedImage, type OutputFormat, resizeToFit } from "./derive"
 import { readImageBlob } from "./store"
 
 export const SIZE_BUCKETS = [64, 128, 256, 384, 512, 768, 1024, 1536, 2048]
@@ -45,7 +45,8 @@ function variantEdge(variant: ImageVariant, image: VariantSource): number {
   return Math.min(Math.max(image.width, image.height), MAX_EDGE)
 }
 
-function variantExtension(mimeType: string) {
+function variantExtension(mimeType: string, output?: OutputFormat) {
+  if (output === "jpeg") return MediaType.JPEG.extension
   return mimeType === MediaType.AVIF.mime
     ? MediaType.AVIF.extension
     : MediaType.WEBP.extension
@@ -63,10 +64,11 @@ export function getVariantCacheDirectory(sha256: string) {
 function getVariantCachePath(
   variant: ImageVariant,
   image: VariantSource,
+  output?: OutputFormat,
 ): string {
   // oxfmt-ignore
   return join(/*turbopackIgnore: true*/ getVariantCacheDirectory(image.sha256),
-    `${variant}.${variantExtension(image.mimeType)}`,
+    `${variant}.${variantExtension(image.mimeType, output)}`,
   )
 }
 
@@ -84,12 +86,15 @@ async function writeVariantCache(path: string, data: Buffer) {
 export async function getImageVariant(
   image: VariantSource,
   variant: ImageVariant,
+  output?: OutputFormat,
 ): Promise<EncodedImage | null> {
-  const cachePath = getVariantCachePath(variant, image)
+  const cachePath = getVariantCachePath(variant, image, output)
   const mimeType =
-    image.mimeType === MediaType.AVIF.mime
-      ? MediaType.AVIF.mime
-      : MediaType.WEBP.mime
+    output === "jpeg"
+      ? MediaType.JPEG.mime
+      : image.mimeType === MediaType.AVIF.mime
+        ? MediaType.AVIF.mime
+        : MediaType.WEBP.mime
 
   try {
     return { data: await readFile(cachePath), mimeType }
@@ -102,6 +107,7 @@ export async function getImageVariant(
     original,
     variantEdge(variant, image),
     image.mimeType,
+    output,
   )
 
   await writeVariantCache(cachePath, encoded.data)

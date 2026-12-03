@@ -345,6 +345,8 @@ export const bookToPublication = (
               }),
           updatedAt: book.updatedAt,
           audio: format === "audiobook",
+          // OPDS readers often cannot decode WebP; this makes the type true.
+          format: "jpeg",
         }),
         rels: new Set([THUMBNAIL_REL]),
         type: MediaType.JPEG.mime,

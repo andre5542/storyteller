@@ -21,10 +21,13 @@ export function getCoverUrl(
     width,
     updatedAt,
     audio = false,
+    format,
   }: {
     height?: number
     width?: number
     audio?: boolean
+    // For clients without a WebP decoder; see /api/v2/images/[sha256].
+    format?: "jpeg"
     updatedAt: string | Date
   },
 ) {
@@ -39,6 +42,10 @@ export function getCoverUrl(
 
   if (width) {
     searchParams.append("w", width.toString())
+  }
+
+  if (format) {
+    searchParams.append("format", format)
   }
 
   return `/api/v2/books/${bookUuid}/cover?${searchParams.toString()}&v=${new Date(updatedAt).getTime()}`
