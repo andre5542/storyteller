@@ -11,6 +11,7 @@ import { MediaType } from "@storyteller/media-types"
 import { importDebugBundle, isDebugBundle } from "@/assets/debugBundle"
 import { move } from "@/assets/fs"
 import { scan } from "@/assets/library/scanner/scan"
+import { type ScanReport } from "@/assets/library/scanner/scanReport"
 import { type Candidate } from "@/assets/library/scanner/types"
 import { isAudioFile, isZipArchive } from "@/audio"
 import { withHasPermission } from "@/auth/auth"
@@ -31,6 +32,21 @@ async function importableEntries(dir: string): Promise<string[]> {
   return entries.filter(
     (name) => isEpubFile(name) || isAudioFile(name) || isZipArchive(name),
   )
+}
+
+/**
+ * the scan logs step failures but still resolves, so an upload whose cover or
+ * manifest extraction failed used to look successful. turn recorded failures
+ * into an error message for the uploader. the book row exists by then;
+ * retrying the upload with the same bookUuid rescans it.
+ */
+function describeScanFailures(report: ScanReport | null): string | null {
+  const failures = report?.failures() ?? []
+  if (!failures.length) return null
+  const details = failures
+    .map((f) => `${f.bookTitle} (${f.format}) ${f.step}: ${f.errMsg}`)
+    .join("; ")
+  return `Book was imported, but some steps failed: ${details}`
 }
 
 /* the default naming func found in @tus/server */
@@ -163,12 +179,17 @@ const server = new Server({
             : []),
         ]
 
-        await scan({
+        const result = await scan({
           source: "upload",
           request: { kind: "candidates", candidates },
           options: { force: true },
           signal: new AbortController().signal,
         })
+
+        const failure = describeScanFailures(result.report)
+        if (failure) {
+          return { status_code: 500, body: failure }
+        }
       } finally {
         if (claimedScan) inProgressBatchScans.delete(bookUuid)
       }

@@ -1,6 +1,6 @@
 import assert from "node:assert"
 import { openAsBlob, readdirSync } from "node:fs"
-import { mkdtemp, readFile, writeFile } from "node:fs/promises"
+import { mkdtemp, readFile, rename, rm, writeFile } from "node:fs/promises"
 import { tmpdir } from "node:os"
 import { join } from "node:path"
 
@@ -134,6 +134,58 @@ describe("zip.node.ts file handles", () => {
       await assert.rejects(zipNode.openZip(garbage))
     }
     assert.strictEqual(openFds(), before)
+  })
+})
+
+describe("zip.node.ts after the file moves", () => {
+  // the scanner opens an uploaded epub, then moves it into the assets dir
+  // and reads the cover and manifest entries through the same handle.
+  // entries used to be streamed by reopening the original path, which
+  // failed with ENOENT once the file had moved.
+  it("still reads entries after the archive is renamed", async () => {
+    const path = await writeTemp(await buildZip())
+    const zip = await zipNode.openZip(path)
+    try {
+      await rename(path, `${path}.moved`)
+      for (const entry of zip.entries) {
+        assert.strictEqual(decoder.decode(await entry.read()), text)
+      }
+    } finally {
+      await zip.close()
+    }
+  })
+
+  it("still reads entries after the archive is unlinked", async () => {
+    const path = await writeTemp(await buildZip())
+    const zip = await zipNode.openZip(path)
+    try {
+      await rm(path)
+      for (const entry of zip.entries) {
+        assert.strictEqual(decoder.decode(await entry.read()), text)
+      }
+    } finally {
+      await zip.close()
+    }
+  })
+
+  it("reads many entries without piling listeners on the handle", async () => {
+    const warnings: Error[] = []
+    const onWarning = (w: Error) => warnings.push(w)
+    process.on("warning", onWarning)
+    const path = await writeTemp(await buildZip())
+    const zip = await zipNode.openZip(path)
+    try {
+      for (let i = 0; i < 30; i++) {
+        for (const entry of zip.entries) await entry.read()
+      }
+    } finally {
+      await zip.close()
+      process.off("warning", onWarning)
+    }
+    assert.deepStrictEqual(
+      warnings.filter((w) => w.name === "MaxListenersExceededWarning"),
+      [],
+    )
   })
 })
 

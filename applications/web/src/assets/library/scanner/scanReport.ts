@@ -254,6 +254,11 @@ export class ScanReport {
     format: ScanFormat
     err: unknown
   }) {
+    this.baseLogger.error({
+      msg: formatBookMessage({ ...input, msg: `Step ${input.step} failed` }),
+      err: input.err,
+    })
+
     this.entries.push({
       kind: "failed",
       ts: Date.now(),

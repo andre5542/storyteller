@@ -103,10 +103,12 @@ export const extractTextCoverStep = defineStep(
         coverExtractedFrom: input.fingerprint,
       }
     } catch (error) {
-      ctx.report.warn({
+      // keep importing the book without a cover, but record a failure (logged
+      // at error level) so the scan summary and the upload response say so.
+      ctx.report.failed({
         step: STEP,
         book: input.book,
-        msg: "Failed to get extracted ebook cover. Continuing...",
+        format: input.format,
         err: error,
       })
       return input
@@ -148,10 +150,10 @@ export const extractAudiobookCoverStep = defineStep(
         coverExtractedFrom: input.fingerprint,
       }
     } catch (error) {
-      ctx.report.warn({
+      ctx.report.failed({
         step: STEP,
         book: input.book,
-        msg: "Failed to get extracted audiobook cover. Continuing...",
+        format: input.format,
         err: error,
       })
       return input

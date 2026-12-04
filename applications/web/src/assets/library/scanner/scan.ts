@@ -383,8 +383,9 @@ async function runWorkers(
 
     await using scope = new AsyncDisposableStack()
     const pipelineCtx: PipelineCtx = { ...ctx, scope }
+    let ingested: Awaited<ReturnType<typeof ingestCandidate>> = null
     try {
-      const ingested = await ingestCandidate(candidate, pipelineCtx)
+      ingested = await ingestCandidate(candidate, pipelineCtx)
       if (!ingested) {
         reportDelta(`${candidate.format} ${candidate.filepath}`, memBefore)
         return null
@@ -410,6 +411,18 @@ async function runWorkers(
         msg: `Unhandled error scanning ${candidate.filepath} (${candidate.format})`,
         err,
       })
+      // the book row already exists at this point (ingest created or placed
+      // it), so record a book-level failure. it shows up in the scan summary
+      // and lets callers like the upload route report it instead of leaving
+      // a book without a cover or manifest and no visible error.
+      if (ingested) {
+        ctx.report.failed({
+          step: "scan",
+          book: ingested.book,
+          format: ingested.format,
+          err,
+        })
+      }
       return null
     }
   }
