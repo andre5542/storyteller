@@ -4,15 +4,17 @@
 >
 > This is a **personal fork** of
 > [Storyteller](https://gitlab.com/storyteller-platform/storyteller) with extra
-> features in the **Android app**. It is not a mirror and isn't affiliated with
-> the Storyteller project. For Storyteller itself, use the
+> features in the **Android app** and a few in the **server**. It is not a
+> mirror and isn't affiliated with the Storyteller project. For Storyteller itself, use the
 > [official project on GitLab](https://gitlab.com/storyteller-platform/storyteller)
 > and please don't report this fork's changes there.
 
 Storyteller+ lets the Android app and your e-readers reach your home Storyteller
-server from anywhere, through a Tailscale relay built into the app. The server
-is upstream Storyteller, unchanged; all changes are in the Android app
-(`applications/mobile`).
+server from anywhere, through a Tailscale relay built into the app. Most changes are
+in the Android app (`applications/mobile`); the server (`applications/web`)
+adds reading stats, a sync log and some fixes, listed under
+[Server changes](#server-changes). The app still works with an upstream
+Storyteller server; it just doesn't get those server features.
 
 ## Tailscale relay
 
@@ -84,8 +86,39 @@ the same login, to browse the library.
 At home without the phone, publish the name from the server instead, for example
 `avahi-publish -a -R storyteller.local <server's home IP>`.
 
-## Other changes
+## Position sync
 
+Modeled on KOReader's progress sync.
+
+- **Follows the server by default**: when another device is further ahead or
+  behind, the app moves to its position. A setting per direction (server
+  ahead, server behind) chooses **Silently**, **Prompt** or **Never**. With
+  Prompt, the question waits until that book is open.
+- **Take me back**: after a sync moves a book, the reader and player offer
+  "Take me back (X%)" for a minute, and the Contents sheet keeps the way back.
+- **Sync status and Sync now**: a status line ("Synced at 45.3%, 2 min ago",
+  "Can't reach the server") on the book page and in Contents, with **Sync now**
+  to push and check the server at once.
+- **Sync history and rollback**: every position change is recorded with its
+  cause (page turn, playback, server, ...). **Settings > View sync history**,
+  or **History** in a book's Contents, lists them with big backward jumps
+  highlighted; **Restore** puts an old position back as the newest one.
+- **Fetch / Push sync status** in a book's sync history: fetch always asks
+  before moving; push sends this phone's position as the newest.
+- **Lighter library sync**: the library is read in pages of 100 and covers
+  load as they scroll into view, instead of one huge response and a download
+  of every cover. Older servers that ignore paging still work.
+
+## Other app changes
+
+- **Android Auto chapter names and covers**: queue entries are named after
+  the book's chapters instead of repeating the title, and read-aloud books
+  show their cover in Android Auto, on the lock screen and in the
+  notification.
+- **Format filter** in the Library: Ebook, Audiobook and Read-aloud chips,
+  next to the reading-status and On device filters.
+- **Read-alouds keep their place** in the car: playback no longer jumps back
+  to the start and pushes 0% to the server and e-readers.
 - **Library for big collections** (home > All books): sort by title, author,
   date added or last read; filter by reading status or "On device"; switch
   between covers and a compact list; jump with an A–Z bar. Collections, series,
@@ -107,6 +140,32 @@ At home without the phone, publish the name from the server instead, for example
 
 It installs as **Storyteller+** (`io.github.andre5542.storyteller`), next to the
 Play Store app.
+
+## Server changes
+
+These need the fork's server image. See
+[ereader-setup's server notes](https://github.com/andre5542/ereader-setup/blob/main/docs/server.md#running-the-forks-server-image).
+
+- **Reading stats page**: active days, current and longest streak, a 12-month
+  calendar, active days per device and per format, and per-book progress,
+  built from the position history.
+- **Sync log** (Reading stats > Sync log): one row per position update the
+  server receives, with the device, the position before and after, and
+  whether it was accepted. Filter by book; big backward jumps are
+  highlighted. Rows are kept 180 days.
+- **JPEG covers for e-readers**: OPDS cover links ask for JPEG, and requests
+  whose `Accept` header prefers JPEG get it, so readers without a WebP
+  decoder (CrossInk on the X3/X4, KOReader) show covers. Browsers and the
+  apps still get WebP.
+- **Cover caching fix**: covers whose format depends on `Accept` are no longer
+  cached as immutable for a year, so a reader can't get stuck with the wrong
+  format.
+- **Read-aloud progress 500 fixed**: asking for the ebook position of a book
+  that only has a read-aloud EPUB returns 404 (no position) instead of a
+  server error.
+- **No stale positions**: when a newer position can't be converted to
+  another format, that format's old position is dropped instead of being
+  served as current.
 
 ## Install
 
