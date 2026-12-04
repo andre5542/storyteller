@@ -44,12 +44,19 @@ export const POST = withHasPermission("bookCreate")(async (request) => {
   }
 
   try {
-    await scan({
+    const result = await scan({
       source: "upload",
       request: { kind: "candidates", candidates: [candidate] },
       options: { force: true },
       signal: new AbortController().signal,
     })
+    const failures = result.report?.failures() ?? []
+    if (failures.length) {
+      return NextResponse.json(
+        { message: "Book was imported, but some steps failed", failures },
+        { status: 500 },
+      )
+    }
     return new Response(null, { status: 204 })
   } catch (e) {
     logger.error(e)

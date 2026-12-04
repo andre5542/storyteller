@@ -98,6 +98,46 @@ async function openTolerant(
   }
 }
 
+const RANGE_CHUNK_SIZE = 64 * 1024
+
+/**
+ * a byte range of an open FileHandle as a stream, using positional reads.
+ * FileHandle#createReadStream would also work, but every stream adds a
+ * "close" listener to the shared handle that is never removed, so an epub
+ * with many entries trips MaxListenersExceededWarning and leaks listeners.
+ */
+function handleRangeStream(
+  handle: FileHandle,
+  start: number,
+  length: number,
+): Readable {
+  let position = start
+  const end = start + length
+  return new Readable({
+    highWaterMark: RANGE_CHUNK_SIZE,
+    read() {
+      const size = Math.min(RANGE_CHUNK_SIZE, end - position)
+      if (size <= 0) {
+        this.push(null)
+        return
+      }
+      handle.read(Buffer.allocUnsafe(size), 0, size, position).then(
+        ({ bytesRead, buffer }) => {
+          if (bytesRead === 0) {
+            this.destroy(new Error("unexpected end of file reading zip entry"))
+            return
+          }
+          position += bytesRead
+          this.push(buffer.subarray(0, bytesRead))
+        },
+        (error: unknown) => {
+          this.destroy(error as Error)
+        },
+      )
+    },
+  })
+}
+
 class FileHandleReader extends Reader implements AsyncDisposable {
   private handle: FileHandle | null = null
 
@@ -127,7 +167,14 @@ class FileHandleReader extends Reader implements AsyncDisposable {
   }
 
   override _createReadStream(start: number, length: number): Readable {
-    return createReadStream(this.path, { start, end: start + length - 1 })
+    if (length === 0) return Readable.from([])
+    const range = { start, end: start + length - 1 }
+    // stream from the handle we already hold, not from `path`. callers rely
+    // on an opened archive staying readable after the file is renamed or
+    // unlinked (the scanner moves uploads into the assets dir while the epub
+    // is still open). reopening by path would fail with ENOENT there.
+    if (this.handle) return handleRangeStream(this.handle, start, length)
+    return createReadStream(this.path, range)
   }
 
   async [Symbol.asyncDispose](): Promise<void> {
