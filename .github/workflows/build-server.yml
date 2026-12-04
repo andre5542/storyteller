@@ -1,0 +1,133 @@
+# Builds the Storyteller server Docker image from this fork and publishes it
+# to ghcr.io/andre5542/storyteller.
+#
+# It only runs when something that ends up in the server image changes, so
+# Android/iOS/docs/KOReader pushes never start it. Pull requests that touch
+# the same paths get a build-only run (nothing is published) as a check.
+#
+# Tags published from main:  :<short-sha> and :latest
+# Deploy (manual, on the server box):
+#   back up storyteller.db, -wal and -shm, set the compose image to
+#   ghcr.io/andre5542/storyteller:<short-sha>, then
+#   docker compose pull && docker compose up -d
+#
+# One-time setup: after the first run, open the package page on GitHub
+# (Profile > Packages > storyteller > Package settings) and set visibility to
+# Public, or `docker login ghcr.io` on the box with a read:packages token.
+
+name: Build server image
+
+on:
+  workflow_dispatch:
+  push:
+    branches: [main]
+    paths: &server-paths
+      # Keep in sync with the COPY lines in Dockerfile and the allow-list in
+      # .dockerignore. Libraries the web app doesn't bundle are left out.
+      - "applications/web/**"
+      - "libraries/align/**"
+      - "libraries/audiobooks/**"
+      - "libraries/crengine-xpointer/**"
+      - "libraries/epub/**"
+      - "libraries/epubcfi/**"
+      - "libraries/fs/**"
+      - "libraries/ghost-story/**"
+      - "libraries/mapping/**"
+      - "libraries/media-types/**"
+      - "libraries/nodekit/**"
+      - "libraries/opds/**"
+      - "libraries/path/**"
+      - "libraries/uri-fragment/**"
+      # mlx-audio is macOS-only; only its manifest affects yarn install.
+      - "libraries/mlx-audio/package.json"
+      - "config/**"
+      - "types/**"
+      - "docker-scripts/**"
+      - "Dockerfile"
+      - ".dockerignore"
+      - "package.json"
+      - "yarn.lock"
+      - ".yarnrc.yml"
+      - ".yarn/**"
+      - ".github/workflows/build-server.yml"
+      # Tests, fixtures and notes never reach the image.
+      - "!**/__fixtures__/**"
+      - "!**/__tests__/**"
+      - "!**/__test__/**"
+      - "!**/*.test.ts"
+      - "!**/*.test.tsx"
+      - "!**/*.md"
+      - "!libraries/epub/vendors/**"
+      - "!libraries/ghost-story/test/**"
+  pull_request:
+    branches: [main]
+    paths: *server-paths
+
+concurrency:
+  group: build-server-${{ github.ref }}
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+  packages: write
+
+env:
+  IMAGE: ghcr.io/andre5542/storyteller
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    timeout-minutes: 90
+    steps:
+      # The repo carries ~2 GB of LFS test fixtures and the free LFS quota is
+      # 1 GB/month of bandwidth, so never fetch LFS wholesale.
+      - uses: actions/checkout@v4
+        with:
+          lfs: false
+
+      # The image only needs the aligner's Linux native prebuilds (~280 KB).
+      # Without them node-gyp-build falls back to compiling sources that
+      # aren't in the build context yet, and the build fails.
+      - name: Fetch the LFS files the image needs
+        run: |
+          git lfs install --local
+          git lfs pull --include="libraries/align/prebuilds/linux-x64/**,libraries/align/prebuilds/linux-arm64/**"
+          file libraries/align/prebuilds/linux-*/*.node
+
+      - name: Compute tags
+        id: meta
+        run: |
+          short_sha="${GITHUB_SHA::7}"
+          echo "short_sha=$short_sha" >> "$GITHUB_OUTPUT"
+          tags="$IMAGE:$short_sha"
+          if [ "$GITHUB_REF" = "refs/heads/main" ]; then
+            tags="$tags,$IMAGE:latest"
+          fi
+          echo "tags=$tags" >> "$GITHUB_OUTPUT"
+
+      - uses: docker/setup-buildx-action@v3
+
+      - name: Log in to ghcr.io
+        if: github.event_name != 'pull_request'
+        uses: docker/login-action@v3
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+
+      - uses: docker/build-push-action@v6
+        with:
+          context: .
+          file: Dockerfile
+          platforms: linux/amd64
+          build-args: |
+            BASE_TAG=main
+            CI_COMMIT_TAG=fork-${{ steps.meta.outputs.short_sha }}
+          push: ${{ github.event_name != 'pull_request' }}
+          tags: ${{ steps.meta.outputs.tags }}
+          labels: |
+            org.opencontainers.image.source=https://github.com/${{ github.repository }}
+            org.opencontainers.image.revision=${{ github.sha }}
+          cache-from: type=gha
+          cache-to: type=gha,mode=max
+          provenance: false
