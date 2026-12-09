@@ -82,7 +82,10 @@ data class Track(
     val coverUri: Uri?,
     val relativeUri: String,
     val narrator: String?,
-    val mimeType: String
+    val mimeType: String,
+    // Set only on Android Auto queue items (tracksFromManifest), so JS can
+    // tell a queue the car started from one the app loaded.
+    val format: String? = null
 ) {
     fun toJson(): Map<String, Any> {
         return mapOf(
@@ -95,8 +98,9 @@ data class Track(
             "coverUri" to this.coverUri.toString(),
             "relativeUri" to this.relativeUri,
             "narrator" to this.narrator,
-            "mimeType" to this.mimeType
-        ) as Map<String, Any>
+            "mimeType" to this.mimeType,
+            "format" to this.format
+        ).filterValues { it != null } as Map<String, Any>
     }
 
     companion object {
@@ -136,7 +140,8 @@ data class Track(
                 // MediaMetadata durations are milliseconds, Track durations seconds.
                 duration = mediaItem.mediaMetadata.durationMs?.let { it / 1000.0 } ?: return null,
                 mimeType = mediaItem.localConfiguration?.mimeType ?: return null,
-                coverUri = mediaItem.mediaMetadata.artworkUri
+                coverUri = mediaItem.mediaMetadata.artworkUri,
+                format = mediaItem.mediaMetadata.extras?.getString("format")
             )
         }
     }
@@ -757,11 +762,16 @@ class PlaybackService : MediaLibraryService() {
             if (locator != null && clipsJson != null) {
                 parseStoredClips(clipsJson)?.let { BookService.setClips(bookUuid, it) }
                 val clip = runCatching { BookService.getClip(bookUuid, locator) }.getOrNull()
-                    // Without a usable fragment, resume at the start of the saved
-                    // chapter (as bookOpenListener does) rather than the book.
-                    ?: BookService.getOverlayClips(bookUuid).firstOrNull {
-                        Url.fromEpubHref(it.textResource) == locator.href
-                    }
+                    // Without a usable fragment (positions from e-readers and
+                    // restored history), resume as far into the saved chapter
+                    // as its progression says, as bookOpenListener does,
+                    // rather than at the chapter start.
+                    ?: clipAtChapterProgression(
+                        BookService.getOverlayClips(bookUuid).filter {
+                            Url.fromEpubHref(it.textResource) == locator.href
+                        },
+                        locations?.optDoubleOrNull("progression"),
+                    )
                 if (clip != null) {
                     val idx = tracks.indexOfFirst { it.mediaId == clip.audioResource }
                     if (idx >= 0) return idx to (clip.start * 1000).roundToLong()
@@ -792,6 +802,19 @@ class PlaybackService : MediaLibraryService() {
         }
 
         return null
+    }
+
+    // Mirrors firstClipInResource() in mobile/store/locatorFormat.ts.
+    private fun clipAtChapterProgression(
+        chapterClips: List<OverlayPar>,
+        progression: Double?,
+    ): OverlayPar? {
+        if (chapterClips.isEmpty()) return null
+        if (progression == null || progression.isNaN() || progression <= 0.0) {
+            return chapterClips.first()
+        }
+        val index = kotlin.math.floor(progression.coerceAtMost(1.0) * chapterClips.size).toInt()
+        return chapterClips[index.coerceAtMost(chapterClips.size - 1)]
     }
 
     private fun JSONObject.optDoubleOrNull(key: String): Double? =
@@ -1188,8 +1211,21 @@ class AudiobookPlayer(
     suspend fun connectToActiveSession(tracks: List<Track>) {
         val context = appContext.reactContext ?: throw Exceptions.ReactContextLost()
 
-        // Already attached (e.g. the app connected first) — nothing to do.
-        if (controller != null) return
+        // Already attached (e.g. the app connected first). The car may have
+        // replaced the queue since, so refresh the lookups from it and make
+        // sure position events flow, but don't reconnect.
+        controller?.let { existing ->
+            if (existing.isConnected) {
+                syncWithSessionQueue(existing)
+                if (existing.isPlaying) startProgressCollector(existing)
+                getCurrentTrack()?.let { track ->
+                    listener.onTrackChanged(track, getPosition(), getCurrentTrackIndex())
+                }
+                listener.onIsPlayingChanged(getIsPlaying())
+                return
+            }
+            releaseController()
+        }
 
         val sessionToken =
             SessionToken(context, ComponentName(context, PlaybackService::class.java))
@@ -1205,41 +1241,22 @@ class AudiobookPlayer(
                 controller.addListener(listener)
                 controller.addListener(this@AudiobookPlayer)
 
-                val bookUuid =
-                    tracks.firstOrNull()?.bookUuid
-                        ?: controller.currentMediaItem
-                            ?.let { getTrackFromMediaItem(it) }
-                            ?.bookUuid
-                this.bookUuid = bookUuid
-
-                if (bookUuid != null) {
-                    val clips = BookService.getOverlayClips(bookUuid)
-                    val relativeUriToClipsMutable =
-                        mutableMapOf<String, MutableList<OverlayPar>>().withDefault { mutableListOf() }
-                    for (clip in clips) {
-                        val trackClips = relativeUriToClipsMutable.getValue(clip.audioResource)
-                        trackClips.add(clip)
-                        relativeUriToClipsMutable[clip.audioResource] = trackClips
-                    }
-                    relativeUriToClips = relativeUriToClipsMutable
-                }
-
-                // Build the relativeUri -> index map from the queue the session
-                // is already playing; never add or seek media items here.
-                val relativeUriToIndexMutable = mutableMapOf<String, Int>()
-                for (i in 0 until controller.mediaItemCount) {
-                    relativeUriToIndexMutable[controller.getMediaItemAt(i).mediaId] = i
-                }
-                relativeUriToIndex = relativeUriToIndexMutable
+                // The queue the session is playing wins over the passed
+                // tracks; never add or seek media items here.
+                syncWithSessionQueue(controller, tracks.firstOrNull()?.bookUuid)
             },
             MoreExecutors.directExecutor()
         )
 
         controllerFuture.await()
 
+        // The session is usually already playing, so our onIsPlayingChanged
+        // won't fire for it. Start the position events now: without them the
+        // background save-and-sync tick never runs during a car session.
+        controller?.let { if (it.isPlaying) startProgressCollector(it) }
+
         // Catch JS up to the session's current state. onIsPlayingChanged here is
-        // the listener (ReadiumModule) callback, not our Player.Listener override,
-        // so it only forwards state to JS without starting the progress collector.
+        // the listener (ReadiumModule) callback, not our Player.Listener override.
         getCurrentTrack()?.let { track ->
             listener.onTrackChanged(track, getPosition(), getCurrentTrackIndex())
         }
@@ -1274,6 +1291,59 @@ class AudiobookPlayer(
 
     private fun getTrackFromMediaItem(item: MediaItem): Track? = Track.fromMediaItem(item)
 
+    /**
+     * Rebuilds the relativeUri -> index and clip lookups from the queue the
+     * session is actually playing. Android Auto can replace the queue (another
+     * book, or the same book re-queued) while this controller stays
+     * connected; without this, seekTo looks up stale indexes and silently
+     * does nothing, and clip locators are built for the wrong book.
+     */
+    private fun syncWithSessionQueue(controller: MediaController, fallbackBookUuid: String? = null) {
+        val queueBookUuid = controller.currentMediaItem?.mediaMetadata?.extras?.getString("bookUuid")
+            ?: (0 until controller.mediaItemCount).firstNotNullOfOrNull {
+                controller.getMediaItemAt(it).mediaMetadata.extras?.getString("bookUuid")
+            }
+        val newBookUuid = queueBookUuid ?: fallbackBookUuid ?: bookUuid
+
+        if (newBookUuid != null && (newBookUuid != bookUuid || relativeUriToClips.isEmpty())) {
+            val relativeUriToClipsMutable =
+                mutableMapOf<String, MutableList<OverlayPar>>().withDefault { mutableListOf() }
+            for (clip in BookService.getOverlayClips(newBookUuid)) {
+                val trackClips = relativeUriToClipsMutable.getValue(clip.audioResource)
+                trackClips.add(clip)
+                relativeUriToClipsMutable[clip.audioResource] = trackClips
+            }
+            relativeUriToClips = relativeUriToClipsMutable
+        }
+        bookUuid = newBookUuid
+
+        val relativeUriToIndexMutable = mutableMapOf<String, Int>()
+        for (i in 0 until controller.mediaItemCount) {
+            relativeUriToIndexMutable[controller.getMediaItemAt(i).mediaId] = i
+        }
+        relativeUriToIndex = relativeUriToIndexMutable
+    }
+
+    private fun startProgressCollector(player: Player) {
+        audioProgressCollector?.cancel()
+        audioProgressCollector = appContext.backgroundCoroutineScope.launch {
+            audioProgress(player).collect {
+                listener.onPositionChanged(it / 1000.0)
+            }
+        }
+    }
+
+    private fun releaseController() {
+        audioProgressCollector?.cancel()
+        audioProgressCollector = null
+        val old = controller
+        controller = null
+        old?.release()
+    }
+
+    /** True when play/pause/seek calls reach a live playback session. */
+    fun isConnected(): Boolean = controller?.isConnected == true
+
     fun getTracks(): List<Track> {
         val player = controller ?: return listOf()
         val tracks = mutableListOf<Track>()
@@ -1303,8 +1373,15 @@ class AudiobookPlayer(
         }
     }
 
-    fun play(automaticRewind: Boolean = true) {
-        val player = controller ?: return
+    /**
+     * Returns false when there is no live session to play, e.g. after the
+     * playback service was stopped (Android Auto disconnected, app swiped
+     * away) and this controller lost its connection. The caller then has to
+     * load the book again.
+     */
+    fun play(automaticRewind: Boolean = true): Boolean {
+        val player = controller?.takeIf { it.isConnected } ?: return false
+        if (player.mediaItemCount == 0) return false
         if (automaticRewind && this.automaticRewind) {
             if (lastPaused?.let { it + interruptionInterval > Clock.System.now() } ?: false) {
                 seekBy(-afterInterruptionRewind, true)
@@ -1314,10 +1391,11 @@ class AudiobookPlayer(
         }
         player.play()
 
-        val currentTrack = getCurrentTrack() ?: return
+        val currentTrack = getCurrentTrack() ?: return true
         val position = getPosition()
 
         emitClipChange(currentTrack.relativeUri, position)
+        return true
     }
 
     fun pause() {
@@ -1471,11 +1549,13 @@ class AudiobookPlayer(
     fun unload() {
         audioProgressCollector?.cancel()
         audioProgressCollector = null
-        controller?.run {
-            removeMediaItems(0, mediaItemCount)
+        // Clear the field first so onDisconnected ignores this release
+        val old = controller
+        controller = null
+        old?.run {
+            if (isConnected) removeMediaItems(0, mediaItemCount)
             release()
         }
-        controller = null
         bookUuid = null
         relativeUriToClips = mapOf()
         relativeUriToIndex = mapOf()
@@ -1484,6 +1564,23 @@ class AudiobookPlayer(
 
     fun onPositionChanged(position: Double) {
         listener.onPositionChanged(position)
+    }
+
+    override fun onTimelineChanged(timeline: Timeline, reason: Int) {
+        if (reason != Player.TIMELINE_CHANGE_REASON_PLAYLIST_CHANGED) return
+        val player = controller ?: return
+        syncWithSessionQueue(player)
+    }
+
+    // MediaController.Listener: the session went away (service stopped).
+    // Drop the dead controller so play() reports it instead of doing nothing,
+    // and so a later Android Auto session can attach a fresh one.
+    override fun onDisconnected(controller: MediaController) {
+        if (controller !== this.controller) return
+        audioProgressCollector?.cancel()
+        audioProgressCollector = null
+        this.controller = null
+        listener.onIsPlayingChanged(false)
     }
 
     override fun onMediaItemTransition(mediaItem: MediaItem?, reason: Int) {
@@ -1498,11 +1595,7 @@ class AudiobookPlayer(
         val player = controller ?: return
 
         if (isPlaying) {
-            audioProgressCollector = appContext.backgroundCoroutineScope.launch {
-                audioProgress(player).collect {
-                    listener.onPositionChanged(it / 1000.0)
-                }
-            }
+            startProgressCollector(player)
         } else {
             audioProgressCollector?.cancel()
             audioProgressCollector = null

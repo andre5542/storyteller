@@ -3,11 +3,15 @@ import { ActivityIndicator } from "react-native"
 
 import { useColorTheme } from "@/hooks/useColorTheme"
 import { Storyteller } from "@/modules/readium"
-import { useAppSelector } from "@/store/appState"
+import { logger } from "@/logger"
+import { useAppDispatch, useAppSelector } from "@/store/appState"
 import {
+  getCurrentlyPlayingBookUuid,
+  getCurrentlyPlayingFormat,
   getIsAudioLoading,
   getIsPlaying,
 } from "@/store/selectors/bookshelfSelectors"
+import { bookshelfSlice } from "@/store/slices/bookshelfSlice"
 
 import { Button, type ButtonProps } from "./ui/button"
 import { Icon } from "./ui/icon"
@@ -25,6 +29,9 @@ export function PlayPause({
 }: Props) {
   const isPlaying = useAppSelector(getIsPlaying)
   const isLoading = useAppSelector(getIsAudioLoading)
+  const bookUuid = useAppSelector(getCurrentlyPlayingBookUuid)
+  const format = useAppSelector(getCurrentlyPlayingFormat)
+  const dispatch = useAppDispatch()
   const { foreground } = useColorTheme()
 
   if (isLoading) {
@@ -53,8 +60,23 @@ export function PlayPause({
       accessibilityLabel="Play"
       variant="ghost"
       size={buttonSize}
-      onPress={() => {
-        Storyteller.play(automaticRewind)
+      onPress={async () => {
+        const played = await Storyteller.play(automaticRewind)
+        if (played !== false || !bookUuid || !format) return
+
+        // The playback session went away underneath the app (e.g. Android
+        // Auto disconnected and the service stopped), so there was nothing
+        // to play. Load the book again from its saved position and play.
+        logger.info(
+          `Play pressed with no playback session, reloading ${bookUuid}`,
+        )
+        dispatch(
+          bookshelfSlice.actions.bookOpened({
+            bookUuid,
+            format,
+            reloadAndPlay: true,
+          }),
+        )
       }}
     >
       <Icon

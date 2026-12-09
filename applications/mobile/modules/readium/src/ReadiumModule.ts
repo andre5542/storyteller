@@ -80,7 +80,11 @@ declare class ReadiumModule extends NativeModule<ReadiumEvents> {
     afterInterruption: number
     afterBreak: number
   }): Promise<void>
-  play(automaticRewind?: boolean): Promise<void>
+  /**
+   * Android resolves false when there was no live playback session to play
+   * (the book has to be loaded again). iOS resolves nothing.
+   */
+  play(automaticRewind?: boolean): Promise<boolean | void>
   pause(): Promise<void>
   setSleepTimer(deadline: number | null): Promise<void>
   getIsPlaying(): Promise<boolean>

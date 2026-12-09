@@ -315,4 +315,9 @@ export interface StorytellerTrack {
   relativeUri: string
   narrator: string | null
   mimeType: string
+  /**
+   * Android only: set on queues Android Auto started ("audiobook" or
+   * "readaloud"), absent on queues the app loaded.
+   */
+  format?: string
 }

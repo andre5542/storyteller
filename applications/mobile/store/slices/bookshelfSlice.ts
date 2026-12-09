@@ -63,11 +63,18 @@ export const bookshelfSlice = createSlice({
       action: PayloadAction<{
         bookUuid: UUID
         format: "readaloud" | "ebook" | "audiobook"
+        /**
+         * Load the audio again even if this book is already the current
+         * one, then start playing. Used when the playback session went away
+         * underneath the app (e.g. after Android Auto disconnected).
+         */
+        reloadAndPlay?: boolean
       }>,
     ) {
-      const { bookUuid, format } = action.payload
+      const { bookUuid, format, reloadAndPlay } = action.payload
 
       const openingSameBookFormat =
+        !reloadAndPlay &&
         state.currentlyPlayingBookUuid === bookUuid &&
         state.currentlyPlayingFormat === format
 

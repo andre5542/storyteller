@@ -254,4 +254,18 @@ test("finds the first clip of a resource", () => {
   )
   assert.equal(firstClipInResource(clips, "OPS/c02.xhtml"), null)
   assert.equal(firstClipInResource(null, "OPS/c01.xhtml"), null)
+  assert.equal(
+    firstClipInResource(clips, "OPS/c01.xhtml", 0.75)?.fragmentId,
+    "c01-sentence1",
+    "an e-reader progression lands that far into the chapter, not its start",
+  )
+  assert.equal(
+    firstClipInResource(clips, "OPS/c01.xhtml", 0.2)?.fragmentId,
+    "c01-sentence0",
+  )
+  assert.equal(
+    firstClipInResource(clips, "OPS/c01.xhtml", 1)?.fragmentId,
+    "c01-sentence1",
+    "the end of the chapter clamps to its last clip",
+  )
 })

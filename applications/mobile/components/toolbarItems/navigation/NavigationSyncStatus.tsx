@@ -33,7 +33,7 @@ export function NavigationSyncStatus({ bookUuid }: { bookUuid: UUID }) {
           router.dismiss()
           router.push({
             pathname: "/sync-history",
-            params: { book: bookUuid },
+            params: { book: bookUuid, from: "reader" },
           })
         }}
       >

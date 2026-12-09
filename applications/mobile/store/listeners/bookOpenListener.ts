@@ -36,8 +36,12 @@ startAppListening({
   effect: async (action, listenerApi) => {
     listenerApi.cancelActiveListeners()
 
-    const { bookUuid, format } = action.payload
-    logger.debug(`Book opened: ${bookUuid}`)
+    const { bookUuid, format, reloadAndPlay } = action.payload
+    logger.debug(
+      reloadAndPlay
+        ? `Reloading ${bookUuid}: the playback session was gone`
+        : `Book opened: ${bookUuid}`,
+    )
 
     const {
       currentlyPlayingBookUuid: previouslyPlayingBookUuid,
@@ -46,6 +50,7 @@ startAppListening({
     } = listenerApi.getOriginalState().bookshelf
 
     if (
+      !reloadAndPlay &&
       previouslyPlayingBookUuid === bookUuid &&
       previouslyPlayingFormat === format
     ) {
@@ -266,9 +271,15 @@ startAppListening({
           logger.debug(describeError(e))
         }
 
-        // A remapped position names a resource but not a fragment within it, so
-        // resume at the first sentence of wherever the reader was left.
-        clip = clip ?? firstClipInResource(clips, book.position.locator.href)
+        // A remapped or e-reader position names a resource but not a fragment
+        // within it, so resume as far into the resource as its progression says.
+        clip =
+          clip ??
+          firstClipInResource(
+            clips,
+            book.position.locator.href,
+            book.position.locator.locations?.progression,
+          )
       }
 
       listenerApi.throwIfCancelled()
@@ -310,6 +321,11 @@ startAppListening({
         await Storyteller.seekTo(tracks[0].relativeUri, 0, true)
       }
       logger.debug("Audio queued")
+
+      if (reloadAndPlay) {
+        listenerApi.throwIfCancelled()
+        await Storyteller.play(false)
+      }
     } else {
       listenerApi.dispatch(bookshelfSlice.actions.playerQueued({ tracks }))
     }
