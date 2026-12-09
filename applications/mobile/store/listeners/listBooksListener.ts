@@ -37,6 +37,15 @@ import { startAppListening } from "./listenerMiddleware"
 
 const running = new Set<UUID>()
 
+const LIBRARY_TAGS = [
+  "Books",
+  "Collections",
+  "Creators",
+  "Series",
+  "Servers",
+  "Tags",
+] as const
+
 startAppListening({
   matcher: serverApi.endpoints.listBooks.matchFulfilled,
   effect: async (action, listenerApi) => {
@@ -102,6 +111,18 @@ startAppListening({
         await trimDeletedServerBooks(serverBooks, serverUuid)
 
         await setLastListBooksResponse(serverUuid, serverBooks)
+
+        // Open screens (the book page in particular) read these from the
+        // local database through cached queries: refresh them, or a book
+        // that finished aligning on the server only offers its readaloud
+        // after the app restarts.
+        if (
+          newServerBooks.length ||
+          updatedServerBooks.length ||
+          deletedLocalBooks.length
+        ) {
+          listenerApi.dispatch(localApi.util.invalidateTags([...LIBRARY_TAGS]))
+        }
         return
       }
 
@@ -335,16 +356,7 @@ startAppListening({
       await trimDeletedServerBooks(serverBooks, serverUuid)
       await setLastListBooksResponse(serverUuid, serverBooks)
 
-      listenerApi.dispatch(
-        localApi.util.invalidateTags([
-          "Books",
-          "Collections",
-          "Creators",
-          "Series",
-          "Servers",
-          "Tags",
-        ]),
-      )
+      listenerApi.dispatch(localApi.util.invalidateTags([...LIBRARY_TAGS]))
     } finally {
       logger.debug("Done syncing book metadata from server")
       running.delete(serverUuid)
