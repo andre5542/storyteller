@@ -200,18 +200,26 @@ function BookHistory({ bookUuid }: { bookUuid: UUID }) {
 
 export default function SyncHistoryModal() {
   const router = useRouter()
-  const { book } = useLocalSearchParams<{ book?: string }>()
+  const { book, from } = useLocalSearchParams<{
+    book?: string
+    from?: string
+  }>()
   const bookUuid = book as UUID | undefined
+  // Opened from a book's page or reader: Back returns there, not to the
+  // list of all books
+  const openedForBook = !!bookUuid && !!from
 
   return (
     <View className="android:pt-safe h-full">
       <View className="w-full flex-row items-center gap-2 px-4 pt-3">
         <Button
-          accessibilityLabel={bookUuid ? "Back to all books" : "Close"}
+          accessibilityLabel={
+            openedForBook ? "Back" : bookUuid ? "Back to all books" : "Close"
+          }
           variant="ghost"
           size="icon"
           onPress={() => {
-            if (bookUuid) {
+            if (bookUuid && !openedForBook) {
               router.setParams({ book: undefined })
             } else {
               router.back()

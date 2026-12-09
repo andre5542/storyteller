@@ -7,6 +7,7 @@ import {
   LibraryBig,
   LibrarySquare,
   Tag,
+  HistoryIcon,
 } from "lucide-react-native"
 import { Fragment, useState } from "react"
 import { RefreshControl, ScrollView, View } from "react-native"
@@ -390,11 +391,29 @@ export default function BookDetailsScreen() {
               </Stack>
             </Group>
             {!!book.position && (
-              <SyncStatusLine
-                bookUuid={book.uuid}
-                linked={!!book.serverUuid}
-                className="mb-4 self-stretch"
-              />
+              <Group className="mb-4 flex-row items-center gap-2 self-stretch">
+                <SyncStatusLine
+                  bookUuid={book.uuid}
+                  linked={!!book.serverUuid}
+                  className="flex-1"
+                />
+                <Link
+                  href={{
+                    pathname: "/sync-history",
+                    params: { book: book.uuid, from: "book" },
+                  }}
+                  asChild
+                >
+                  <Button
+                    accessibilityLabel="Sync history"
+                    variant="outline"
+                    size="sm"
+                  >
+                    <Icon as={HistoryIcon} size={14} />
+                    <Text>History</Text>
+                  </Button>
+                </Link>
+              </Group>
             )}
             {!!book.series.length && (
               <>

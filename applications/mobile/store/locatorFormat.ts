@@ -166,19 +166,37 @@ export function isNotablePositionChange(
 }
 
 /**
- * The first media overlay clip of a resource, used as a resume point when a
- * locator identifies a resource but not a fragment inside it.
+ * The media overlay clip of a resource to resume from when a locator
+ * identifies a resource but not a fragment inside it, as positions from
+ * e-readers (KOReader, CrossInk) do. With a progression through the
+ * resource, picks the clip that far through the resource's clips, so the
+ * audio lands near the reading spot instead of at the chapter start.
+ * Without one, returns the resource's first clip.
  */
 export function firstClipInResource(
   clips: ReadiumClip[] | null | undefined,
   href: string,
+  progression?: number | null,
 ): ReadiumClip | null {
   const resource = normalizeResourceHref(href)
-  if (!resource) return null
+  if (!resource || !clips) return null
 
-  return (
-    clips?.find(
-      (clip) => normalizeResourceHref(clip.textResource) === resource,
-    ) ?? null
+  const inResource = clips.filter(
+    (clip) => normalizeResourceHref(clip.textResource) === resource,
   )
+  if (inResource.length === 0) return null
+
+  if (
+    typeof progression !== "number" ||
+    !Number.isFinite(progression) ||
+    progression <= 0
+  ) {
+    return inResource[0] ?? null
+  }
+
+  const index = Math.min(
+    inResource.length - 1,
+    Math.floor(Math.min(progression, 1) * inResource.length),
+  )
+  return inResource[index] ?? null
 }

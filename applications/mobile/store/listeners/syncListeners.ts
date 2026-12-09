@@ -10,6 +10,7 @@ import {
   type ReadiumLocator,
   type StorytellerTrack,
 } from "@/modules/readium/src/Readium.types"
+import { getOverlayClipsForBook } from "@/database/books"
 import { logger } from "@/logger"
 import {
   backgroundPlaybackTick,
@@ -30,6 +31,7 @@ import {
 } from "@/store/actions"
 import { type AppDispatch, type RootState } from "@/store/appState"
 import { localApi } from "@/store/localApi"
+import { firstClipInResource } from "@/store/locatorFormat"
 import { type PositionChangeCause } from "@/store/positionHistoryFormat"
 import {
   getCurrentlyPlayingBookUuid,
@@ -131,7 +133,23 @@ startAppListening({
         .unwrap()
     }
 
-    const clip = await getClip(book, format, locator, positions)
+    let clip: { relativeUrl: string; start: number } | null = null
+    try {
+      clip = await getClip(book, format, locator, positions)
+    } catch (e) {
+      logger.debug(`Could not resolve a clip for ${bookUuid}: ${String(e)}`)
+    }
+
+    // Positions from e-readers and restored history entries often name a
+    // chapter and a progression but no sentence. Land that far into the
+    // chapter rather than not moving at all.
+    if (!clip && format === "readaloud") {
+      clip = firstClipInResource(
+        await getOverlayClipsForBook(bookUuid),
+        locator.href,
+        locator.locations?.progression,
+      )
+    }
 
     if (action.type === serverPositionUpdated.type) {
       logger.info(

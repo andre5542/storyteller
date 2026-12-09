@@ -1,6 +1,8 @@
 import { AppState, Platform } from "react-native"
 
+import { logger } from "@/logger"
 import { Storyteller } from "@/modules/readium"
+import { attachToAndroidAutoSession } from "@/store/androidAutoSession"
 import {
   backgroundPlaybackTick,
   playerClipChanged,
@@ -8,6 +10,7 @@ import {
 } from "@/store/actions"
 import { type AppStore } from "@/store/appState"
 import { bookshelfSlice } from "@/store/slices/bookshelfSlice"
+import { type UUID } from "@/uuid"
 
 const BACKGROUND_SYNC_INTERVAL_MS = 60_000
 
@@ -39,6 +42,43 @@ export function addStorytellerEventListeners(store: AppStore) {
     store.dispatch(
       bookshelfSlice.actions.audioTrackChanged({ track, position, index }),
     )
+  })
+
+  // Android Auto can start another book (or the other format of this one)
+  // while the app is still attached to the previous one. The listeners
+  // here would then ignore its tracks, so nothing saved or synced its
+  // progress and restoring a position didn't move playback. Only the car's
+  // queue items carry a format, so attach to that book when one shows up.
+  // Not tied to the app being active: this mostly happens in the background.
+  let attaching: string | null = null
+  Storyteller.addListener("trackChanged", ({ track }) => {
+    const format = track.format
+    if (format !== "audiobook" && format !== "readaloud") return
+
+    const state = store.getState()
+    if (
+      state.bookshelf.currentlyPlayingBookUuid === track.bookUuid &&
+      state.bookshelf.currentlyPlayingFormat === format
+    ) {
+      return
+    }
+    const key = `${track.bookUuid}:${format}`
+    if (attaching === key) return
+
+    attaching = key
+    logger.info(
+      `Android Auto is playing ${track.bookUuid} (${format}) while the app had ${state.bookshelf.currentlyPlayingBookUuid ?? "nothing"} loaded, attaching to it`,
+    )
+    attachToAndroidAutoSession(store, {
+      bookUuid: track.bookUuid as UUID,
+      format,
+    })
+      .catch((e: unknown) => {
+        logger.error(`Attaching to the Android Auto book failed: ${String(e)}`)
+      })
+      .finally(() => {
+        attaching = null
+      })
   })
 
   // The listeners above detach in the background, and React Native pauses JS
