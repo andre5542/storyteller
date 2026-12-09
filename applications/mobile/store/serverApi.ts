@@ -131,11 +131,16 @@ export const serverApi = createApi({
         url: `/books/${bookUuid}`,
         serverUuid,
       }),
-      async onCacheEntryAdded(
+      // onQueryStarted runs for every fetch, so pulling to refresh the book
+      // page again saves the new server data too (onCacheEntryAdded only ran
+      // for the first fetch of each book)
+      async onQueryStarted(
         { bookUuid, serverUuid },
-        { cacheDataLoaded, dispatch },
+        { queryFulfilled, dispatch },
       ) {
-        const { data: book } = await cacheDataLoaded
+        const result = await queryFulfilled.catch(() => null)
+        if (!result) return
+        const book = result.data
 
         dispatch(
           serverApi.util.updateQueryData(
@@ -155,6 +160,12 @@ export const serverApi = createApi({
         )
 
         await upsertServerBooks([book], serverUuid)
+
+        // The book page reads the book from the local database through a
+        // cached query; refresh it so it shows what was just saved.
+        dispatch(
+          localApi.util.invalidateTags([{ type: "Books", id: bookUuid }]),
+        )
       },
     }),
     updatePosition: build.mutation<
