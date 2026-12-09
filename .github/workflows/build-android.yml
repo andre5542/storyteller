@@ -15,7 +15,8 @@
 #
 # This is how app updates reach the phone for testing: every merge to main
 # that touches the app should end with a new v<version>-b<run> release.
-# If a merge produced no release (no run in the Actions tab), start one with
+# If a merge produced no release (no run in the Actions tab), check that this
+# workflow is enabled, then start one with
 # "Run workflow" on main.
 
 name: Build Android APK
