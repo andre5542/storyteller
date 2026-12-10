@@ -15,6 +15,12 @@
 #
 # This is how app updates reach the phone for testing: every merge to main
 # that touches the app should end with a new v<version>-b<run> release.
+#
+# Release channels (see docs/release-channels.md): a push to main publishes a
+# NIGHTLY, a GitHub pre-release titled "Nightly <version>" that has not been
+# promoted yet. Obtainium installs it with "Include prereleases" turned on.
+# Stable is the release marked Latest: run the "Promote release" workflow (or
+# Run workflow here with "stable" ticked) to publish one.
 # If a merge produced no release (no run in the Actions tab), check that this
 # workflow is enabled, then start one with
 # "Run workflow" on main.
@@ -23,6 +29,11 @@ name: Build Android APK
 
 on:
   workflow_dispatch:
+    inputs:
+      stable:
+        description: Publish this build as the stable (Latest) release instead of a nightly pre-release
+        type: boolean
+        default: false
   push:
     branches: [main]
     paths:
@@ -200,8 +211,14 @@ jobs:
             gh release upload "v$APP_VERSION" "$APK_PATH" --clobber --repo "$GITHUB_REPOSITORY"
             exit 0
           fi
+          if [ "${{ inputs.stable }}" = "true" ]; then
+            kind="--latest"; title="Storyteller $APP_VERSION"; note="Stable."
+          else
+            kind="--prerelease"; title="Nightly $APP_VERSION"
+            note="Nightly (untested pre-release): in Obtainium turn on Include prereleases to get it. Run the Promote release workflow to make it stable."
+          fi
           gh release create "v$APP_VERSION" "$APK_PATH" \
             --repo "$GITHUB_REPOSITORY" \
-            --target "$GITHUB_SHA" \
-            --title "Storyteller $APP_VERSION" \
-            --notes "Built from ${GITHUB_SHA::7} on $(date -u +%Y-%m-%d). App ID: $CUSTOM_ANDROID_PACKAGE."
+            --target "$GITHUB_SHA" $kind \
+            --title "$title" \
+            --notes "Built from ${GITHUB_SHA::7} on $(date -u +%Y-%m-%d). App ID: $CUSTOM_ANDROID_PACKAGE. $note"
