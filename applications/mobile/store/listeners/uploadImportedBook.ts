@@ -148,6 +148,26 @@ export async function uploadImportedBook(
     } catch (e) {
       logger.error(`Failed to upload imported book ${book.uuid}`)
       logger.error(describeError(e))
+      // The server saved the book but a later step, like reading its cover,
+      // failed: it is on the server and will sync, so say what went wrong
+      // without calling it a failed upload.
+      if (
+        e instanceof TusUploadError &&
+        e.message.startsWith("Book was imported, but some steps failed")
+      ) {
+        dispatch(
+          actions.bookTransferNoticed(
+            `"${book.title}" was uploaded, but the server reported a problem: ${e.message}`,
+          ),
+        )
+        dispatch(
+          serverApi.endpoints.listBooks.initiate(
+            { serverUuid: server.uuid },
+            { subscribe: false, forceRefetch: true },
+          ),
+        )
+        return
+      }
       // Not allowed to add books here: try the next server.
       if (
         e instanceof TusUploadError &&
