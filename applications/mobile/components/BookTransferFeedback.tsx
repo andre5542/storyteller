@@ -1,4 +1,4 @@
-import { BookOpen, TriangleAlert } from "lucide-react-native"
+import { BookOpen, CloudUpload, Info, TriangleAlert } from "lucide-react-native"
 import { View, type ViewStyle } from "react-native"
 
 import { useAppDispatch, useAppSelector } from "@/store/appState"
@@ -49,9 +49,15 @@ export function BookTransferFeedback() {
   const importStage = useAppSelector(
     (state) => state.transferFeedback.importStage,
   )
+  const uploadProgress = useAppSelector(
+    (state) => state.transferFeedback.uploadProgress,
+  )
   const failure = useAppSelector((state) => state.transferFeedback.failure)
+  const notice = useAppSelector((state) => state.transferFeedback.notice)
 
-  if (!importStage && !failure) return null
+  if (!importStage && uploadProgress === null && !failure && !notice) {
+    return null
+  }
 
   return (
     <View
@@ -68,6 +74,37 @@ export function BookTransferFeedback() {
             icon={BookOpen}
           />
           <Text className="flex-1 text-sm">{IMPORT_LABEL[importStage]}</Text>
+        </View>
+      )}
+      {uploadProgress !== null && (
+        <View className="bg-popover border-border mb-safe-offset-4 mx-safe-or-4 flex-row items-center gap-3 rounded-xl border p-3 shadow-lg shadow-black/5">
+          <DownloadingIndicator
+            progress={Math.round(uploadProgress * 100)}
+            size={INDICATOR_SIZE}
+            style={{}}
+            icon={CloudUpload}
+          />
+          <Text className="flex-1 text-sm">Uploading to your server…</Text>
+        </View>
+      )}
+      {notice && (
+        <View className="bg-popover border-border mb-safe-offset-4 mx-safe-or-4 flex-row items-center gap-3 rounded-xl border p-3 shadow-lg shadow-black/5">
+          <Icon as={Info} size={INDICATOR_SIZE} />
+          <Text className="flex-1 text-sm" numberOfLines={4}>
+            {notice}
+          </Text>
+          <Button
+            size="sm"
+            variant="ghost"
+            accessibilityLabel="Dismiss message"
+            onPress={() =>
+              dispatch(
+                transferFeedbackSlice.actions.bookTransferNoticeDismissed(),
+              )
+            }
+          >
+            <Text>Dismiss</Text>
+          </Button>
         </View>
       )}
       {failure && (
