@@ -31,7 +31,9 @@ on:
   workflow_dispatch:
     inputs:
       stable:
-        description: Publish this build as the stable (Latest) release instead of a nightly pre-release
+        description:
+          Publish this build as the stable (Latest) release instead of a nightly
+          pre-release
         type: boolean
         default: false
   push:
@@ -100,7 +102,10 @@ jobs:
           path: |
             ~/go/pkg/mod
             ~/.cache/go-build
-          key: go-${{ runner.os }}-${{ hashFiles('applications/mobile/modules/tailscale/go/go.mod', 'applications/mobile/modules/tailscale/go/*.go') }}
+          key:
+            go-${{ runner.os }}-${{
+            hashFiles('applications/mobile/modules/tailscale/go/go.mod',
+            'applications/mobile/modules/tailscale/go/*.go') }}
           restore-keys: go-${{ runner.os }}-
 
       - name: Enable Corepack (pins Yarn 4)
