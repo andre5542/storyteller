@@ -4,6 +4,7 @@ import * as SecureStore from "expo-secure-store"
 import { getBook } from "@/database/books"
 import { describeError } from "@/describeError"
 import { findServerDuplicate } from "@/lib/findServerDuplicate"
+import { encodeMultipart } from "@/lib/multipart"
 import { routeServerUrl } from "@/lib/serverRoute"
 import {
   type ZipEntrySource,
@@ -114,22 +115,23 @@ async function sendCover(
   const cover = new File(Paths.document, relativeCoverPath)
   if (!cover.exists) throw new Error("the cover file is missing")
   const extension = cover.extension.toLowerCase()
-  const form = new FormData()
-  // React Native's FormData sends a local file given its uri
-  form.append("textCover", {
-    uri: cover.uri,
-    name: `cover${extension}`,
-    type: COVER_TYPES[extension] ?? "application/octet-stream",
-  } as unknown as Blob)
+  const { body, contentType } = encodeMultipart([
+    {
+      name: "textCover",
+      filename: `cover${extension}`,
+      type: COVER_TYPES[extension] ?? "application/octet-stream",
+      data: await cover.bytes(),
+    },
+  ])
   const response = await fetch(new URL(`/api/v2/books/${uuid}`, baseUrl), {
     method: "PUT",
-    headers: { Authorization: `Bearer ${token}` },
-    body: form,
+    headers: { Authorization: `Bearer ${token}`, "Content-Type": contentType },
+    body,
     credentials: "omit",
   })
   if (!response.ok) {
-    const body = await response.text().catch(() => "")
-    throw new Error(body.trim() || `${response.status}`)
+    const message = await response.text().catch(() => "")
+    throw new Error(message.trim() || `${response.status}`)
   }
 }
 
