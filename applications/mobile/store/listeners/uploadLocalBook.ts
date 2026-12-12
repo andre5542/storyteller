@@ -91,6 +91,48 @@ function listFiles(directory: Directory, prefix = ""): ZipEntrySource[] {
   })
 }
 
+const COVER_TYPES: Record<string, string> = {
+  ".jpg": "image/jpeg",
+  ".jpeg": "image/jpeg",
+  ".png": "image/png",
+  ".gif": "image/gif",
+  ".webp": "image/webp",
+  ".svg": "image/svg+xml",
+}
+
+/**
+ * Sets the book's cover on the server through the book update endpoint, with
+ * no other field changed. Servers have accepted a cover this way since before
+ * this fork's first release.
+ */
+async function sendCover(
+  baseUrl: string,
+  token: string,
+  uuid: UUID,
+  relativeCoverPath: string,
+) {
+  const cover = new File(Paths.document, relativeCoverPath)
+  if (!cover.exists) throw new Error("the cover file is missing")
+  const extension = cover.extension.toLowerCase()
+  const form = new FormData()
+  // React Native's FormData sends a local file given its uri
+  form.append("textCover", {
+    uri: cover.uri,
+    name: `cover${extension}`,
+    type: COVER_TYPES[extension] ?? "application/octet-stream",
+  } as unknown as Blob)
+  const response = await fetch(new URL(`/api/v2/books/${uuid}`, baseUrl), {
+    method: "PUT",
+    headers: { Authorization: `Bearer ${token}` },
+    body: form,
+    credentials: "omit",
+  })
+  if (!response.ok) {
+    const body = await response.text().catch(() => "")
+    throw new Error(body.trim() || `${response.status}`)
+  }
+}
+
 /**
  * The phone keeps an imported book only as its extracted folder, so pack it
  * back into an EPUB in the cache folder for the upload.
@@ -214,8 +256,27 @@ async function uploadLocalBook(dispatch: AppDispatch, uuid: UUID) {
       }
 
       logger.info(`Uploaded local book ${uuid} to server ${server.uuid}`)
+
+      // Servers from before Dec 4 2026 drop the cover of an uploaded EPUB,
+      // and the server may not read one from every book. Send the cover the
+      // phone has, the way the web's book editor does.
+      const serverCover =
+        check.data.ebook?.cover?.sha256 ?? check.data.readaloud?.cover?.sha256
+      let coverNote = ""
+      if (!serverCover && book.ebookCoverUrl) {
+        try {
+          await sendCover(baseUrl, token, uuid, book.ebookCoverUrl)
+        } catch (e) {
+          logger.error(`Failed to send the cover of ${uuid}`)
+          logger.error(describeError(e))
+          coverNote = ` Its cover couldn't be sent: ${describeError(e)}`
+        }
+      }
+
       dispatch(
-        actions.bookTransferNoticed(`"${book.title}" is on your server now.`),
+        actions.bookTransferNoticed(
+          `"${book.title}" is on your server now.${coverNote}`,
+        ),
       )
       dispatch(
         serverApi.endpoints.listBooks.initiate(
