@@ -45,7 +45,9 @@ jobs:
 
       # The media overlay tests run ffmpeg, which the runner image lacks.
       - name: Install ffmpeg
-        run: sudo apt-get update && sudo apt-get install -y --no-install-recommends ffmpeg
+        run:
+          sudo apt-get update && sudo apt-get install -y --no-install-recommends
+          ffmpeg
 
       - name: Install dependencies
         run: yarn install --immutable
