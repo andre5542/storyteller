@@ -4,6 +4,7 @@ import {
   ChevronLeft,
   ChevronRight,
   CircleX,
+  CloudUpload,
   LibraryBig,
   LibrarySquare,
   Tag,
@@ -46,11 +47,14 @@ import { useColorTheme } from "@/hooks/useColorTheme"
 import { useDownloadedFormats } from "@/hooks/useDownloadedFormats"
 import { useListAllServerBooks } from "@/hooks/useListAllServerBooks"
 import { usesSystemHeader } from "@/lib/nativeChrome"
+import { bookUploadRequested } from "@/store/actions"
+import { useAppDispatch, useAppSelector } from "@/store/appState"
 import {
   useCancelDownloadMutation,
   useDeleteBookMutation,
   useDownloadBookMutation,
   useGetBookQuery,
+  useListServersQuery,
   useListStatusesQuery,
   useUpdateStatusMutation,
 } from "@/store/localApi"
@@ -86,6 +90,12 @@ export default function BookDetailsScreen() {
   const onlyFormat = availableFormats[0]
 
   const { refetch } = useListAllServerBooks()
+
+  const dispatch = useAppDispatch()
+  const { data: servers } = useListServersQuery()
+  const isUploading = useAppSelector(
+    (state) => state.transferFeedback.uploadProgress !== null,
+  )
 
   if (isLoading || isUninitialized) return <LoadingView />
 
@@ -390,6 +400,24 @@ export default function BookDetailsScreen() {
                 </Group>
               </Stack>
             </Group>
+            {!book.serverUuid &&
+              !!servers?.length &&
+              downloadedFormats.length > 0 && (
+                <Button
+                  variant="outline"
+                  className="border-primary dark:border-primary mb-4 self-stretch"
+                  accessibilityLabel="Upload to server"
+                  disabled={isUploading}
+                  onPress={() => {
+                    dispatch(bookUploadRequested({ bookUuid: book.uuid }))
+                  }}
+                >
+                  <Icon as={CloudUpload} size={16} className="text-primary" />
+                  <Text className="text-primary">
+                    {isUploading ? "Uploading…" : "Upload to server"}
+                  </Text>
+                </Button>
+              )}
             {!!book.position && (
               <Group className="mb-4 flex-row items-center gap-2 self-stretch">
                 <SyncStatusLine

@@ -33,22 +33,12 @@ import {
 import { randomUUID, type UUID } from "@/uuid"
 
 import { startAppListening } from "./listenerMiddleware"
-import { type ImportedBookInfo, uploadImportedBook } from "./uploadImportedBook"
-
-function pickedFileName(url: string): string | null {
-  try {
-    const last = url.split("?")[0]?.split("/").pop()
-    return last ? decodeURIComponent(last) : null
-  } catch {
-    return null
-  }
-}
 
 async function importLocalBook(
   uuid: UUID,
   url: string,
   setStage: (stage: BookImportStage) => void,
-): Promise<{ book: ImportedBookInfo; format: "ebook" | "readaloud" }> {
+) {
   // Hoisted out of the try so a failed import can delete the cover it wrote for
   // a book that never made it into the database.
   let ebookCoverUrl: string | undefined = undefined
@@ -160,12 +150,10 @@ async function importLocalBook(
 
     setStage("saving")
 
-    const title = parseLocalizedString(epubManifest.metadata.title)
-
     await createBook(
       {
         uuid,
-        title,
+        title: parseLocalizedString(epubManifest.metadata.title),
         subtitle: epubManifest.metadata.subtitle
           ? parseLocalizedString(epubManifest.metadata.subtitle)
           : null,
@@ -216,17 +204,10 @@ async function importLocalBook(
     )
     logger.debug("Saved new record to database")
 
-    // The scratch files are deleted after the upload to the server, which
-    // sends the archive copied here.
-    return {
-      format,
-      book: {
-        uuid,
-        title,
-        authors: creators.filter((c) => !c.role || c.role === "aut"),
-        sourceName: pickedFileName(url),
-      },
-    }
+    await deleteImportScratchFiles(uuid, format).catch((e: unknown) => {
+      logger.error(`Failed to clean up scratch files for book ${uuid}`)
+      logger.error(describeError(e))
+    })
   } catch (e) {
     try {
       await deleteImportedBookFiles(uuid, ebookCoverUrl)
@@ -249,10 +230,8 @@ startAppListening({
 
     const uuid = randomUUID()
 
-    let imported: Awaited<ReturnType<typeof importLocalBook>> | null = null
-
     try {
-      imported = await importLocalBook(uuid, action.payload.url, (stage) =>
+      await importLocalBook(uuid, action.payload.url, (stage) =>
         listenerApi.dispatch(
           transferFeedbackSlice.actions.bookImportStageChanged(stage),
         ),
@@ -273,22 +252,6 @@ startAppListening({
       )
     } finally {
       listenerApi.dispatch(transferFeedbackSlice.actions.bookImportSettled())
-    }
-
-    if (!imported) return
-
-    try {
-      await uploadImportedBook(listenerApi.dispatch, imported.book)
-    } catch (e) {
-      logger.error(`Upload of imported book ${uuid} stopped unexpectedly`)
-      logger.error(describeError(e))
-    } finally {
-      await deleteImportScratchFiles(uuid, imported.format).catch(
-        (e: unknown) => {
-          logger.error(`Failed to clean up scratch files for book ${uuid}`)
-          logger.error(describeError(e))
-        },
-      )
     }
   },
 })

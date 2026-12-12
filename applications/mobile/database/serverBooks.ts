@@ -25,6 +25,10 @@ import { type DB } from "./schema"
 import { type NewSeries } from "./series"
 import { type NewTag } from "./tags"
 
+// Where a local import saves its cover (store/persistence/files.ts), relative
+// to the documents folder as book.ebookCoverUrl stores it.
+const IMPORTED_COVERS_PREFIX = "books/covers/"
+
 export async function upsertServerBooks(
   serverBooks: ServerBook[],
   serverUuid: UUID,
@@ -418,7 +422,13 @@ export async function upsertServerBooks(
             ),
             alignedWith: eb.ref("excluded.alignedWith"),
             createdAt: eb.ref("excluded.createdAt"),
-            ebookCoverUrl: null,
+            // A server book's cover comes from the server, but a book
+            // imported on this phone and then uploaded keeps the cover the
+            // import saved (books/covers/, relative to the documents
+            // folder): the server may have none yet, or none at all.
+            ebookCoverUrl: sql<
+              string | null
+            >`case when ${eb.ref("book.ebookCoverUrl")} like ${`${IMPORTED_COVERS_PREFIX}%`} then ${eb.ref("book.ebookCoverUrl")} else null end`,
             audiobookCoverUrl: null,
             textCoverSha256: eb.ref("excluded.textCoverSha256"),
             audioCoverSha256: eb.ref("excluded.audioCoverSha256"),
