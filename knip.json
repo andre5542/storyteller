@@ -18,7 +18,8 @@
     "rocminfo",
     "vulkaninfo",
     "sycl-ls",
-    "readium"
+    "readium",
+    "expo"
   ],
   "workspaces": {
     ".": {

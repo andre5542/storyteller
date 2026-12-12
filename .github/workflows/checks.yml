@@ -1,0 +1,85 @@
+# Type checks, lint, format and tests for pull requests and main.
+#
+# Upstream runs these on GitLab (.gitlab/ci/check.yml), which this fork never
+# uses, and the server image build ignores type errors (next.config.ts), so
+# without this workflow nothing on GitHub checks the code.
+#
+# Test fixtures in Git LFS are not downloaded, to stay within the LFS
+# bandwidth quota. Suites that need them are left out below.
+name: Checks
+
+on:
+  pull_request:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+concurrency:
+  group: checks-${{ github.ref }}
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+
+jobs:
+  checks:
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v7
+
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 24
+
+      - name: Enable Corepack (pins Yarn 4)
+        run: |
+          npm install -g corepack
+          corepack enable
+
+      - uses: actions/cache@v6
+        with:
+          path: ~/.yarn/berry/cache
+          key: yarn-checks-${{ runner.os }}-${{ hashFiles('yarn.lock') }}
+          restore-keys: yarn-checks-${{ runner.os }}-
+
+      - name: Install dependencies
+        run: yarn install --immutable
+
+      - name: Type check (tsc --build, every workspace)
+        run: yarn check:types
+
+      - name: Lint (oxlint)
+        run: yarn check:lint
+
+      - name: Format (oxfmt)
+        run: yarn check:format
+
+      - name: Unused dependencies (knip)
+        run: yarn check:deps
+
+      - name: Android app tests
+        run: yarn test:mobile
+
+      # Left out: audio.test.ts, metadataImport.test.ts and
+      # audiobookReleaseDate.test.ts read LFS fixtures; locators.test.ts and
+      # references.test.ts probe fixture audio with ffprobe.
+      - name: Server tests
+        working-directory: applications/web
+        run: >-
+          yarn vitest run --exclude "src/*/*/**/__tests__/**" --exclude
+          src/__tests__/audio.test.ts --exclude
+          src/__tests__/metadataImport.test.ts --exclude
+          src/assets/__tests__/audiobookReleaseDate.test.ts --exclude
+          src/progress/__tests__/locators.test.ts --exclude
+          src/progress/__tests__/references.test.ts
+
+      # Left out: align, audiobooks and epub need LFS fixtures; ghost-story's
+      # emission-server tests fail on Node 24 (undici).
+      - name: Library tests
+        run: |
+          for suite in crengine-xpointer docs epubcfi fs mapping media-types nodekit opds uri-fragment; do
+            echo "::group::$suite"
+            yarn "test:$suite"
+            echo "::endgroup::"
+          done
