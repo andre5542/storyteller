@@ -11,6 +11,12 @@ export const bookImported = createAction(
   (payload: { url: string; from: "home" | "open-with" }) => ({ payload }),
 )
 
+/** Upload a book that exists only on this phone to the user's server. */
+export const bookUploadRequested = createAction(
+  "bookUploadRequested",
+  (payload: { bookUuid: UUID }) => ({ payload }),
+)
+
 export const bookDoubleTapped = createAction(
   "bookDoubleTapped",
   (payload: {
