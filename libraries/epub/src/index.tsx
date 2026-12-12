@@ -3789,7 +3789,7 @@ export class EpubFactory<A extends EpubStorageAdapterClass> {
 
       await epub.addManifestItem(
         {
-          id: "nav",
+          id: await Upgrade.chooseNavId(epub),
           href: navHref,
           mediaType: MediaType.XHTML.mime,
           properties: ["nav"],
