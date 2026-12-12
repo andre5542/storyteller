@@ -16403,6 +16403,7 @@ __metadata:
     "@uppy/dashboard": "npm:^4.3.4"
     "@uppy/react": "npm:^4.3.0"
     "@uppy/tus": "npm:^4.2.2"
+    "@xmldom/xmldom": "catalog:"
     argon2: "npm:^0.40.1"
     babel-plugin-react-compiler: "npm:^19.1.0-rc.3"
     better-sqlite3: "npm:^13.0.3"

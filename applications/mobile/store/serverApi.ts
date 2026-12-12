@@ -6,6 +6,7 @@ import {
 } from "@reduxjs/toolkit/query/react"
 import * as SecureStore from "expo-secure-store"
 
+import { type CatalogFeed } from "@storyteller/web/src/catalogs/opdsAtom"
 import { type BookWithRelations } from "@storyteller/web/src/database/books"
 import { type Position } from "@storyteller/web/src/database/positions"
 import { type Status } from "@storyteller/web/src/database/statuses"
@@ -32,7 +33,18 @@ const SYNC_REQUEST_TIMEOUT_MS = 15_000
 
 interface FetchArgs extends BaseFetchArgs {
   serverUuid: UUID
+  /**
+   * False for requests whose failure says nothing about the server itself,
+   * like a catalog that the server couldn't reach.
+   */
+  tracksConnection?: boolean
 }
+
+export type CatalogSummary = { id: string; title: string; rootUrl: string }
+
+/** Catalog requests wait on another site too, and imports download a book. */
+const CATALOG_FEED_TIMEOUT_MS = 45_000
+const CATALOG_IMPORT_TIMEOUT_MS = 6 * 60_000
 
 export const serverApi = createApi({
   reducerPath: "serverApi",
@@ -76,7 +88,14 @@ export const serverApi = createApi({
       credentials: "omit",
     })
 
-    const result = await makeRequest(args, baseQueryApi, extraOptions ?? {})
+    const { tracksConnection = true, ...requestArgs } = args
+    const result = await makeRequest(
+      requestArgs,
+      baseQueryApi,
+      extraOptions ?? {},
+    )
+
+    if (!tracksConnection) return result
 
     baseQueryApi.dispatch(
       serverConnectionSlice.actions.serverRequestFinished({
@@ -216,10 +235,49 @@ export const serverApi = createApi({
         },
       }),
     }),
+    // Older servers answer 404 for these; the app then hides catalogs.
+    listCatalogs: build.query<CatalogSummary[], { serverUuid: UUID }>({
+      query: ({ serverUuid }) => ({
+        url: "/catalogs",
+        serverUuid,
+        timeout: SYNC_REQUEST_TIMEOUT_MS,
+        tracksConnection: false,
+      }),
+    }),
+    getCatalogFeed: build.query<
+      CatalogFeed,
+      { serverUuid: UUID; catalogId: string; url?: string; q?: string }
+    >({
+      query: ({ serverUuid, catalogId, url, q }) => ({
+        url: `/catalogs/${encodeURIComponent(catalogId)}/feed`,
+        serverUuid,
+        params: { ...(q ? { q } : url ? { url } : {}) },
+        timeout: CATALOG_FEED_TIMEOUT_MS,
+        tracksConnection: false,
+      }),
+    }),
+    importFromCatalog: build.mutation<
+      BookWithRelations,
+      { serverUuid: UUID; catalogId: string; url: string }
+    >({
+      query: ({ serverUuid, catalogId, url }) => ({
+        url: `/catalogs/${encodeURIComponent(catalogId)}/import`,
+        serverUuid,
+        method: "POST",
+        body: { url },
+        timeout: CATALOG_IMPORT_TIMEOUT_MS,
+        tracksConnection: false,
+      }),
+    }),
   }),
 })
 
-export const { useListBooksQuery, useLazyGetBookQuery } = serverApi
+export const {
+  useListBooksQuery,
+  useLazyGetBookQuery,
+  useGetCatalogFeedQuery,
+  useImportFromCatalogMutation,
+} = serverApi
 
 export function getDownloadUrl(
   baseUrl: string,

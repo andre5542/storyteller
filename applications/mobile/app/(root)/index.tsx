@@ -24,6 +24,7 @@ import { Menu } from "@/components/ui/menu"
 import { Text } from "@/components/ui/text"
 import { type BookWithRelations } from "@/database/books"
 import { type Collection } from "@/database/collections"
+import { useCatalogServer } from "@/hooks/useCatalogServer"
 import { useIsFocused } from "@/hooks/useIsFocused"
 import { preloadLibraryPrefs } from "@/hooks/useLibraryPrefs"
 import { useListAllServerBooks } from "@/hooks/useListAllServerBooks"
@@ -66,6 +67,7 @@ async function pickBookFile() {
 
 export default function Home() {
   const router = useRouter()
+  const catalogServer = useCatalogServer()
   const dispatch = useAppDispatch()
 
   const { isLoading, refetch } = useListAllServerBooks()
@@ -162,6 +164,23 @@ export default function Home() {
                 if (uri) dispatch(bookImported({ url: uri, from: "home" }))
               },
             },
+            ...(catalogServer
+              ? [
+                  {
+                    id: "browse-catalog",
+                    title: `Browse ${catalogServer.catalog.title}`,
+                    onPress: () =>
+                      router.push({
+                        pathname: "/catalog",
+                        params: {
+                          serverUuid: catalogServer.serverUuid,
+                          catalogId: catalogServer.catalog.id,
+                          title: catalogServer.catalog.title,
+                        },
+                      }),
+                  },
+                ]
+              : []),
             {
               id: "library",
               title: "Library",
