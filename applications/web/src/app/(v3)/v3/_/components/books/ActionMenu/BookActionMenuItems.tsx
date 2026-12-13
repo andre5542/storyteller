@@ -296,20 +296,35 @@ export function useBookActionItems({
     t,
   ])
 
+  // Fork addition: two books that both have an audiobook can be merged too.
+  // The audiobook of the book with the text stays the main one and the other
+  // becomes an extra audio version.
+  const mergesAudioVersions = useMemo(
+    () =>
+      books.length === 2 &&
+      books.every((b) => b.audiobook) &&
+      books.filter((b) => b.ebook).length <= 1 &&
+      books.filter((b) => b.readaloud).length <= 1,
+    [books],
+  )
+
   const canMerge = useMemo(() => {
     return (
       mode === "bulk" &&
       books.length === 2 &&
-      books.some((b) => b.audiobook) &&
-      books.some((b) => b.ebook)
+      ((books.some((b) => b.audiobook) && books.some((b) => b.ebook)) ||
+        mergesAudioVersions)
     )
-  }, [books, mode])
+  }, [books, mode, mergesAudioVersions])
 
   const handleMerge = useCallback(async () => {
     if (!canMerge) return
 
-    const ebookBook = books.find((b) => b.ebook)
-    const audiobookBook = books.find((b) => b.audiobook)
+    const ebookBook =
+      books.find((b) => b.readaloud) ?? books.find((b) => b.ebook) ?? books[0]
+    const audiobookBook = mergesAudioVersions
+      ? ebookBook
+      : books.find((b) => b.audiobook)
     if (!ebookBook || !audiobookBook) return
 
     const allCreators = [
@@ -366,6 +381,7 @@ export function useBookActionItems({
             }),
         },
         from: bookUuids,
+        ...(mergesAudioVersions && { primaryAudiobookFrom: ebookBook.uuid }),
       }).unwrap()
       toast.success(t("mergeSuccess"))
     } catch (error) {
@@ -381,6 +397,7 @@ export function useBookActionItems({
     mergeBooks,
     currentUser,
     bookUuids,
+    mergesAudioVersions,
     t,
   ])
 
@@ -424,7 +441,9 @@ export function useBookActionItems({
             target2: books[1]!.title,
           })
         : t("merge"),
-    description: t("mergeDescription"),
+    description: mergesAudioVersions
+      ? "Both books have an audiobook. The one from the book with the text stays the main audiobook, and the other is kept as an extra audio version you can label and pick in the app."
+      : t("mergeDescription"),
     confirmLabel: t("merge"),
     variant: "destructive",
   })

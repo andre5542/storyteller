@@ -163,6 +163,14 @@ const TABLES = {
   migration: { exclude: "server-internal" },
   eventLog: { exclude: "the event log itself" },
   positionUpdateLog: { exclude: "server-side diagnostic log, not synced" },
+  audiobookVersion: {
+    exclude:
+      "fork table; the routes that change it touch the book, which logs a book update",
+  },
+  audiobookPrimaryInfo: {
+    exclude:
+      "fork table; the routes that change it touch the book, which logs a book update",
+  },
   bookAccessView: { exclude: "view; book_access is the materialization" },
   position: { exclude: "not part of the v3 API" },
   progressionHistory: { exclude: "server-internal history, not synced" },

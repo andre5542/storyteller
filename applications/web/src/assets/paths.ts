@@ -138,6 +138,20 @@ export function getInternalAudioDirectory(book: Book) {
   return join(getInternalBookDirectory(book), "audio")
 }
 
+/**
+ * Where an extra audio version of a book keeps its files. It sits under the
+ * book's ".storyteller" folder, which the library scanner skips, so the
+ * scanner never mistakes it for the book's own audiobook.
+ */
+export function getAudiobookVersionDirectory(book: Book, versionUuid: string) {
+  return join(
+    getInternalBookDirectory(book),
+    ".storyteller",
+    "audio-versions",
+    versionUuid,
+  )
+}
+
 export function getInternalOriginalAudioFilepath(book: Book, filename = "") {
   return join(getInternalAudioDirectory(book), filename)
 }

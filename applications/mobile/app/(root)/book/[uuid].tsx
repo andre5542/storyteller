@@ -13,6 +13,7 @@ import {
 import { Fragment, useState } from "react"
 import { RefreshControl, ScrollView, View } from "react-native"
 
+import { AudioVersionPicker } from "@/components/AudioVersionPicker"
 import { BackButton } from "@/components/BackButton"
 import BookDescription from "@/components/BookDescription"
 import { BookThumbnailImage } from "@/components/BookThumbnail"
@@ -400,6 +401,13 @@ export default function BookDetailsScreen() {
                 </Group>
               </Stack>
             </Group>
+            {availableFormats.includes("audiobook") && (
+              <AudioVersionPicker
+                bookUuid={book.uuid}
+                serverUuid={book.serverUuid}
+                audiobookDownloaded={downloadedFormats.includes("audiobook")}
+              />
+            )}
             {!book.serverUuid &&
               !!servers?.length &&
               downloadedFormats.length > 0 && (

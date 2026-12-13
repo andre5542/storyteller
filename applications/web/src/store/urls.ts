@@ -1,8 +1,11 @@
 export function getDownloadUrl(
   bookUuid: string,
   format: "readaloud" | "audiobook" | "ebook",
+  // Fork addition: one of the book's audio versions
+  audiobookUuid?: string,
 ) {
   const searchParams = new URLSearchParams({ format })
+  if (audiobookUuid) searchParams.set("audiobook", audiobookUuid)
   return `/api/v2/books/${bookUuid}/files?${searchParams.toString()}`
 }
 

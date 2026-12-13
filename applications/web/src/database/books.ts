@@ -30,6 +30,7 @@ import { type ShelfFilter } from "@/shelves"
 import { type BookSort, type SortField } from "@/sort"
 import type { UUID } from "@/uuid"
 
+import { buildAudiobookList } from "./audiobookVersions"
 import { db } from "./connection"
 import { type NewCreator } from "./creators"
 import {
@@ -816,6 +817,27 @@ export function booksQuery(userId?: UUID, options?: BooksQueryOptions) {
       ).as("audiobook"),
       jsonObjectFrom(
         eb
+          .selectFrom("audiobookPrimaryInfo")
+          .select(["audiobookPrimaryInfo.label", "audiobookPrimaryInfo.kind"])
+          .whereRef("audiobookPrimaryInfo.bookUuid", "=", "book.uuid"),
+      ).as("audiobookPrimaryInfo"),
+      jsonArrayFrom(
+        eb
+          .selectFrom("audiobookVersion")
+          .select([
+            "audiobookVersion.uuid",
+            "audiobookVersion.label",
+            "audiobookVersion.kind",
+            "audiobookVersion.duration",
+            "audiobookVersion.fileSize",
+            "audiobookVersion.createdAt",
+          ])
+          .whereRef("audiobookVersion.bookUuid", "=", "book.uuid")
+          .orderBy("audiobookVersion.createdAt", "asc")
+          .orderBy("audiobookVersion.uuid", "asc"),
+      ).as("audiobookVersions"),
+      jsonObjectFrom(
+        eb
           .selectFrom("readaloud")
           .select((eb) => [
             "readaloud.uuid",
@@ -902,7 +924,22 @@ export async function hydrateBooks(
 
   // need to do this bc the uuids are in the correct order
   const byUuid = new Map(rows.map((row) => [row.uuid, row]))
-  return uuids.flatMap((uuid) => byUuid.get(uuid) ?? [])
+  return uuids.flatMap((uuid) => {
+    const row = byUuid.get(uuid)
+    if (!row) return []
+    // Fork addition: every audio version, main audiobook first.
+    const { audiobookPrimaryInfo, audiobookVersions, ...book } = row
+    return [
+      {
+        ...book,
+        audiobooks: buildAudiobookList(
+          book.audiobook,
+          audiobookPrimaryInfo,
+          audiobookVersions,
+        ),
+      },
+    ]
+  })
 }
 
 export async function getAlignedReadaloudBooks(userId?: UUID) {

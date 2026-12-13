@@ -280,16 +280,6 @@ export const {
   useImportFromCatalogMutation,
 } = serverApi
 
-export function getDownloadUrl(
-  baseUrl: string,
-  bookUuid: string,
-  format: "readaloud" | "audiobook" | "ebook",
-) {
-  const url = new URL(`/api/v2/books/${bookUuid}/files`, baseUrl)
-  url.searchParams.append("format", format)
-  return url.toString()
-}
-
 export const COVER_SIZES = {
   text: { width: 232, height: 352 },
   audio: { width: 232, height: 232 },

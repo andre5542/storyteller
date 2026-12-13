@@ -118,6 +118,12 @@ export interface BookPreferences {
     mode: "audio" | "text"
     scope: "chapter" | "book"
   }
+  /**
+   * Which of the server's audio versions to download for this book.
+   * Unset or null means the server's main audiobook, which is also all
+   * that servers without audio versions offer.
+   */
+  audiobookVersion?: string | null
 }
 
 export type CustomFont = {

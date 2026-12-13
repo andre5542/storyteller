@@ -13,6 +13,7 @@ import { Epub } from "@storyteller/epub"
 import { scratchPath } from "@storyteller/fs"
 import { MediaType } from "@storyteller/media-types"
 
+import { getAudiobookVersionFilepath } from "@/assets/audiobookVersions"
 import { getAudiobookTracks } from "@/assets/audiobooks.ts"
 import { getExtractedCover } from "@/assets/covers"
 import { computeFileHash } from "@/assets/fs"
@@ -24,6 +25,7 @@ import {
   markFormatMissing,
 } from "@/database/books"
 import { logger } from "@/logging"
+import { type UUID } from "@/uuid"
 
 type Params = Promise<{
   bookId: string
@@ -63,8 +65,10 @@ async function getFilepath(
   book: BookWithRelations,
   format: Exclude<Format, "audiobook-rpf">,
   rpf: boolean,
+  // Fork addition: the folder and id of an extra audio version
+  version?: { directory: string; uuid: string },
 ) {
-  const filepath = book[format]?.filepath
+  const filepath = version?.directory ?? book[format]?.filepath
 
   if (!filepath) return null
 
@@ -80,7 +84,10 @@ async function getFilepath(
     return join(filepath, audioFiles[0])
   }
 
-  const zipFilepath = scratchPath("storyteller-downloads", `${book.uuid}.zip`)
+  const zipFilepath = scratchPath(
+    "storyteller-downloads",
+    `${version ? `${book.uuid}-${version.uuid}` : book.uuid}.zip`,
+  )
   await mkdir(dirname(zipFilepath), { recursive: true })
 
   // eslint-disable-next-line @typescript-eslint/no-invalid-void-type
@@ -184,7 +191,9 @@ async function getFilepath(
  * @summary Get files for a book
  * @desc The format query param should be specified as one of 'readaloud',
  *       'audiobook', or 'ebook'. This endpoint supports resumable downloads via
- *       HTTP Accept-Ranges headers.
+ *       HTTP Accept-Ranges headers. The optional audiobook query param picks
+ *       one of the book's audio versions by uuid (see the book's audiobooks
+ *       list); without it the main audiobook is sent.
  */
 export const GET = withHasPermission<Params>("bookRead", {
   allowBasicAuth: true,
@@ -208,7 +217,34 @@ export const GET = withHasPermission<Params>("bookRead", {
     "format",
   ) as Format | null
 
-  const format = determineFormat(book, optionalFormat)
+  // Fork addition: pick one of the book's audio versions by uuid.
+  const requestedAudiobook = request.nextUrl.searchParams.get("audiobook")
+  let version: { directory: string; uuid: string } | undefined
+  if (requestedAudiobook && requestedAudiobook !== book.audiobook?.uuid) {
+    if (
+      optionalFormat &&
+      optionalFormat !== "audiobook" &&
+      optionalFormat !== "audiobook-rpf"
+    ) {
+      return Response.json(
+        { message: "The audiobook param only applies to audiobook downloads" },
+        { status: 400 },
+      )
+    }
+    const directory = await getAudiobookVersionFilepath(
+      book,
+      requestedAudiobook as UUID,
+    )
+    if (!directory) {
+      return Response.json(
+        { message: `Could not find audiobook ${requestedAudiobook}` },
+        { status: 404 },
+      )
+    }
+    version = { directory, uuid: requestedAudiobook }
+  }
+
+  const format = version ? "audiobook" : determineFormat(book, optionalFormat)
   if (!format) {
     return Response.json(
       { message: `Book with id ${bookId} has no valid formats` },
@@ -230,9 +266,9 @@ export const GET = withHasPermission<Params>("bookRead", {
 
   let filepath: string | null
   try {
-    filepath = await getFilepath(book, format, rpf)
+    filepath = await getFilepath(book, format, rpf, version)
   } catch {
-    after(() => markFormatMissing(bookUuid, format))
+    if (!version) after(() => markFormatMissing(bookUuid, format))
 
     return Response.json(
       { message: `Could not open ${format} for book with id ${bookId}` },
@@ -252,7 +288,7 @@ export const GET = withHasPermission<Params>("bookRead", {
   try {
     file = stack.use(await open(filepath))
   } catch {
-    after(() => markFormatMissing(bookUuid, format))
+    if (!version) after(() => markFormatMissing(bookUuid, format))
 
     return Response.json(
       { message: `Could not open ${format} for book with id ${bookId}` },

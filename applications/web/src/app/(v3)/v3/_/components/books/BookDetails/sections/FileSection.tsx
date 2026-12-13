@@ -18,6 +18,7 @@ import {
   DropdownMenuTrigger,
 } from "@v3/_/components/ui/dropdown-menu"
 
+import { AudiobookVersionsList } from "@/app/(v3)/v3/_/components/books/BookDetails/AudiobookVersionsList"
 import { EditAssetDirDialog } from "@/app/(v3)/v3/_/components/books/BookDetails/EditAssetDirDialog"
 import { EditIdentifiersDialog } from "@/app/(v3)/v3/_/components/books/BookDetails/EditIdentifiersDialog"
 import { ReplaceFileDialog } from "@/app/(v3)/v3/_/components/books/BookDetails/ReplaceFileDialog"
@@ -648,6 +649,8 @@ export function FileSection({
             }}
           />
         ))}
+
+        <AudiobookVersionsList book={book} />
 
         {canEdit && assetFolder && (
           <div className="flex flex-col gap-0.5 text-xs">

@@ -4,11 +4,17 @@ import { activateKeepAwakeAsync, deactivateKeepAwake } from "expo-keep-awake"
 import * as SecureStore from "expo-secure-store"
 import { sql } from "kysely"
 
+import { getBookPreferences } from "@/database/bookPreferences"
 import { getBook, removeBookDownloads } from "@/database/books"
 import { db, rawDb } from "@/database/db"
 import { PLACEHOLDER_POSITION_TIMESTAMP } from "@/database/positions"
 import { getServer } from "@/database/servers"
 import { describeError } from "@/describeError"
+import {
+  audiobookVersionToRequest,
+  serverAudiobooks,
+} from "@/lib/audiobookVersions"
+import { getDownloadUrl } from "@/lib/downloadUrl"
 import { routeServerUrl } from "@/lib/serverRoute"
 import { logger } from "@/logger"
 import { beginTransfer, endTransfer } from "@/modules/keepalive"
@@ -25,12 +31,12 @@ import type {
   ReadiumLocator,
 } from "@/modules/readium/src/Readium.types"
 import { localApi } from "@/store/localApi"
+import { serverApi } from "@/store/serverApi"
 import {
   deleteLocalBookFiles,
   getLocalBookArchiveUrl,
   getLocalBookExtractedUrl,
 } from "@/store/persistence/files"
-import { getDownloadUrl } from "@/store/serverApi"
 import { transferFeedbackSlice } from "@/store/slices/transferFeedbackSlice"
 import { randomUUID } from "@/uuid"
 
@@ -138,8 +144,24 @@ startAppListening({
         },
         250,
       )
+      const audiobookVersion =
+        format === "audiobook"
+          ? audiobookVersionToRequest(
+              serverAudiobooks(
+                serverApi.endpoints.listBooks
+                  .select({ serverUuid: server.uuid })(listenerApi.getState())
+                  .data?.find((serverBook) => serverBook.uuid === bookUuid),
+              ),
+              (await getBookPreferences(bookUuid)).audiobookVersion,
+            )
+          : null
       const download = FileSystem.createDownloadResumable(
-        getDownloadUrl(routeServerUrl(server.baseUrl), bookUuid, format),
+        getDownloadUrl(
+          routeServerUrl(server.baseUrl),
+          bookUuid,
+          format,
+          audiobookVersion,
+        ),
         localBookArchiveUri,
         {
           headers: {
