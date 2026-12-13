@@ -4,7 +4,11 @@ import { getBook } from "@/database/books"
 import { getPreference } from "@/database/preferences"
 import { type PositionSyncPreferences } from "@/database/preferencesTypes"
 import { getBookPosition, getDownloadedPositions } from "@/database/positions"
-import { getDirtyStatuses, setBookStatusClean } from "@/database/statuses"
+import {
+  getDirtyStatuses,
+  isNoStatus,
+  setBookStatusClean,
+} from "@/database/statuses"
 import { logger } from "@/logger"
 import { areLocatorsEqual } from "@/modules/readium"
 import { type ReadiumLocator } from "@/modules/readium/src/Readium.types"
@@ -580,15 +584,18 @@ export async function syncPositions(dispatch: AppDispatch) {
         ),
       ).unwrap()
 
-      const serverStatus = serverStatuses.find((s) => status.name === s.name)
-      if (!serverStatus) continue
+      const clearing = isNoStatus(status)
+      const serverStatus = clearing
+        ? null
+        : serverStatuses.find((s) => status.name === s.name)
+      if (serverStatus === undefined) continue
 
       await dispatch(
         serverApi.endpoints.updateStatus.initiate(
           {
             bookUuid: book.uuid,
             serverUuid: book.serverUuid,
-            statusUuid: serverStatus.uuid,
+            statusUuid: serverStatus?.uuid ?? null,
           },
           { track: false },
         ),
@@ -598,8 +605,23 @@ export async function syncPositions(dispatch: AppDispatch) {
     } catch (e) {
       logger.debug(`Failed to call updateStatus`)
       logger.debug(e)
+      // Servers before v3 can't clear a status and answer with an error.
+      // Stop retrying; the next library sync puts back the server's status.
+      if (isNoStatus(status) && isHttpErrorResponse(e)) {
+        await setBookStatusClean(book.uuid)
+      }
     }
   }
+}
+
+/** The server answered with an HTTP error, as opposed to being unreachable. */
+function isHttpErrorResponse(error: unknown) {
+  return (
+    typeof error === "object" &&
+    error !== null &&
+    "status" in error &&
+    typeof error.status === "number"
+  )
 }
 
 let syncInFlight: Promise<void> | null = null

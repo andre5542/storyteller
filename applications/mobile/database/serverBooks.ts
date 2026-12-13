@@ -23,6 +23,7 @@ import { db } from "./db"
 import { type NewPosition } from "./positions"
 import { type DB } from "./schema"
 import { type NewSeries } from "./series"
+import { NO_STATUS_NAME } from "./statuses"
 import { type NewTag } from "./tags"
 
 // Where a local import saves its cover (store/persistence/files.ts), relative
@@ -110,7 +111,7 @@ export async function upsertServerBooks(
     const bookToTagRecords: NewBookToTag[] = []
 
     for (const serverBook of serverBooks) {
-      const statusName = serverBook.status?.name ?? "To read"
+      const statusName = serverBook.status?.name ?? NO_STATUS_NAME
       const statusUuid = statusMap.get(statusName) ?? defaultStatus.uuid
 
       booksToInsert.push({
@@ -612,7 +613,7 @@ export async function createBookFromServer(
       (await tr
         .selectFrom("status")
         .select("uuid")
-        .where("name", "=", serverBook.status?.name ?? "To read")
+        .where("name", "=", serverBook.status?.name ?? NO_STATUS_NAME)
         .executeTakeFirst()) ??
       (await tr
         .selectFrom("status")

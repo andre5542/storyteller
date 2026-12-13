@@ -4,6 +4,7 @@ import { memo } from "react"
 import { Pressable, View, useWindowDimensions } from "react-native"
 
 import { type BookWithRelations } from "@/database/books"
+import { isNoStatus } from "@/database/statuses"
 import { useBookMenuActions } from "@/hooks/useBookMenuActions"
 import { featuredSeries, isDownloaded } from "@/lib/library"
 
@@ -51,7 +52,10 @@ function BookRowComponent({ book }: { book: BookWithRelations }) {
   const byline = [book.authors.map((a) => a.name).join(", "), series]
     .filter(Boolean)
     .join(" · ")
-  const details = [book.status?.name, isDownloaded(book) && "On device"]
+  const details = [
+    !isNoStatus(book.status) && book.status?.name,
+    isDownloaded(book) && "On device",
+  ]
     .filter(Boolean)
     .join(" · ")
 

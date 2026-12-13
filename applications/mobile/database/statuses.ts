@@ -7,6 +7,16 @@ import { type DB } from "./schema"
 
 export type Status = Selectable<DB["status"]>
 
+/**
+ * The local stand-in for "no reading status" on the server. It syncs as a
+ * null status and is listed after the server's statuses, as on the web.
+ */
+export const NO_STATUS_NAME = "None"
+
+export function isNoStatus(status: { name: string } | null | undefined) {
+  return status?.name === NO_STATUS_NAME
+}
+
 export function getStatus(uuid: UUID) {
   return db
     .selectFrom("status")
@@ -22,8 +32,12 @@ export function getStatusByName(name: string) {
     .executeTakeFirstOrThrow()
 }
 
-export function getStatuses() {
-  return db.selectFrom("status").selectAll().execute()
+export async function getStatuses() {
+  const statuses = await db.selectFrom("status").selectAll().execute()
+  return [
+    ...statuses.filter((status) => !isNoStatus(status)),
+    ...statuses.filter(isNoStatus),
+  ]
 }
 
 export function getDirtyStatuses() {
