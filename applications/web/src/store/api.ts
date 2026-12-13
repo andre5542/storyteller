@@ -76,6 +76,7 @@ import {
   type NewSeriesRelation,
   type Series,
 } from "@/database/series"
+import { type ServerDetails } from "@/database/servers"
 import {
   type Epub2ImportStrategy,
   type ImportMode,
@@ -341,6 +342,9 @@ export const api = createApi({
         method: "DELETE",
       }),
       invalidatesTags: () => ["ApiTokens"],
+    }),
+    getServerDetails: build.query<ServerDetails, void>({
+      query: () => "/server/details",
     }),
     getServerCapabilities: build.query<ServerCapabilities, void>({
       query: () => "/server/capabilities",
@@ -2865,6 +2869,7 @@ export const {
   useGetGpuBuildWarningQuery,
   useGetMaxUploadChunkSizeQuery,
   useGetServerCapabilitiesQuery,
+  useGetServerDetailsQuery,
   useTestCtcServerMutation,
   useLazyListCollectionsQuery,
   useLazyListCreatorsQuery,

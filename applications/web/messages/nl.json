@@ -1044,6 +1044,13 @@
             "channelEdgeDescription": "Elke release, inclusief alpha- en experimentele builds.",
             "channelSaveFailed": "Kon het updatekanaal niet opslaan",
             "checkNow": "Zoeken naar updates…"
+          },
+          "version": {
+            "title": "Serverversie",
+            "version": "Versie",
+            "commit": "Commit",
+            "buildDate": "Gebouwd",
+            "unknown": "Niet vastgelegd"
           }
         }
       },

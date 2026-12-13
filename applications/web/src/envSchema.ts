@@ -200,6 +200,10 @@ export const internalServerEnvVars = {
     .string()
     .optional()
     .describe("The Git commit tag of the Storyteller instance."),
+  STORYTELLER_BUILD_DATE: z
+    .string()
+    .optional()
+    .describe("When this Storyteller image was built (ISO 8601, UTC)."),
   ENABLE_REACT_SCAN: z
     .stringbool()
     .optional()

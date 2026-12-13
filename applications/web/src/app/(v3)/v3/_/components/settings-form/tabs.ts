@@ -46,6 +46,7 @@ export const SETTINGS_SECTIONS = [
   { id: "email", page: "server", key: "email" },
   { id: "opds", page: "server", key: "opds" },
   { id: "updates", page: "server", key: "updates", platform: "desktop" },
+  { id: "version", page: "server", key: "version" },
   { id: "invites", page: "users", key: "users-invites" },
   { id: "usersList", page: "users", key: "users-list" },
   {

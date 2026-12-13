@@ -598,6 +598,25 @@ export async function chooseNavHref(epub: Epub): Promise<string> {
   return candidate
 }
 
+/**
+ * EPUB 2 books may already use the id "nav" for an ordinary item (often a
+ * contents page), so pick the first id that isn't taken.
+ */
+export async function chooseNavId(epub: Epub): Promise<string> {
+  const manifest = await epub.getManifest()
+  const existingIds = new Set(Object.values(manifest).map((item) => item.id))
+
+  let candidate = "nav"
+  let i = 1
+
+  while (existingIds.has(candidate)) {
+    candidate = `nav${i}`
+    i++
+  }
+
+  return candidate
+}
+
 export async function removeNcx(epub: Epub): Promise<void> {
   const manifest = await epub.getManifest()
 

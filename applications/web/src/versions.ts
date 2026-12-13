@@ -11,6 +11,23 @@ export function getCurrentVersion() {
   return version
 }
 
+export type BuildInfo = {
+  version: string
+  commit: string | null
+  buildDate: string | null
+}
+
+// Fork images are tagged "fork-<short sha>" at build time, so the commit
+// can be read back from the same variable as the version.
+export function getBuildInfo(): BuildInfo {
+  const commit = env.CI_COMMIT_TAG?.match(/^fork-([0-9a-f]+)$/i)?.[1] ?? null
+  return {
+    version: getCurrentVersion(),
+    commit,
+    buildDate: env.STORYTELLER_BUILD_DATE || null,
+  }
+}
+
 export const BETA_TAGS = [
   "rc",
   "beta",

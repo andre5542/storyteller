@@ -61,6 +61,10 @@ import {
   down as positionSyncFollowServerDown,
   up as positionSyncFollowServerUp,
 } from "./1796342400000_position_sync_follow_server"
+import {
+  down as dedupeBookRelationsDown,
+  up as dedupeBookRelationsUp,
+} from "./1796428800000_dedupe_book_relations"
 
 export const migrations = {
   "1757893743063_init": {
@@ -128,5 +132,9 @@ export const migrations = {
   "1796342400000_position_sync_follow_server": {
     up: positionSyncFollowServerUp,
     down: positionSyncFollowServerDown,
+  },
+  "1796428800000_dedupe_book_relations": {
+    up: dedupeBookRelationsUp,
+    down: dedupeBookRelationsDown,
   },
 }

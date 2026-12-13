@@ -40,6 +40,57 @@ export type ReadaloudUpdate = Updateable<DB["readaloud"]>
 
 export type BookUpdate = Updateable<DB["book"]>
 
+async function findOrCreateLocalCreator(creator: NewCreator) {
+  const existing = await db
+    .selectFrom("creator")
+    .select("uuid")
+    .where("name", "=", creator.name)
+    .where("serverUuid", "is", null)
+    .orderBy("createdAt")
+    .executeTakeFirst()
+  if (existing) return existing.uuid
+
+  await db
+    .insertInto("creator")
+    .values({ uuid: creator.uuid, name: creator.name, fileAs: creator.fileAs })
+    .execute()
+  return creator.uuid
+}
+
+async function findOrCreateLocalSeries(series: NewSeries) {
+  const existing = await db
+    .selectFrom("series")
+    .select("uuid")
+    .where("name", "=", series.name)
+    .where("serverUuid", "is", null)
+    .orderBy("createdAt")
+    .executeTakeFirst()
+  if (existing) return existing.uuid
+
+  await db
+    .insertInto("series")
+    .values({ uuid: series.uuid, name: series.name })
+    .execute()
+  return series.uuid
+}
+
+async function findOrCreateLocalTag(tag: NewTag) {
+  const existing = await db
+    .selectFrom("tag")
+    .select("uuid")
+    .where("name", "=", tag.name)
+    .where("serverUuid", "is", null)
+    .orderBy("createdAt")
+    .executeTakeFirst()
+  if (existing) return existing.uuid
+
+  await db
+    .insertInto("tag")
+    .values({ uuid: tag.uuid, name: tag.name })
+    .execute()
+  return tag.uuid
+}
+
 export async function createBook(
   book: NewBook,
   relations?: {
@@ -86,101 +137,69 @@ export async function createBook(
       .execute()
   }
 
+  // Each import used to add its own creator, series and tag rows, then link
+  // the book to every row with a matching name, including other imports'
+  // rows and other servers'. A book then listed its author once per earlier
+  // import. Reuse one phone-only row per name and link it once.
   if (relations?.creators?.length) {
-    await db
-      .insertInto("creator")
-      .values(
-        relations.creators.map((creator) => ({
-          uuid: creator.uuid,
-          name: creator.name,
-          fileAs: creator.fileAs,
-        })),
-      )
-      .execute()
-
-    const creators = await db
-      .selectFrom("creator")
-      .select(["uuid", "name"])
-      .where(
-        "name",
-        "in",
-        relations.creators.map((creator) => creator.name),
-      )
-      .execute()
+    const links = new Map<string, NewBookToCreator>()
+    for (const creator of relations.creators) {
+      const creatorUuid = await findOrCreateLocalCreator(creator)
+      const role = creator.role ?? "aut"
+      const key = `${creatorUuid}\u0000${role}`
+      if (links.has(key)) continue
+      links.set(key, {
+        uuid: randomUUID(),
+        bookUuid: book.uuid,
+        creatorUuid,
+        role,
+      })
+    }
 
     await db
       .insertInto("bookToCreator")
-      .values(
-        creators.map((creator) => ({
-          uuid: randomUUID(),
-          bookUuid: book.uuid,
-          creatorUuid: creator.uuid,
-          role:
-            relations.creators?.find((c) => c.name === creator.name)?.role ??
-            "aut",
-        })),
-      )
+      .values([...links.values()])
+      .onConflict((oc) => oc.doNothing())
       .execute()
   }
 
   if (relations?.series?.length) {
-    await db
-      .insertInto("series")
-      .values(
-        relations.series.map((s) => ({
-          uuid: s.uuid,
-          name: s.name,
-        })),
-      )
-      .execute()
-
-    const series = await db
-      .selectFrom("series")
-      .select(["uuid", "name"])
-      .where(
-        "name",
-        "in",
-        relations.series.map((series) => series.name),
-      )
-      .execute()
+    const links = new Map<UUID, NewBookToSeries>()
+    for (const series of relations.series) {
+      const seriesUuid = await findOrCreateLocalSeries(series)
+      if (links.has(seriesUuid)) continue
+      links.set(seriesUuid, {
+        uuid: randomUUID(),
+        bookUuid: book.uuid,
+        seriesUuid,
+        featured: links.size === 0 ? "true" : "false",
+        position: series.position ?? null,
+      })
+    }
 
     await db
       .insertInto("bookToSeries")
-      .values(
-        series.map((series, index) => ({
-          uuid: randomUUID(),
-          bookUuid: book.uuid,
-          seriesUuid: series.uuid,
-          featured: index === 0 ? "true" : "false",
-          position: relations.series?.find((s) => s.name === series.name)
-            ?.position,
-        })),
-      )
+      .values([...links.values()])
+      .onConflict((oc) => oc.doNothing())
       .execute()
   }
 
   if (relations?.tags?.length) {
-    await db.insertInto("tag").values(relations.tags).execute()
-
-    const tags = await db
-      .selectFrom("tag")
-      .select(["uuid"])
-      .where(
-        "name",
-        "in",
-        relations.tags.map((tag) => tag.name),
-      )
-      .execute()
+    const tagUuids = new Set<UUID>()
+    for (const tag of relations.tags) {
+      tagUuids.add(await findOrCreateLocalTag(tag))
+    }
 
     await db
       .insertInto("bookToTag")
       .values(
-        tags.map((tag) => ({
+        [...tagUuids].map((tagUuid) => ({
           uuid: randomUUID(),
           bookUuid: book.uuid,
-          tagUuid: tag.uuid,
+          tagUuid,
         })),
       )
+      .onConflict((oc) => oc.doNothing())
       .execute()
   }
 
