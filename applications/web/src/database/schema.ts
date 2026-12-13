@@ -103,6 +103,24 @@ export interface Audiobook {
   uuid: Generated<import("@/uuid").UUID>
 }
 
+export interface AudiobookPrimaryInfo {
+  bookUuid: import("@/uuid").UUID
+  kind: "narrated" | "tts" | null
+  label: string | null
+  updatedAt: Generated<string>
+}
+
+export interface AudiobookVersion {
+  bookUuid: import("@/uuid").UUID
+  createdAt: Generated<string>
+  duration: number | null
+  fileSize: number | null
+  kind: "narrated" | "tts" | null
+  label: string | null
+  updatedAt: Generated<string>
+  uuid: Generated<import("@/uuid").UUID>
+}
+
 export interface Book {
   alignedAt: string | null
   alignedByStorytellerVersion: string | null
@@ -719,6 +737,8 @@ export interface DB {
   alignmentReport: AlignmentReport
   apiToken: ApiToken
   audiobook: Audiobook
+  audiobookPrimaryInfo: AudiobookPrimaryInfo
+  audiobookVersion: AudiobookVersion
   book: Book
   bookAccess: BookAccess
   bookAccessView: BookAccessView

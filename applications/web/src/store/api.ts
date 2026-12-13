@@ -38,6 +38,10 @@ import { type ChapterAudio } from "@/chapterAudio"
 import { type ApiTokenCreate } from "@/database/apiTokenTypes"
 import { type ApiTokenSummary } from "@/database/apiTokens"
 import {
+  type AudiobookKind,
+  type AudiobookListEntry,
+} from "@/database/audiobookVersions"
+import {
   type BookRelationsUpdate,
   type BookUpdate,
   type BookWithRelations,
@@ -612,6 +616,38 @@ export const api = createApi({
         { type: "Books", id: uuid },
       ],
     }),
+    updateAudiobookVersion: build.mutation<
+      AudiobookListEntry[],
+      {
+        bookUuid: UUID
+        audiobookUuid: UUID
+        label?: string | null
+        kind?: AudiobookKind | null
+      }
+    >({
+      query: ({ bookUuid, audiobookUuid, ...body }) => ({
+        url: `/books/${bookUuid}/audiobooks/${audiobookUuid}`,
+        method: "PATCH",
+        body,
+      }),
+      invalidatesTags: (_result, _error, { bookUuid }) => [
+        "Books",
+        { type: "Books", id: bookUuid },
+      ],
+    }),
+    deleteAudiobookVersion: build.mutation<
+      null,
+      { bookUuid: UUID; audiobookUuid: UUID }
+    >({
+      query: ({ bookUuid, audiobookUuid }) => ({
+        url: `/books/${bookUuid}/audiobooks/${audiobookUuid}`,
+        method: "DELETE",
+      }),
+      invalidatesTags: (_result, _error, { bookUuid }) => [
+        "Books",
+        { type: "Books", id: bookUuid },
+      ],
+    }),
     updateBookAssetDir: build.mutation<
       BookWithRelations,
       {
@@ -925,7 +961,12 @@ export const api = createApi({
     }),
     mergeBooks: build.mutation<
       BookWithRelations,
-      { update: BookUpdate; relations: BookRelationsUpdate; from: UUID[] }
+      {
+        update: BookUpdate
+        relations: BookRelationsUpdate
+        from: UUID[]
+        primaryAudiobookFrom?: UUID
+      }
     >({
       query: (body) => ({
         url: `/books/merge`,
@@ -2850,6 +2891,8 @@ export const {
   useDeleteBooksMutation,
   useReplaceBookAssetMutation,
   useRemoveBookAssetMutation,
+  useUpdateAudiobookVersionMutation,
+  useDeleteAudiobookVersionMutation,
   useUpdateBookAssetDirMutation,
   useRelocateToInternalMutation,
   useBulkRelocateToInternalMutation,

@@ -1757,3 +1757,22 @@ CREATE TABLE position_update_log (
 );
 CREATE INDEX idx_position_update_log_user_received ON position_update_log (user_id, received_at);
 CREATE INDEX idx_position_update_log_user_book_received ON position_update_log (user_id, book_uuid, received_at);
+CREATE TABLE audiobook_version (
+  uuid TEXT PRIMARY KEY NOT NULL DEFAULT (uuid ()),
+  book_uuid TEXT NOT NULL,
+  label TEXT,
+  kind TEXT CHECK (kind IN ('narrated', 'tts')),
+  duration REAL,
+  file_size INTEGER,
+  created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP,
+  updated_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP,
+  FOREIGN KEY (book_uuid) REFERENCES book (uuid) ON DELETE CASCADE
+);
+CREATE INDEX idx_audiobook_version_book ON audiobook_version (book_uuid, created_at);
+CREATE TABLE audiobook_primary_info (
+  book_uuid TEXT PRIMARY KEY NOT NULL,
+  label TEXT,
+  kind TEXT CHECK (kind IN ('narrated', 'tts')),
+  updated_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP,
+  FOREIGN KEY (book_uuid) REFERENCES book (uuid) ON DELETE CASCADE
+);

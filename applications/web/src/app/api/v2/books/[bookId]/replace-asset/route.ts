@@ -126,6 +126,18 @@ export const DELETE = withHasPermission<Params>("bookUpdate")(async (
   }
   const format = formatParsed.data
 
+  // Fork addition: keep the main audiobook while extra audio versions exist,
+  // so the book never has versions without a main audiobook.
+  if (format === "audiobook" && book.audiobooks.length > 1) {
+    return NextResponse.json(
+      {
+        message:
+          "Delete this book's other audio versions before removing its main audiobook",
+      },
+      { status: 409 },
+    )
+  }
+
   const filepath = await removeBookFormat(book.uuid, format)
 
   // readaloud is a storyteller artifact, always delete. reference-mode
