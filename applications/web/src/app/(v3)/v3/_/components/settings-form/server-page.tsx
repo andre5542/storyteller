@@ -8,6 +8,7 @@ import { EmailSection } from "./email-tab"
 import { ServerIdentitySection } from "./identity-tab"
 import { OpdsSection } from "./opds-tab"
 import { UploadSection } from "./upload-tab"
+import { ServerVersionSection } from "./version-section"
 
 export function ServerPage({
   maxUploadChunkSize,
@@ -24,6 +25,7 @@ export function ServerPage({
       <EmailSection />
       <OpdsSection />
       {isTauri && <UpdatesSection />}
+      <ServerVersionSection />
     </div>
   )
 }

@@ -99,6 +99,7 @@ jobs:
         run: |
           short_sha="${GITHUB_SHA::7}"
           echo "short_sha=$short_sha" >> "$GITHUB_OUTPUT"
+          echo "build_date=$(date -u +%Y-%m-%dT%H:%M:%SZ)" >> "$GITHUB_OUTPUT"
           tags="$IMAGE:$short_sha"
           if [ "$GITHUB_REF" = "refs/heads/main" ]; then
             tags="$tags,$IMAGE:latest"
@@ -123,6 +124,7 @@ jobs:
           build-args: |
             BASE_TAG=main
             CI_COMMIT_TAG=fork-${{ steps.meta.outputs.short_sha }}
+            STORYTELLER_BUILD_DATE=${{ steps.meta.outputs.build_date }}
           push: ${{ github.event_name != 'pull_request' }}
           tags: ${{ steps.meta.outputs.tags }}
           labels: |

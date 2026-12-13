@@ -1188,6 +1188,13 @@
             "channelEdgeDescription": "Every release, including alpha and experimental builds. Switching back to Stable or Beta will not downgrade you, you will need to manually install the latest stable or beta version.",
             "channelSaveFailed": "Could not save the update channel",
             "checkNow": "Check for Updates…"
+          },
+          "version": {
+            "title": "Server version",
+            "version": "Version",
+            "commit": "Commit",
+            "buildDate": "Built",
+            "unknown": "Not recorded"
           }
         }
       },

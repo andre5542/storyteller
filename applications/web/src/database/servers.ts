@@ -2,7 +2,7 @@ import { createPrivateKey, sign } from "node:crypto"
 
 import { decryptSecret } from "@/secrets"
 import { type UUID } from "@/uuid"
-import { getCurrentVersion } from "@/versions"
+import { getBuildInfo } from "@/versions"
 
 import { db } from "./connection"
 import { getSettings } from "./settings"
@@ -73,6 +73,8 @@ export type ServerInfo = PublicServerInfo & {
 
 export type ServerDetails = ServerInfo & {
   version: string
+  commit: string | null
+  buildDate: string | null
 }
 
 async function resolveIcon(
@@ -141,5 +143,5 @@ export async function getServerIcon(): Promise<ServerIconInfo | null> {
 
 export async function getServerDetails(): Promise<ServerDetails> {
   const info = await getServerInfo()
-  return { ...info, version: getCurrentVersion() }
+  return { ...info, ...getBuildInfo() }
 }
