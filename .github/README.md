@@ -15,7 +15,8 @@ server from anywhere, through a Tailscale relay built into the app. Most changes
 are in the Android app (`applications/mobile`); the server (`applications/web`)
 adds reading stats, a sync log and some fixes, listed under
 [Server changes](#server-changes). The app still works with an upstream
-Storyteller server; it just doesn't get those server features.
+Storyteller server; it just doesn't get those server features. App features that
+need this fork's server say so below.
 
 ## Tailscale relay
 
@@ -117,6 +118,17 @@ Modeled on KOReader's progress sync.
   their cover in Android Auto, on the lock screen and in the notification.
 - **Format filter** in the Library: Ebook, Audiobook and Read-aloud chips, next
   to the reading-status and On device filters.
+- **Browse Project Gutenberg** from the home screen and add its books to the
+  server. Needs this fork's server; with plain Storyteller the Browse entry is
+  hidden.
+- **Upload to server** on the page of a book imported on the phone. If the
+  server has no cover for it, the app sends the phone's. Works with plain
+  Storyteller, but plain Storyteller can save an uploaded book without the cover
+  and manifest it normally extracts, and still report success. This fork's
+  server fixes that.
+- **None reading status**, matching the server. Needs Storyteller 3 (upstream's
+  current beta) or this fork's server; older servers refuse it, so it stays on
+  the phone.
 - **Read-alouds keep their place** in the car: playback no longer jumps back to
   the start and pushes 0% to the server and e-readers.
 - **Library for big collections** (home > All books): sort by title, author,
@@ -143,9 +155,21 @@ Play Store app.
 
 ## Server changes
 
-These need the fork's server image. See
+These need the fork's server image, `ghcr.io/andre5542/storyteller`. See
 [ereader-setup's server notes](https://github.com/andre5542/ereader-setup/blob/main/docs/server.md#running-the-forks-server-image).
 
+The server follows upstream's `main` branch (the Storyteller 3 beta) and adds
+only one table to the database (the sync log), so you can switch between this
+image and upstream's Storyteller 3 image both ways. Don't switch to Storyteller
+2.14 or older: Storyteller 3 changes the database in ways 2.14 can't read back,
+such as encrypting saved passwords and API keys.
+
+- **Project Gutenberg catalog**: the server lists and searches Project Gutenberg
+  and adds a chosen book to the library. The app's Browse Project Gutenberg uses
+  it.
+- **Uploads keep their cover**: books uploaded from the app or the web get their
+  cover and manifest. Upstream can leave them out and still report success. This
+  server adds them, and reports any step that still fails.
 - **Reading stats page**: active days, current and longest streak, a 12-month
   calendar, active days per device and per format, and per-book progress, built
   from the position history.
@@ -166,6 +190,10 @@ These need the fork's server image. See
 - **No stale positions**: when a newer position can't be converted to another
   format, that format's old position is dropped instead of being served as
   current.
+- **Server version** in Settings > Server: the version, commit and build date of
+  the running image.
+- **EPUB 2 import fix**: books that already have an item with the id `nav` are
+  no longer skipped when the server upgrades them to EPUB 3.
 
 ## Install
 
