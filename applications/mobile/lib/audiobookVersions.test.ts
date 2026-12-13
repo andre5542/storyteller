@@ -5,6 +5,7 @@ import type { UUID } from "@/uuid"
 
 import {
   audiobookVersionLabel,
+  audiobookVersionToRequest,
   chosenAudiobookVersion,
   serverAudiobooks,
 } from "./audiobookVersions"
@@ -44,6 +45,18 @@ describe("chosenAudiobookVersion", () => {
     expect(chosenAudiobookVersion([main, tts], null)).toBe(main)
     expect(chosenAudiobookVersion([main, tts], "gone")).toBe(main)
     expect(chosenAudiobookVersion([], "gone")).toBeUndefined()
+  })
+})
+
+describe("audiobookVersionToRequest", () => {
+  it("asks for a saved version only while the server still lists it", () => {
+    expect(audiobookVersionToRequest([main, tts], tts.uuid)).toBe(tts.uuid)
+    // Removed on the server, or a server without audio versions
+    expect(audiobookVersionToRequest([main], tts.uuid)).toBeNull()
+    expect(audiobookVersionToRequest([], tts.uuid)).toBeNull()
+    // The main audiobook is the plain request
+    expect(audiobookVersionToRequest([main, tts], main.uuid)).toBeNull()
+    expect(audiobookVersionToRequest([main, tts], null)).toBeNull()
   })
 })
 

@@ -25,6 +25,20 @@ export function chosenAudiobookVersion(
   )
 }
 
+/**
+ * The version to ask the server for, or null for the main audiobook. A
+ * saved choice is only sent while the server still lists that version, so
+ * a version removed on the server (or a server rolled back to one without
+ * audio versions) falls back to the main audiobook instead of failing.
+ */
+export function audiobookVersionToRequest(
+  audiobooks: AudiobookListEntry[],
+  preference: string | null | undefined,
+): string | null {
+  const entry = audiobooks.find((a) => a.uuid === preference)
+  return entry && !entry.primary ? entry.uuid : null
+}
+
 function formatDuration(seconds: number) {
   const hours = Math.floor(seconds / 3600)
   const minutes = Math.round((seconds % 3600) / 60)

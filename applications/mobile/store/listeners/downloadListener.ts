@@ -10,6 +10,10 @@ import { db, rawDb } from "@/database/db"
 import { PLACEHOLDER_POSITION_TIMESTAMP } from "@/database/positions"
 import { getServer } from "@/database/servers"
 import { describeError } from "@/describeError"
+import {
+  audiobookVersionToRequest,
+  serverAudiobooks,
+} from "@/lib/audiobookVersions"
 import { getDownloadUrl } from "@/lib/downloadUrl"
 import { routeServerUrl } from "@/lib/serverRoute"
 import { logger } from "@/logger"
@@ -27,6 +31,7 @@ import type {
   ReadiumLocator,
 } from "@/modules/readium/src/Readium.types"
 import { localApi } from "@/store/localApi"
+import { serverApi } from "@/store/serverApi"
 import {
   deleteLocalBookFiles,
   getLocalBookArchiveUrl,
@@ -141,7 +146,14 @@ startAppListening({
       )
       const audiobookVersion =
         format === "audiobook"
-          ? (await getBookPreferences(bookUuid)).audiobookVersion
+          ? audiobookVersionToRequest(
+              serverAudiobooks(
+                serverApi.endpoints.listBooks
+                  .select({ serverUuid: server.uuid })(listenerApi.getState())
+                  .data?.find((serverBook) => serverBook.uuid === bookUuid),
+              ),
+              (await getBookPreferences(bookUuid)).audiobookVersion,
+            )
           : null
       const download = FileSystem.createDownloadResumable(
         getDownloadUrl(
