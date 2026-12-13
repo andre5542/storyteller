@@ -65,6 +65,10 @@ import {
   down as dedupeBookRelationsDown,
   up as dedupeBookRelationsUp,
 } from "./1796428800000_dedupe_book_relations"
+import {
+  down as addNoneStatusDown,
+  up as addNoneStatusUp,
+} from "./1796515200000_add_none_status"
 
 export const migrations = {
   "1757893743063_init": {
@@ -136,5 +140,9 @@ export const migrations = {
   "1796428800000_dedupe_book_relations": {
     up: dedupeBookRelationsUp,
     down: dedupeBookRelationsDown,
+  },
+  "1796515200000_add_none_status": {
+    up: addNoneStatusUp,
+    down: addNoneStatusDown,
   },
 }

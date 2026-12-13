@@ -223,7 +223,8 @@ export const serverApi = createApi({
     }),
     updateStatus: build.mutation<
       void,
-      { bookUuid: UUID; serverUuid: UUID; statusUuid: UUID }
+      // null clears the book's status ("None"); servers before v3 refuse it.
+      { bookUuid: UUID; serverUuid: UUID; statusUuid: UUID | null }
     >({
       query: ({ bookUuid, serverUuid, statusUuid }) => ({
         url: `/books/${bookUuid}/status`,

@@ -25,6 +25,10 @@ const { fake, alert } = vi.hoisted(() => {
       backward: string
     } | null,
     appState: "active" as "active" | "background",
+    dirtyStatuses: [] as { bookUuid: string; name: string }[],
+    statusPuts: [] as (string | null)[],
+    serverRefusesNoStatus: false,
+    cleanedStatuses: [] as string[],
   }
   const alert = vi.fn()
   return { fake, alert }
@@ -52,11 +56,19 @@ vi.mock("@/modules/readium", () => ({
 }))
 vi.mock("./listenerMiddleware", () => ({ startAppListening: vi.fn() }))
 vi.mock("@/database/books", () => ({
-  getBook: async () => ({ uuid: "book", title: "Revelation Space" }),
+  getBook: async () => ({
+    uuid: "book",
+    title: "Revelation Space",
+    serverUuid: "server",
+  }),
 }))
 vi.mock("@/database/statuses", () => ({
-  getDirtyStatuses: async () => [],
-  setBookStatusClean: vi.fn(),
+  getDirtyStatuses: async () => fake.dirtyStatuses,
+  isNoStatus: (status: { name: string } | null | undefined) =>
+    status?.name === "None",
+  setBookStatusClean: async (bookUuid: string) => {
+    fake.cleanedStatuses.push(bookUuid)
+  },
 }))
 vi.mock("@/database/preferences", () => ({
   getPreference: async () => {
@@ -113,6 +125,27 @@ vi.mock("@/store/serverApi", () => {
   return {
     serverApi: {
       endpoints: {
+        listStatuses: {
+          initiate: () => () => ({
+            unwrap: async () => [
+              { uuid: "server-to-read", name: "To read" },
+              { uuid: "server-reading", name: "Reading" },
+            ],
+          }),
+        },
+        updateStatus: {
+          initiate: (arg: { statusUuid: string | null }) => () => ({
+            unwrap: async () => {
+              if (fake.serverDown) throw failure()
+              // Servers before v3 can't store a book without a status
+              if (arg.statusUuid === null && fake.serverRefusesNoStatus) {
+                throw { status: 500, data: null }
+              }
+              fake.statusPuts.push(arg.statusUuid)
+              return null
+            },
+          }),
+        },
         getPosition: {
           initiate: () => () => ({
             unwrap: async () => {
@@ -180,7 +213,48 @@ beforeEach(() => {
   fake.actions = []
   fake.positionSyncPreference = { forward: "prompt", backward: "prompt" }
   fake.appState = "active"
+  fake.dirtyStatuses = []
+  fake.statusPuts = []
+  fake.serverRefusesNoStatus = false
+  fake.cleanedStatuses = []
   alert.mockReset()
+})
+
+test("a status change is sent as the server's status", async () => {
+  fake.dirtyStatuses = [{ bookUuid: "book", name: "Reading" }]
+
+  await requestPositionSync(dispatch as never)
+
+  assert.deepEqual(fake.statusPuts, ["server-reading"])
+  assert.deepEqual(fake.cleanedStatuses, ["book"])
+})
+
+test("None is sent as no status", async () => {
+  fake.dirtyStatuses = [{ bookUuid: "book", name: "None" }]
+
+  await requestPositionSync(dispatch as never)
+
+  assert.deepEqual(fake.statusPuts, [null])
+  assert.deepEqual(fake.cleanedStatuses, ["book"])
+})
+
+test("None on an older server: stops retrying once the server refuses", async () => {
+  fake.dirtyStatuses = [{ bookUuid: "book", name: "None" }]
+  fake.serverRefusesNoStatus = true
+
+  await requestPositionSync(dispatch as never)
+
+  assert.deepEqual(fake.statusPuts, [])
+  assert.deepEqual(fake.cleanedStatuses, ["book"])
+})
+
+test("None while the server is unreachable: kept to send later", async () => {
+  fake.dirtyStatuses = [{ bookUuid: "book", name: "None" }]
+  fake.serverDown = "network"
+
+  await requestPositionSync(dispatch as never)
+
+  assert.deepEqual(fake.cleanedStatuses, [])
 })
 
 test("in sync: reports synced without a dialog", async () => {
