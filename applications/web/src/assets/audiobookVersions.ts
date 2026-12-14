@@ -1,8 +1,9 @@
 import { randomUUID } from "node:crypto"
-import { mkdir, rename, rm, stat } from "node:fs/promises"
-import { dirname } from "node:path"
+import { mkdir, readdir, rename, rm, stat } from "node:fs/promises"
+import { dirname, join } from "node:path"
 
 import { pathBelongsTo } from "@/assets/library/paths"
+import { getTrackDuration, isAudioFile } from "@/audio"
 import {
   type AudiobookKind,
   deleteAudiobookVersion,
@@ -119,6 +120,73 @@ export async function moveAudiobookIntoVersion(
         })
       },
     )
+    throw error
+  }
+
+  return versionUuid
+}
+
+/**
+ * Adds the audio files in `sourceDirectory` (an upload batch) to `book` as a
+ * new audio version. The main audiobook and the read-aloud are left alone.
+ * The book needs a main audiobook first, so that older clients and upstream
+ * Storyteller always have one to fall back to.
+ */
+export async function addAudiobookVersionFromDirectory(
+  book: BookWithRelations,
+  sourceDirectory: string,
+  options: { label: string | null; kind: AudiobookKind | null },
+): Promise<UUID> {
+  if (!book.audiobook) {
+    throw new AudiobookVersionError(
+      `"${book.title}" has no audiobook yet. Upload this one as its audiobook instead.`,
+      409,
+    )
+  }
+
+  const entries = await readdir(sourceDirectory, { withFileTypes: true })
+  const audioFiles = entries
+    .filter((entry) => entry.isFile() && isAudioFile(entry.name))
+    .map((entry) => join(sourceDirectory, entry.name))
+  if (audioFiles.length === 0) {
+    throw new AudiobookVersionError(
+      "No audio files to add. Zip archives aren't accepted for audio versions; upload the audio files themselves.",
+      400,
+    )
+  }
+
+  let fileSize = 0
+  let duration: number | null = 0
+  for (const file of audioFiles) {
+    fileSize += (await stat(file)).size
+    if (duration === null) continue
+    try {
+      duration += await getTrackDuration(file)
+    } catch (error) {
+      logger.warn({ msg: `Could not read the duration of ${file}`, err: error })
+      duration = null
+    }
+  }
+
+  const versionUuid = randomUUID()
+  const destination = getAudiobookVersionDirectory(book, versionUuid)
+  await moveDirectory(sourceDirectory, destination)
+
+  try {
+    await insertAudiobookVersion({
+      uuid: versionUuid,
+      bookUuid: book.uuid,
+      label: options.label,
+      kind: options.kind,
+      duration,
+      fileSize,
+    })
+  } catch (error) {
+    logger.error({
+      msg: `Failed to record audio version for ${book.uuid}, removing its files`,
+      err: error,
+    })
+    await rm(destination, { recursive: true, force: true })
     throw error
   }
 

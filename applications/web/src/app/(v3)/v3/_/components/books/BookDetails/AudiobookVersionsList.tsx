@@ -4,8 +4,10 @@ import { useState } from "react"
 import { toast } from "sonner"
 
 import { Badge } from "@v3/_/components/ui/badge"
+import { Button } from "@v3/_/components/ui/button"
 import { Input } from "@v3/_/components/ui/input"
 
+import { AddAudioVersionDialog } from "@/app/(v3)/v3/_/components/books/BookDetails/AddAudioVersionDialog"
 import { ConfirmDialog } from "@/app/(v3)/v3/_/components/ui/confirm-dialog"
 import { TooltipButton } from "@/app/(v3)/v3/_/components/ui/tooltip-button"
 import {
@@ -34,9 +36,9 @@ function versionName(entry: AudiobookListEntry, index: number) {
 }
 
 /**
- * Fork addition: the book's audio versions, main audiobook first. Shown only
- * when a book has more than one, for example after merging a text-to-speech
- * audiobook into a book that already has a narrated one.
+ * Fork addition: the book's audio versions, main audiobook first, and a way
+ * to upload another one. The list shows once a book has more than one, for
+ * example a text-to-speech audiobook next to a narrated one.
  */
 export function AudiobookVersionsList({ book }: { book: BookWithRelations }) {
   const canEdit = usePermission("bookUpdate")
@@ -48,8 +50,37 @@ export function AudiobookVersionsList({ book }: { book: BookWithRelations }) {
     entry: AudiobookListEntry
     name: string
   } | null>(null)
+  const [isAdding, setIsAdding] = useState(false)
 
-  if (book.audiobooks.length < 2) return null
+  if (!book.audiobook) return null
+
+  const addButton = canEdit && (
+    <>
+      <Button
+        variant="outline"
+        size="sm"
+        className="self-start"
+        onClick={() => {
+          setIsAdding(true)
+        }}
+      >
+        Add audio version
+      </Button>
+      <AddAudioVersionDialog
+        book={book}
+        open={isAdding}
+        onOpenChange={setIsAdding}
+      />
+    </>
+  )
+
+  if (book.audiobooks.length < 2) {
+    return addButton ? (
+      <div className="flex flex-col gap-2 border-l pl-3 text-xs">
+        {addButton}
+      </div>
+    ) : null
+  }
 
   async function save(
     entry: AudiobookListEntry,
@@ -173,6 +204,8 @@ export function AudiobookVersionsList({ book }: { book: BookWithRelations }) {
           </div>
         )
       })}
+
+      {addButton}
 
       <span className="text-muted-foreground">
         Apps that don&apos;t know about versions, the read-aloud and OPDS use

@@ -17,6 +17,52 @@ export function isAudiobookKind(value: unknown): value is AudiobookKind {
  * the book's own audiobook (the primary one), which is what older clients,
  * the read-aloud and OPDS use.
  */
+const MAX_LABEL_LENGTH = 200
+
+export type AudiobookVersionDetails = {
+  label?: string | null
+  kind?: AudiobookKind | null
+}
+
+/**
+ * Checks a client's label and kind for an audio version. Labels are trimmed,
+ * and an empty label means none.
+ */
+export function parseAudiobookVersionDetails(
+  input: unknown,
+):
+  | { ok: true; details: AudiobookVersionDetails }
+  | { ok: false; message: string } {
+  if (typeof input !== "object" || input === null) {
+    return { ok: false, message: "Expected a JSON object" }
+  }
+  const { label, kind } = input as Record<string, unknown>
+  const details: AudiobookVersionDetails = {}
+
+  if (label !== undefined) {
+    if (label !== null && typeof label !== "string") {
+      return { ok: false, message: "label must be a string or null" }
+    }
+    const trimmed = label?.trim() ?? ""
+    if (trimmed.length > MAX_LABEL_LENGTH) {
+      return {
+        ok: false,
+        message: `label must be at most ${MAX_LABEL_LENGTH} characters`,
+      }
+    }
+    details.label = trimmed || null
+  }
+
+  if (kind !== undefined) {
+    if (kind !== null && !isAudiobookKind(kind)) {
+      return { ok: false, message: 'kind must be "narrated", "tts" or null' }
+    }
+    details.kind = kind
+  }
+
+  return { ok: true, details }
+}
+
 export type AudiobookListEntry = {
   uuid: UUID
   label: string | null

@@ -39,6 +39,28 @@ export function audiobookVersionToRequest(
   return entry && !entry.primary ? entry.uuid : null
 }
 
+/** Where a phone uploads a new audio version of a book. */
+export function audioVersionUploadPath(bookUuid: string) {
+  return `/api/v2/books/${encodeURIComponent(bookUuid)}/audiobooks/upload`
+}
+
+/** The tus metadata for one file of a new audio version. */
+export function audioVersionUploadMetadata(options: {
+  filename: string
+  label: string | null
+  kind: "narrated" | "tts" | null
+  batchId: string
+  totalFiles: number
+}): Record<string, string> {
+  return {
+    filename: options.filename,
+    batchId: options.batchId,
+    totalAudioFiles: String(options.totalFiles),
+    ...(options.label?.trim() && { label: options.label.trim() }),
+    ...(options.kind && { kind: options.kind }),
+  }
+}
+
 function formatDuration(seconds: number) {
   const hours = Math.floor(seconds / 3600)
   const minutes = Math.round((seconds % 3600) / 60)

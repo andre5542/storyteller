@@ -7,6 +7,7 @@ import { describe, it } from "vitest"
 import { seedBooks, setupTestDb } from "@/__tests__/harness/testDb"
 import {
   AudiobookVersionError,
+  addAudiobookVersionFromDirectory,
   getAudiobookVersionFilepath,
   moveAudiobookIntoVersion,
   removeAudiobookVersion,
@@ -16,11 +17,12 @@ import {
   getInternalBookDirectory,
 } from "@/assets/paths"
 import {
+  parseAudiobookVersionDetails,
   setAudiobookPrimaryInfo,
   updateAudiobookVersion,
 } from "@/database/audiobookVersions"
 import { getBookOrThrow } from "@/database/books"
-import { ASSETS_DIR } from "@/directories"
+import { ASSETS_DIR, UPLOADS_DIR } from "@/directories"
 import { type UUID } from "@/uuid"
 
 async function exists(path: string) {
@@ -166,5 +168,84 @@ describe("audiobook versions", () => {
     assert.ok(!(await removeAudiobookVersion(book, versionUuid)))
 
     await rm(ASSETS_DIR, { recursive: true, force: true })
+  })
+  it("adds uploaded audio files as a new version", async () => {
+    using ctx = setupTestDb()
+    await rm(ASSETS_DIR, { recursive: true, force: true })
+    const narratedDir = await seedAudioFolder("Uploaded", "01.mp3")
+    const [uuid] = seedBooks(ctx, [
+      { title: "Uploaded", audiobook: narratedDir },
+    ])
+    const book = await getBookOrThrow(uuid as UUID)
+
+    const batch = join(UPLOADS_DIR, "test-batch")
+    await mkdir(batch, { recursive: true })
+    await writeFile(join(batch, "01.mp3"), "first")
+    await writeFile(join(batch, "02.mp3"), "second")
+    await writeFile(join(batch, "notes.txt"), "ignored")
+
+    const versionUuid = await addAudiobookVersionFromDirectory(book, batch, {
+      label: "Kokoro",
+      kind: "tts",
+    })
+
+    const versionDir = getAudiobookVersionDirectory(book, versionUuid)
+    assert.ok(await exists(join(versionDir, "02.mp3")))
+    assert.ok(!(await exists(batch)))
+    assert.ok(await exists(join(narratedDir, "01.mp3")))
+
+    const updated = await getBookOrThrow(uuid as UUID)
+    assert.strictEqual(updated.audiobook?.uuid, book.audiobook?.uuid)
+    assert.deepStrictEqual(
+      updated.audiobooks.map((entry) => [
+        entry.label,
+        entry.kind,
+        entry.primary,
+      ]),
+      [
+        [null, null, true],
+        ["Kokoro", "tts", false],
+      ],
+    )
+    // Only the audio files count toward the size
+    assert.strictEqual(updated.audiobooks.at(1)?.fileSize, 11)
+  })
+
+  it("refuses an uploaded version for a book without an audiobook", async () => {
+    using ctx = setupTestDb()
+    const [uuid] = seedBooks(ctx, [{ title: "Text only", ebook: "/x/T.epub" }])
+    const book = await getBookOrThrow(uuid as UUID)
+    const batch = join(UPLOADS_DIR, "test-batch-2")
+    await mkdir(batch, { recursive: true })
+    await writeFile(join(batch, "01.mp3"), "audio")
+
+    await assert.rejects(
+      addAudiobookVersionFromDirectory(book, batch, {
+        label: null,
+        kind: null,
+      }),
+      (error: unknown) =>
+        error instanceof AudiobookVersionError && error.status === 409,
+    )
+    await rm(batch, { recursive: true, force: true })
+  })
+
+  it("checks labels and kinds", () => {
+    assert.deepStrictEqual(
+      parseAudiobookVersionDetails({ label: "  Kokoro ", kind: "tts" }),
+      { ok: true, details: { label: "Kokoro", kind: "tts" } },
+    )
+    assert.deepStrictEqual(parseAudiobookVersionDetails({ label: "  " }), {
+      ok: true,
+      details: { label: null },
+    })
+    assert.strictEqual(
+      parseAudiobookVersionDetails({ kind: "robot" }).ok,
+      false,
+    )
+    assert.strictEqual(
+      parseAudiobookVersionDetails({ label: "x".repeat(201) }).ok,
+      false,
+    )
   })
 })

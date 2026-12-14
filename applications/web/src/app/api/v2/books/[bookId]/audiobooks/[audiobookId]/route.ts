@@ -1,8 +1,7 @@
 import { removeAudiobookVersion } from "@/assets/audiobookVersions"
 import { withHasPermission } from "@/auth/auth"
 import {
-  type AudiobookKind,
-  isAudiobookKind,
+  parseAudiobookVersionDetails,
   setAudiobookPrimaryInfo,
   updateAudiobookVersion,
 } from "@/database/audiobookVersions"
@@ -10,43 +9,6 @@ import { getBook, getBookUuid, touchBook } from "@/database/books"
 import { type UUID } from "@/uuid"
 
 type Params = Promise<{ bookId: string; audiobookId: string }>
-
-const MAX_LABEL_LENGTH = 200
-
-function parseUpdate(
-  body: unknown,
-):
-  | { ok: true; update: { label?: string | null; kind?: AudiobookKind | null } }
-  | { ok: false; message: string } {
-  if (typeof body !== "object" || body === null) {
-    return { ok: false, message: "Expected a JSON object" }
-  }
-  const { label, kind } = body as Record<string, unknown>
-  const update: { label?: string | null; kind?: AudiobookKind | null } = {}
-
-  if (label !== undefined) {
-    if (label !== null && typeof label !== "string") {
-      return { ok: false, message: "label must be a string or null" }
-    }
-    const trimmed = label?.trim() ?? ""
-    if (trimmed.length > MAX_LABEL_LENGTH) {
-      return {
-        ok: false,
-        message: `label must be at most ${MAX_LABEL_LENGTH} characters`,
-      }
-    }
-    update.label = trimmed || null
-  }
-
-  if (kind !== undefined) {
-    if (kind !== null && !isAudiobookKind(kind)) {
-      return { ok: false, message: 'kind must be "narrated", "tts" or null' }
-    }
-    update.kind = kind
-  }
-
-  return { ok: true, update }
-}
 
 // Touching the book bumps its updated_at, so clients that sync changed
 // books pick up the new version list, and tells open web pages.
@@ -72,18 +34,20 @@ export const PATCH = withHasPermission<Params>("bookUpdate")(async (
     )
   }
 
-  const parsed = parseUpdate(await request.json().catch(() => null))
+  const parsed = parseAudiobookVersionDetails(
+    await request.json().catch(() => null),
+  )
   if (!parsed.ok) {
     return Response.json({ message: parsed.message }, { status: 400 })
   }
 
   if (book.audiobook?.uuid === audiobookId) {
-    await setAudiobookPrimaryInfo(book.uuid, parsed.update)
+    await setAudiobookPrimaryInfo(book.uuid, parsed.details)
   } else {
     const found = await updateAudiobookVersion(
       book.uuid,
       audiobookId as UUID,
-      parsed.update,
+      parsed.details,
     )
     if (!found) {
       return Response.json(

@@ -17,6 +17,20 @@ export const bookUploadRequested = createAction(
   (payload: { bookUuid: UUID }) => ({ payload }),
 )
 
+/**
+ * Upload audio files picked on this phone as a new audio version of a book
+ * that is on the user's server (servers with audio versions only).
+ */
+export const audioVersionUploadRequested = createAction(
+  "audioVersionUploadRequested",
+  (payload: {
+    bookUuid: UUID
+    files: { uri: string; name: string }[]
+    label: string | null
+    kind: "narrated" | "tts" | null
+  }) => ({ payload }),
+)
+
 export const bookDoubleTapped = createAction(
   "bookDoubleTapped",
   (payload: {
