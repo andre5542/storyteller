@@ -146,3 +146,115 @@ export function getAudiobookLocatorDetails(
     timestamp: Math.max(0, timestamp),
   }
 }
+
+function withoutFragment(href: string) {
+  const hash = href.indexOf("#")
+  return hash === -1 ? href : href.slice(0, hash)
+}
+
+function comparableHref(href: string) {
+  let decoded = withoutFragment(href)
+  try {
+    decoded = decodeURIComponent(decoded)
+  } catch {
+    // A malformed escape is not a reason to fail the comparison
+  }
+  return decoded.replace(/^\.\//, "").replace(/^\/+/, "").toLowerCase()
+}
+
+/**
+ * The title each audio file is listed under: the first table of contents
+ * entry that points into it, else the file's own title. This is the title a
+ * saved audiobook position carries (see generateTracks).
+ */
+function trackTitles(manifest: ReadiumManifest): (string | null)[] {
+  const tocTitles = new Map<string, string>()
+  const visit = (links: ReadiumLink[]) => {
+    for (const link of links) {
+      const href = comparableHref(link.href)
+      const title = link.title?.trim()
+      if (title && !tocTitles.has(href)) tocTitles.set(href, title)
+      if (link.children) visit(link.children)
+    }
+  }
+  if (manifest.toc) visit(manifest.toc)
+
+  return manifest.readingOrder.map(
+    (link) =>
+      tocTitles.get(comparableHref(link.href)) ?? link.title?.trim() ?? null,
+  )
+}
+
+function clamp(value: number, min: number, max: number) {
+  return Math.min(Math.max(value, min), max)
+}
+
+/**
+ * Where to start playing a saved audiobook position in this audiobook.
+ *
+ * A position names an audio file and a time in it. When the file isn't part
+ * of this audiobook, the position was saved while listening to another audio
+ * version of the book (a different recording, or a different text-to-speech
+ * voice). Its file and time mean nothing here, so the position is carried
+ * over through the book instead: to the same chapter, by its title, as far
+ * into it as the position was into its own chapter; or, when no single
+ * chapter has that title, as far through the whole book.
+ */
+export function audiobookClipForLocator(
+  manifest: ReadiumManifest | null | undefined,
+  locator: ReadiumLocator,
+): { relativeUrl: string; start: number } | null {
+  const readingOrder = manifest?.readingOrder ?? []
+  const href = comparableHref(locator.href)
+  const index = readingOrder.findIndex(
+    (link) => link.href === locator.href || comparableHref(link.href) === href,
+  )
+  const timeFragment = locator.locations?.fragments
+    ?.find((fragment) => fragment.startsWith("t="))
+    ?.slice(2)
+  const time = parseFloat(timeFragment ?? "")
+  const progression = locator.locations?.progression
+
+  if (index !== -1 || !readingOrder.length) {
+    const link = readingOrder[index]
+    if (!Number.isNaN(time)) {
+      return { relativeUrl: link?.href ?? locator.href, start: time }
+    }
+    if (link && typeof progression === "number" && link.duration != null) {
+      return { relativeUrl: link.href, start: progression * link.duration }
+    }
+    if (!link) return null
+  }
+
+  // Another audio version's position, or one without a time
+  const title = locator.title?.trim()
+  if (title && typeof progression === "number") {
+    const titles = trackTitles(manifest!)
+    const matches = titles.flatMap((t, i) => (t === title ? [i] : []))
+    const match = matches.length === 1 ? readingOrder[matches[0]!] : undefined
+    if (match?.duration != null) {
+      return {
+        relativeUrl: match.href,
+        start: clamp(progression, 0, 1) * match.duration,
+      }
+    }
+  }
+
+  const totalProgression = locator.locations?.totalProgression
+  if (typeof totalProgression !== "number") return null
+
+  const totalDuration = readingOrder.reduce(
+    (sum, link) => sum + (link.duration ?? 0),
+    0,
+  )
+  const totalStart = clamp(totalProgression, 0, 1) * totalDuration
+  let count = 0
+  for (const link of readingOrder) {
+    const duration = link.duration ?? 0
+    if (count + duration >= totalStart) {
+      return { relativeUrl: link.href, start: totalStart - count }
+    }
+    count += duration
+  }
+  return null
+}

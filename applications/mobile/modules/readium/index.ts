@@ -15,8 +15,10 @@ import {
 } from "./src/Readium.types"
 import ReadiumModule from "./src/ReadiumModule"
 export { default as ReadiumView } from "./src/ReadiumView"
+import { audiobookClipForLocator } from "./audiobook"
 export {
   AUDIOBOOK_TOC_LOOKAHEAD_SECONDS,
+  audiobookClipForLocator,
   buildAudiobookLocator,
   getAudiobookLocatorDetails,
   getAudiobookLocatorPosition,
@@ -75,59 +77,8 @@ export async function getResource(
 }
 
 function getAudiobookClip(book: BookWithRelations, locator: ReadiumLocator) {
-  const audiobook = book.audiobook
-  if (!audiobook) return null
-
-  const timeFragment = locator.locations?.fragments
-    ?.find((f) => f.startsWith("t="))
-    ?.replace("t=", "")
-  if (timeFragment !== undefined) {
-    return {
-      relativeUrl: locator.href,
-      start: parseFloat(timeFragment),
-    }
-  }
-
-  const progression = locator.locations?.progression
-  if (progression !== undefined) {
-    const manifest = audiobook.manifest
-    if (!manifest) return null
-
-    const duration = manifest.readingOrder.find(
-      (resource) => resource.href === locator.href,
-    )?.duration
-    if (duration !== undefined) {
-      return {
-        relativeUrl: locator.href,
-        start: progression * duration,
-      }
-    }
-  }
-
-  const totalProgression = locator.locations?.totalProgression
-  if (totalProgression === undefined) return null
-
-  const manifest = audiobook.manifest
-  if (!manifest) return null
-
-  let totalDuration = 0
-  for (const resource of manifest.readingOrder) {
-    totalDuration += resource.duration ?? 0
-  }
-  const totalStart = totalDuration * totalProgression
-
-  let count = 0
-  for (const resource of manifest.readingOrder) {
-    if (count + (resource.duration ?? 0) >= totalStart) {
-      return {
-        relativeUrl: resource.href,
-        start: totalStart - count,
-      }
-    }
-    count += resource.duration ?? 0
-  }
-
-  return null
+  if (!book.audiobook) return null
+  return audiobookClipForLocator(book.audiobook.manifest, locator)
 }
 
 function getReadaloudLocatorFromAudiobook(
