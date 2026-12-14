@@ -90,6 +90,15 @@ object BookService {
         return publications[bookUuid]
     }
 
+    // Forgets an opened publication, so the next openPublication reads the
+    // files again. Needed after the app swaps in another audio version's
+    // read-aloud at the same path.
+    fun forgetPublication(bookUuid: String) {
+        publications.remove(bookUuid)
+        publicationDirectories.remove(bookUuid)
+        clips.remove(bookUuid)
+    }
+
     // Seeds clips for getClip() without a full openPublication — used by the
     // Android Auto session callback, which can't block on XML parsing. Skips
     // if clips are already present so repeat Auto taps don't re-parse; the

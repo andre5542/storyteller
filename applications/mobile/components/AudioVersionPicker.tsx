@@ -1,5 +1,5 @@
 import * as DocumentPicker from "expo-document-picker"
-import { useMemo, useState } from "react"
+import { useState } from "react"
 
 import { Stack } from "@/components/ui/Stack"
 import {
@@ -21,31 +21,25 @@ import {
   SelectValue,
 } from "@/components/ui/select"
 import { Text } from "@/components/ui/text"
-import {
-  audiobookVersionLabel,
-  chosenAudiobookVersion,
-  serverAudiobooks,
-} from "@/lib/audiobookVersions"
+import { useSelectedVoice } from "@/hooks/useSelectedVoice"
+import { audiobookVersionLabel } from "@/lib/audiobookVersions"
+import { logger } from "@/logger"
 import { audioVersionUploadRequested } from "@/store/actions"
 import { useAppDispatch, useAppSelector } from "@/store/appState"
-import {
-  useGetBookPreferencesQuery,
-  useUpdateBookPreferenceMutation,
-} from "@/store/localApi"
+import { useSwitchAudioVoiceMutation } from "@/store/localApi"
 import {
   serverApi,
   useAlignBookMutation,
-  useGetBookQuery,
   useMakeAudiobookVersionMainMutation,
 } from "@/store/serverApi"
+import { bookshelfSlice } from "@/store/slices/bookshelfSlice"
 import { transferFeedbackSlice } from "@/store/slices/transferFeedbackSlice"
+import { isVoiceDownloadBusy } from "@/store/voiceDownloads"
 import type { UUID } from "@/uuid"
 
 type Props = {
   bookUuid: UUID
   serverUuid: UUID | null
-  audiobookDownloaded: boolean
-  readaloudDownloaded: boolean
 }
 
 type Kind = "narrated" | "tts"
@@ -57,40 +51,28 @@ const KIND_OPTIONS: { value: Kind | "none"; label: string }[] = [
 ]
 
 /**
- * Lets the reader choose which of the server's audio versions (for example
- * a narrated recording or a text to speech one) the app downloads, and add
- * another version from audio files on the phone. Shown only for servers
- * that list audio versions; with other servers the app downloads the main
- * audiobook exactly as before.
+ * Lets the reader pick which of the server's audio versions (for example a
+ * narrated recording or a text to speech one) this phone plays, and add
+ * another version from audio files on the phone. Each version keeps its own
+ * audiobook and read-aloud downloads: Download and Remove act on the picked
+ * version, and picking another one puts its downloads back without
+ * downloading again. Shown only for servers that list audio versions; with
+ * other servers the app downloads the main audiobook exactly as before.
  */
-export function AudioVersionPicker({
-  bookUuid,
-  serverUuid,
-  audiobookDownloaded,
-  readaloudDownloaded,
-}: Props) {
+export function AudioVersionPicker({ bookUuid, serverUuid }: Props) {
   const dispatch = useAppDispatch()
-  // Read the book fresh each time its page opens, so versions added on the
-  // server since the library was loaded show up without a manual refresh
-  const { data: freshBook } = useGetBookQuery(
-    { serverUuid: serverUuid ?? ("" as UUID), bookUuid },
-    { skip: !serverUuid, refetchOnMountOrArgChange: true },
+  const { audiobooks, selected: chosen } = useSelectedVoice(
+    bookUuid,
+    serverUuid,
   )
-  const listedBook = useAppSelector((state) =>
-    serverUuid
-      ? serverApi.endpoints.listBooks
-          .select({ serverUuid })(state)
-          .data?.find((book) => book.uuid === bookUuid)
-      : undefined,
-  )
-  const serverBook = freshBook ?? listedBook
-  const audiobooks = useMemo(() => serverAudiobooks(serverBook), [serverBook])
   const isUploading = useAppSelector(
     (state) => state.transferFeedback.uploadProgress !== null,
   )
-
-  const { data: preferences } = useGetBookPreferencesQuery({ uuid: bookUuid })
-  const [updateBookPreference] = useUpdateBookPreferenceMutation()
+  const isPlayingThisBook = useAppSelector(
+    (state) => state.bookshelf.currentlyPlayingBookUuid === bookUuid,
+  )
+  const [switchAudioVoice, { isLoading: isSwitching }] =
+    useSwitchAudioVoiceMutation()
 
   const [makeMain, { isLoading: isMakingMain }] =
     useMakeAudiobookVersionMainMutation()
@@ -100,10 +82,6 @@ export function AudioVersionPicker({
   const [label, setLabel] = useState("")
   const [kind, setKind] = useState<Kind | "none">("none")
 
-  const chosen = chosenAudiobookVersion(
-    audiobooks,
-    preferences?.audiobookVersion,
-  )
   // No list: an older server, or a book without an audiobook on the server
   if (!chosen) return null
 
@@ -112,18 +90,59 @@ export function AudioVersionPicker({
   const chosenIsMain = chosen.primary
   const chosenName = audiobookVersionLabel(chosen, audiobooks.indexOf(chosen))
 
+  async function pickVoice(uuid: string) {
+    const entry = audiobooks.find((a) => a.uuid === uuid)
+    if (!entry || entry.uuid === chosen?.uuid) return
+    const { actions } = transferFeedbackSlice
+    if (await isVoiceDownloadBusy(bookUuid)) {
+      dispatch(
+        actions.bookTransferFailed(
+          "Wait for this book's download to finish, or cancel it, before picking another audio version.",
+        ),
+      )
+      return
+    }
+    // The player holds the files of the version in use, which are about to
+    // move, so it stops first
+    if (isPlayingThisBook) {
+      dispatch(bookshelfSlice.actions.miniPlayerWidgetSwiped())
+    }
+    try {
+      await switchAudioVoice({ bookUuid, target: entry, audiobooks }).unwrap()
+    } catch (error) {
+      logger.error(`Couldn't switch the audio version of ${bookUuid}`)
+      logger.error(error)
+      dispatch(
+        actions.bookTransferFailed(
+          "Couldn't switch the audio version on this phone.",
+        ),
+      )
+    }
+  }
+
   async function confirmMakeMain(align: boolean) {
     if (!serverUuid || chosenIsMain) return
     setIsConfirmingMain(false)
     const { actions } = transferFeedbackSlice
     try {
+      // Note which version each download on this phone holds while the
+      // server still lists them as they are; the swap changes their uuids
+      await switchAudioVoice({ bookUuid, target, audiobooks }).unwrap()
       const result = await makeMain({
         serverUuid,
         bookUuid,
         audiobookUuid: target.uuid,
       }).unwrap()
-      // The chosen version is the main one now, which needs no saved choice
-      updateBookPreference({ bookUuid, name: "audiobookVersion", value: null })
+      // The chosen version is the main one now, which needs no saved choice;
+      // its downloads stay in use and the others stay kept
+      const newMain = result.audiobooks?.find((entry) => entry.primary)
+      if (newMain && result.audiobooks) {
+        await switchAudioVoice({
+          bookUuid,
+          target: newMain,
+          audiobooks: result.audiobooks,
+        }).unwrap()
+      }
       let alignNote = ""
       if (align) {
         try {
@@ -134,13 +153,9 @@ export function AudioVersionPicker({
             " The server didn't start aligning its read-aloud; you can start it from the web page."
         }
       }
-      const readaloudNote =
-        readaloudDownloaded && result.readaloud !== "none"
-          ? " The read-aloud on this phone is the old one until you remove it and download it again."
-          : ""
       dispatch(
         actions.bookTransferNoticed(
-          `${chosenName} is the main audiobook now.${alignNote}${readaloudNote}`,
+          `${chosenName} is the main audiobook now.${alignNote}`,
         ),
       )
     } catch (error) {
@@ -199,17 +214,14 @@ export function AudioVersionPicker({
               label: audiobookVersionLabel(chosen, audiobooks.indexOf(chosen)),
             }}
             onValueChange={(option) => {
-              if (!option) return
-              const entry = audiobooks.find((a) => a.uuid === option.value)
-              updateBookPreference({
-                bookUuid,
-                name: "audiobookVersion",
-                // The main audiobook is the default, so it needs no saved choice
-                value: !entry || entry.primary ? null : entry.uuid,
-              })
+              if (!option || isSwitching) return
+              void pickVoice(option.value)
             }}
           >
-            <SelectTrigger accessibilityLabel="Audio version">
+            <SelectTrigger
+              accessibilityLabel="Audio version"
+              disabled={isSwitching}
+            >
               <SelectValue placeholder="" />
             </SelectTrigger>
             {audiobooks.map((entry, index) => (
@@ -220,12 +232,11 @@ export function AudioVersionPicker({
               />
             ))}
           </Select>
-          {audiobookDownloaded && (
-            <Text className="text-muted-foreground text-xs">
-              The version you pick applies to the next download. To switch the
-              one on this phone, remove the audiobook and download it again.
-            </Text>
-          )}
+          <Text className="text-muted-foreground text-xs">
+            {isSwitching
+              ? "Switching the downloads on this phone…"
+              : "Download and Remove act on the version picked here, and each version keeps its own downloads on this phone. Your place carries over when you switch."}
+          </Text>
           {!chosenIsMain && (
             <Button
               variant="outline"

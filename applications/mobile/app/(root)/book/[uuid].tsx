@@ -10,7 +10,7 @@ import {
   Tag,
   HistoryIcon,
 } from "lucide-react-native"
-import { Fragment, useState } from "react"
+import { Fragment, useMemo, useState } from "react"
 import { RefreshControl, ScrollView, View } from "react-native"
 
 import { AudioVersionPicker } from "@/components/AudioVersionPicker"
@@ -46,6 +46,10 @@ import { Text } from "@/components/ui/text"
 import { useAvailableFormats } from "@/hooks/useAvailableFormats"
 import { useColorTheme } from "@/hooks/useColorTheme"
 import { useDownloadedFormats } from "@/hooks/useDownloadedFormats"
+import {
+  useSelectedVoice,
+  voiceOffersReadaloud,
+} from "@/hooks/useSelectedVoice"
 import { useListAllServerBooks } from "@/hooks/useListAllServerBooks"
 import { usesSystemHeader } from "@/lib/nativeChrome"
 import { bookUploadRequested } from "@/store/actions"
@@ -87,7 +91,19 @@ export default function BookDetailsScreen() {
 
   const downloadedFormats = useDownloadedFormats(book)
 
-  const availableFormats = useAvailableFormats(book)
+  const allFormats = useAvailableFormats(book)
+  // Fork addition: the read-aloud follows the audio version picked on this
+  // page, and another version may have none aligned to it yet
+  const { selected: selectedVoice } = useSelectedVoice(uuid, book?.serverUuid)
+  const voiceReadaloud = voiceOffersReadaloud(
+    selectedVoice,
+    downloadedFormats.includes("readaloud"),
+  )
+  const availableFormats = useMemo(() => {
+    if (voiceReadaloud === null || !book?.readaloud) return allFormats
+    const others = allFormats.filter((format) => format !== "readaloud")
+    return voiceReadaloud ? [...others, "readaloud" as const] : others
+  }, [allFormats, voiceReadaloud, book?.readaloud])
   const onlyFormat = availableFormats[0]
 
   const { refetch } = useListAllServerBooks()
@@ -405,8 +421,6 @@ export default function BookDetailsScreen() {
               <AudioVersionPicker
                 bookUuid={book.uuid}
                 serverUuid={book.serverUuid}
-                audiobookDownloaded={downloadedFormats.includes("audiobook")}
-                readaloudDownloaded={downloadedFormats.includes("readaloud")}
               />
             )}
             {!book.serverUuid &&

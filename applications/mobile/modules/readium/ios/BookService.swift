@@ -119,6 +119,15 @@ final class BookService {
         return publications[bookId]
     }
 
+    // Forgets an opened publication, so the next openPublication reads the
+    // files again. Needed after the app swaps in another audio version's
+    // read-aloud at the same path.
+    func forgetPublication(for bookId: String) {
+        publications.removeValue(forKey: bookId)
+        publicationDirectories.removeValue(forKey: bookId)
+        clips.removeValue(forKey: bookId)
+    }
+
     func getResource(for bookId: String, link: Link) throws -> Resource {
         guard let publication = publications[bookId] else {
             throw BookServiceError.unopenedPublication(bookId)

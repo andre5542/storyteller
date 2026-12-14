@@ -3,6 +3,7 @@ import { type UriFragment } from "@storyteller/uri-fragment"
 
 import { type BookWithRelations } from "@/database/books.ts"
 import { readaloudToStandaloneAudioReference } from "@/progress/audio/readaloudToStandalone.ts"
+import { audioReferenceToMainAudiobook } from "@/progress/audio/versions.ts"
 import { convertEpubDomPointReference } from "@/progress/domPoints/convertEpubDomPointReference.ts"
 import { type DomPointReference } from "@/progress/domPoints/domPoint.ts"
 import { domPointFromReadaloudAudioReference } from "@/progress/domPoints/fromReadaloudAudioReference.ts"
@@ -114,7 +115,15 @@ export async function resolveReferences(
   )
 
   const xhtmlReferences = findXhtmlRefs(uriReferences)
-  const audioReference = findAudioRef(uriReferences)
+  let audioReference = findAudioRef(uriReferences)
+
+  // Fork addition: a position in one of the book's extra audio versions is
+  // carried over to the main audiobook first
+  if (format === "audiobook" && audioReference) {
+    audioReference =
+      (await audioReferenceToMainAudiobook(book, audioReference)) ??
+      audioReference
+  }
 
   let readaloudAudioReference =
     format === "readaloud" ? audioReference : undefined

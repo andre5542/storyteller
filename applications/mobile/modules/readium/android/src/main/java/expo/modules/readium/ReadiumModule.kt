@@ -150,6 +150,10 @@ class ReadiumModule : Module(), Listener {
                         .manifest.toJSON().toMap()
                 }
 
+        AsyncFunction("forgetPublication") { bookUuid: String ->
+            BookService.forgetPublication(bookUuid)
+        }
+
         AsyncFunction("getOverlayClips") Coroutine { bookUuid: String ->
             return@Coroutine BookService.getOverlayClips(bookUuid).map { it.toJson() }
         }

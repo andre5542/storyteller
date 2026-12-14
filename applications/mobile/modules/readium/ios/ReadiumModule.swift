@@ -111,6 +111,10 @@ public class ReadiumModule: Module {
             return pub.jsonManifest ?? "{}"
         }
 
+        AsyncFunction("forgetPublication") { (bookId: String) in
+            BookService.shared.forgetPublication(for: bookId)
+        }
+
         AsyncFunction("getOverlayClips") { (bookId: String) in
             return BookService.shared.getOverlayClips(for: bookId).map { $0.toJson() }
         }

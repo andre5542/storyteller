@@ -83,6 +83,14 @@ export function getLocalAudioBookCoverUrl(bookUuid: UUID, ext = ".jpg") {
   return `${getAudioBookCoversDirectoryUrl()}${bookUuid}${ext}`
 }
 
+/**
+ * Fork addition: where downloads of a book's other audio versions wait while
+ * another version is in use (see store/voiceDownloads).
+ */
+export function getVoiceDownloadsDirectoryUrl(bookUuid: UUID) {
+  return `${getBooksDirectoryUrl()}voices/${bookUuid}/`
+}
+
 export function getLocalBookArchiveUrl(
   bookUuid: UUID,
   format: "readaloud" | "ebook" | "audiobook",
@@ -171,6 +179,9 @@ export async function deleteLocalBookFiles(
   }
   if (!format) {
     deletions.push(
+      FileSystem.deleteAsync(getVoiceDownloadsDirectoryUrl(bookUuid), {
+        idempotent: true,
+      }),
       FileSystem.deleteAsync(getOldLocalBookCoverUrl(bookUuid), {
         idempotent: true,
       }),
