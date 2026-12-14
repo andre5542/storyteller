@@ -1765,7 +1765,7 @@ CREATE TABLE audiobook_version (
   duration REAL,
   file_size INTEGER,
   created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP,
-  updated_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP,
+  updated_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP, readaloud_aligned_at TEXT, readaloud_aligned_with TEXT, readaloud_aligned_by_storyteller_version TEXT,
   FOREIGN KEY (book_uuid) REFERENCES book (uuid) ON DELETE CASCADE
 );
 CREATE INDEX idx_audiobook_version_book ON audiobook_version (book_uuid, created_at);

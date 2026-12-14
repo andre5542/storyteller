@@ -648,6 +648,22 @@ export const api = createApi({
         { type: "Books", id: bookUuid },
       ],
     }),
+    makeAudiobookVersionMain: build.mutation<
+      {
+        audiobooks: AudiobookListEntry[]
+        readaloud: "restored" | "kept" | "none"
+      },
+      { bookUuid: UUID; audiobookUuid: UUID }
+    >({
+      query: ({ bookUuid, audiobookUuid }) => ({
+        url: `/books/${bookUuid}/audiobooks/${audiobookUuid}/main`,
+        method: "POST",
+      }),
+      invalidatesTags: (_result, _error, { bookUuid }) => [
+        "Books",
+        { type: "Books", id: bookUuid },
+      ],
+    }),
     updateBookAssetDir: build.mutation<
       BookWithRelations,
       {
@@ -2893,6 +2909,7 @@ export const {
   useRemoveBookAssetMutation,
   useUpdateAudiobookVersionMutation,
   useDeleteAudiobookVersionMutation,
+  useMakeAudiobookVersionMainMutation,
   useUpdateBookAssetDirMutation,
   useRelocateToInternalMutation,
   useBulkRelocateToInternalMutation,

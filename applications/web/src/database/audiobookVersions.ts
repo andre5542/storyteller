@@ -17,6 +17,52 @@ export function isAudiobookKind(value: unknown): value is AudiobookKind {
  * the book's own audiobook (the primary one), which is what older clients,
  * the read-aloud and OPDS use.
  */
+const MAX_LABEL_LENGTH = 200
+
+export type AudiobookVersionDetails = {
+  label?: string | null
+  kind?: AudiobookKind | null
+}
+
+/**
+ * Checks a client's label and kind for an audio version. Labels are trimmed,
+ * and an empty label means none.
+ */
+export function parseAudiobookVersionDetails(
+  input: unknown,
+):
+  | { ok: true; details: AudiobookVersionDetails }
+  | { ok: false; message: string } {
+  if (typeof input !== "object" || input === null) {
+    return { ok: false, message: "Expected a JSON object" }
+  }
+  const { label, kind } = input as Record<string, unknown>
+  const details: AudiobookVersionDetails = {}
+
+  if (label !== undefined) {
+    if (label !== null && typeof label !== "string") {
+      return { ok: false, message: "label must be a string or null" }
+    }
+    const trimmed = label?.trim() ?? ""
+    if (trimmed.length > MAX_LABEL_LENGTH) {
+      return {
+        ok: false,
+        message: `label must be at most ${MAX_LABEL_LENGTH} characters`,
+      }
+    }
+    details.label = trimmed || null
+  }
+
+  if (kind !== undefined) {
+    if (kind !== null && !isAudiobookKind(kind)) {
+      return { ok: false, message: 'kind must be "narrated", "tts" or null' }
+    }
+    details.kind = kind
+  }
+
+  return { ok: true, details }
+}
+
 export type AudiobookListEntry = {
   uuid: UUID
   label: string | null
@@ -24,6 +70,12 @@ export type AudiobookListEntry = {
   primary: boolean
   duration: number | null
   fileSize: number | null
+  /**
+   * Whether this version has a read-aloud aligned to it. For the main
+   * audiobook that is the book's own read-aloud; another version keeps the
+   * read-aloud it had when it was last the main one.
+   */
+  aligned: boolean
 }
 
 export type AudiobookVersionRow = {
@@ -33,7 +85,24 @@ export type AudiobookVersionRow = {
   duration: number | null
   fileSize: number | null
   createdAt: string
+  readaloudAlignedAt: string | null
 }
+
+export type AudiobookVersionReadaloud = {
+  readaloudAlignedAt: string | null
+  readaloudAlignedWith: string | null
+  readaloudAlignedByStorytellerVersion: string | null
+}
+
+const VERSION_COLUMNS = [
+  "uuid",
+  "label",
+  "kind",
+  "duration",
+  "fileSize",
+  "createdAt",
+  "readaloudAlignedAt",
+] as const
 
 export function buildAudiobookList(
   primary: {
@@ -43,6 +112,7 @@ export function buildAudiobookList(
   } | null,
   primaryInfo: { label: string | null; kind: AudiobookKind | null } | null,
   versions: AudiobookVersionRow[],
+  primaryAligned = false,
 ): AudiobookListEntry[] {
   if (!primary) return []
   return [
@@ -53,6 +123,7 @@ export function buildAudiobookList(
       primary: true,
       duration: primary.duration,
       fileSize: primary.fileSize,
+      aligned: primaryAligned,
     },
     ...versions.map((version) => ({
       uuid: version.uuid,
@@ -61,6 +132,7 @@ export function buildAudiobookList(
       primary: false,
       duration: version.duration,
       fileSize: version.fileSize,
+      aligned: !!version.readaloudAlignedAt,
     })),
   ]
 }
@@ -73,7 +145,7 @@ export async function listAudiobookVersions(
 ): Promise<AudiobookVersionRow[]> {
   return await executor
     .selectFrom("audiobookVersion")
-    .select(["uuid", "label", "kind", "duration", "fileSize", "createdAt"])
+    .select(VERSION_COLUMNS)
     .where("bookUuid", "=", bookUuid)
     .orderBy("createdAt", "asc")
     .orderBy("uuid", "asc")
@@ -87,7 +159,7 @@ export async function getAudiobookVersion(
 ): Promise<AudiobookVersionRow | null> {
   const row = await executor
     .selectFrom("audiobookVersion")
-    .select(["uuid", "label", "kind", "duration", "fileSize", "createdAt"])
+    .select(VERSION_COLUMNS)
     .where("bookUuid", "=", bookUuid)
     .where("uuid", "=", uuid)
     .executeTakeFirst()
@@ -102,7 +174,7 @@ export async function insertAudiobookVersion(
     kind: AudiobookKind | null
     duration: number | null
     fileSize: number | null
-  },
+  } & Partial<AudiobookVersionReadaloud>,
   executor: Executor = db,
 ) {
   await executor.insertInto("audiobookVersion").values(values).execute()
@@ -166,4 +238,23 @@ export async function deleteAudiobookVersion(
     .where("uuid", "=", uuid)
     .executeTakeFirst()
   return result.numDeletedRows > 0n
+}
+
+/** The alignment details of the read-aloud a version keeps, if any. */
+export async function getAudiobookVersionReadaloud(
+  bookUuid: UUID,
+  uuid: UUID,
+  executor: Executor = db,
+): Promise<AudiobookVersionReadaloud | null> {
+  const row = await executor
+    .selectFrom("audiobookVersion")
+    .select([
+      "readaloudAlignedAt",
+      "readaloudAlignedWith",
+      "readaloudAlignedByStorytellerVersion",
+    ])
+    .where("bookUuid", "=", bookUuid)
+    .where("uuid", "=", uuid)
+    .executeTakeFirst()
+  return row ?? null
 }

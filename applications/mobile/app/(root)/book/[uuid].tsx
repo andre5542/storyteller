@@ -406,6 +406,7 @@ export default function BookDetailsScreen() {
                 bookUuid={book.uuid}
                 serverUuid={book.serverUuid}
                 audiobookDownloaded={downloadedFormats.includes("audiobook")}
+                readaloudDownloaded={downloadedFormats.includes("readaloud")}
               />
             )}
             {!book.serverUuid &&

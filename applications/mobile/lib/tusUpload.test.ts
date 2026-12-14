@@ -98,6 +98,26 @@ describe("tusUpload", () => {
     expect(progress).toEqual([0, 0.4, 0.8, 1])
   })
 
+  it("sends to another tus endpoint when given one", async () => {
+    const { calls, fetchImpl } = fakeServer({
+      location:
+        "https://elsewhere.example/api/v2/books/b1/audiobooks/upload/xyz.mp3",
+    })
+    await tusUpload({
+      baseUrl: "https://books.example/",
+      token: null,
+      reader: memoryReader(new Uint8Array(3)),
+      chunkSize: 10,
+      metadata: { filename: "01.mp3" },
+      path: "/api/v2/books/b1/audiobooks/upload",
+      fetchImpl,
+    })
+    expect(calls.map((c) => c.url)).toEqual([
+      "https://books.example/api/v2/books/b1/audiobooks/upload",
+      "https://books.example/api/v2/books/b1/audiobooks/upload/xyz.mp3",
+    ])
+  })
+
   it("reports the server's message when the import fails", async () => {
     const { fetchImpl } = fakeServer({ finishStatus: 500 })
     await expect(

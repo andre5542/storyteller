@@ -55,6 +55,9 @@ export const epubFileTypes = isIos ? epub.mediaTypes : tokens(epub)
 
 export const audioFileTypes = isIos ? null : tokens(audio)
 
+// Audio files without zip archives (audio versions take only audio files)
+export const audioOnlyFileTypes = isIos ? null : tokens(audioOnly)
+
 export const bookFileTypes = isIos ? null : tokens(book)
 
 // native `<input accept>` filters. undefined means "offer everything", which is

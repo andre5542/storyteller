@@ -4,8 +4,11 @@ import { useState } from "react"
 import { toast } from "sonner"
 
 import { Badge } from "@v3/_/components/ui/badge"
+import { Button } from "@v3/_/components/ui/button"
 import { Input } from "@v3/_/components/ui/input"
 
+import { AddAudioVersionDialog } from "@/app/(v3)/v3/_/components/books/BookDetails/AddAudioVersionDialog"
+import { MakeMainAudioVersionDialog } from "@/app/(v3)/v3/_/components/books/BookDetails/MakeMainAudioVersionDialog"
 import { ConfirmDialog } from "@/app/(v3)/v3/_/components/ui/confirm-dialog"
 import { TooltipButton } from "@/app/(v3)/v3/_/components/ui/tooltip-button"
 import {
@@ -34,9 +37,9 @@ function versionName(entry: AudiobookListEntry, index: number) {
 }
 
 /**
- * Fork addition: the book's audio versions, main audiobook first. Shown only
- * when a book has more than one, for example after merging a text-to-speech
- * audiobook into a book that already has a narrated one.
+ * Fork addition: the book's audio versions, main audiobook first, and a way
+ * to upload another one. The list shows once a book has more than one, for
+ * example a text-to-speech audiobook next to a narrated one.
  */
 export function AudiobookVersionsList({ book }: { book: BookWithRelations }) {
   const canEdit = usePermission("bookUpdate")
@@ -48,8 +51,44 @@ export function AudiobookVersionsList({ book }: { book: BookWithRelations }) {
     entry: AudiobookListEntry
     name: string
   } | null>(null)
+  const [isAdding, setIsAdding] = useState(false)
+  const [mainTarget, setMainTarget] = useState<{
+    entry: AudiobookListEntry
+    name: string
+  } | null>(null)
 
-  if (book.audiobooks.length < 2) return null
+  if (!book.audiobook) return null
+
+  const addButton = canEdit && (
+    <>
+      <Button
+        variant="outline"
+        size="sm"
+        className="self-start"
+        onClick={() => {
+          setIsAdding(true)
+        }}
+      >
+        Add audio version
+      </Button>
+      <AddAudioVersionDialog
+        book={book}
+        open={isAdding}
+        onOpenChange={setIsAdding}
+      />
+    </>
+  )
+
+  if (book.audiobooks.length < 2) {
+    return addButton ? (
+      <div className="flex flex-col gap-2 border-l pl-3 text-xs">
+        {addButton}
+      </div>
+    ) : null
+  }
+
+  const main = book.audiobooks.at(0)
+  const mainName = main ? versionName(main, 0) : "The main audiobook"
 
   async function save(
     entry: AudiobookListEntry,
@@ -123,6 +162,20 @@ export function AudiobookVersionsList({ book }: { book: BookWithRelations }) {
               )}
 
               {canEdit && !entry.primary && (
+                <Button
+                  variant="outline"
+                  size="sm"
+                  className="h-6 px-2 text-xs"
+                  aria-label={`Make ${name} the main audiobook`}
+                  onClick={() => {
+                    setMainTarget({ entry, name })
+                  }}
+                >
+                  Make main
+                </Button>
+              )}
+
+              {canEdit && !entry.primary && (
                 <TooltipButton
                   variant="ghost"
                   size="icon-sm"
@@ -169,15 +222,27 @@ export function AudiobookVersionsList({ book }: { book: BookWithRelations }) {
               {entry.fileSize != null && (
                 <span>{formatFileSize(entry.fileSize)}</span>
               )}
+              {!entry.primary && entry.aligned && <span>Has read-aloud</span>}
             </div>
           </div>
         )
       })}
 
+      {addButton}
+
       <span className="text-muted-foreground">
         Apps that don&apos;t know about versions, the read-aloud and OPDS use
-        the main audiobook.
+        the main audiobook. Each version keeps the read-aloud aligned to it.
       </span>
+
+      <MakeMainAudioVersionDialog
+        book={book}
+        target={mainTarget}
+        mainName={mainName}
+        onOpenChange={(next) => {
+          if (!next) setMainTarget(null)
+        }}
+      />
 
       <ConfirmDialog
         open={removeTarget !== null}

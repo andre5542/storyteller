@@ -4,6 +4,8 @@ import { describe, expect, it } from "vitest"
 import type { UUID } from "@/uuid"
 
 import {
+  audioVersionUploadMetadata,
+  audioVersionUploadPath,
   audiobookVersionLabel,
   audiobookVersionToRequest,
   chosenAudiobookVersion,
@@ -18,6 +20,7 @@ const main: AudiobookListEntry = {
   primary: true,
   duration: 3 * 3600 + 5 * 60,
   fileSize: 100,
+  aligned: true,
 }
 const tts: AudiobookListEntry = {
   uuid: "22222222-2222-2222-2222-222222222222" as UUID,
@@ -26,6 +29,7 @@ const tts: AudiobookListEntry = {
   primary: false,
   duration: 45 * 60,
   fileSize: 50,
+  aligned: false,
 }
 
 describe("serverAudiobooks", () => {
@@ -90,5 +94,37 @@ describe("getDownloadUrl", () => {
     expect(getDownloadUrl("https://s.example", "b", "ebook", tts.uuid)).toBe(
       "https://s.example/api/v2/books/b/files?format=ebook",
     )
+  })
+})
+
+describe("audio version uploads", () => {
+  it("sends each file with the batch, label and kind", () => {
+    expect(audioVersionUploadPath("abc")).toBe(
+      "/api/v2/books/abc/audiobooks/upload",
+    )
+    expect(
+      audioVersionUploadMetadata({
+        filename: "01.mp3",
+        label: " Kokoro ",
+        kind: "tts",
+        batchId: "b1",
+        totalFiles: 2,
+      }),
+    ).toEqual({
+      filename: "01.mp3",
+      batchId: "b1",
+      totalAudioFiles: "2",
+      label: "Kokoro",
+      kind: "tts",
+    })
+    expect(
+      audioVersionUploadMetadata({
+        filename: "book.m4b",
+        label: "  ",
+        kind: null,
+        batchId: "b2",
+        totalFiles: 1,
+      }),
+    ).toEqual({ filename: "book.m4b", batchId: "b2", totalAudioFiles: "1" })
   })
 })

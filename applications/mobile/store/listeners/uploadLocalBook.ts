@@ -40,7 +40,10 @@ function uploadFilename(title: string, uuid: UUID): string {
   return `${stem || uuid}.epub`
 }
 
-async function getChunkSize(baseUrl: string, token: string): Promise<number> {
+export async function getChunkSize(
+  baseUrl: string,
+  token: string,
+): Promise<number> {
   try {
     const response = await fetch(
       new URL("/api/v2/settings/maxUploadChunkSize", baseUrl),
@@ -59,7 +62,7 @@ async function getChunkSize(baseUrl: string, token: string): Promise<number> {
   return DEFAULT_CHUNK_SIZE
 }
 
-function openReader(file: File): ChunkReader {
+export function openReader(file: File): ChunkReader {
   const handle = file.open()
   return {
     size: handle.size ?? 0,

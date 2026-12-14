@@ -1,7 +1,7 @@
 /**
  * A small tus 1.0 client for sending one file to a Storyteller server's
- * /api/v2/books/upload endpoint, the same endpoint the web app's uploader
- * uses. The file is read and sent in chunks so a large readaloud never sits in
+ * /api/v2/books/upload endpoint (or another tus endpoint, such as the one
+ * for audio versions), the same endpoints the web app's uploader uses. The file is read and sent in chunks so a large readaloud never sits in
  * memory whole.
  */
 
@@ -20,6 +20,8 @@ export type TusUploadOptions = {
   chunkSize: number
   onProgress?: (fraction: number) => void
   fetchImpl?: typeof fetch
+  /** The tus endpoint; the book upload endpoint when not given. */
+  path?: string
 }
 
 export class TusUploadError extends Error {
@@ -61,11 +63,12 @@ export async function tusUpload({
   chunkSize,
   onProgress,
   fetchImpl = fetch,
+  path = UPLOAD_PATH,
 }: TusUploadOptions): Promise<void> {
   const headers: Record<string, string> = { "Tus-Resumable": TUS_VERSION }
   if (token) headers["Authorization"] = `Bearer ${token}`
 
-  const createResponse = await fetchImpl(new URL(UPLOAD_PATH, baseUrl), {
+  const createResponse = await fetchImpl(new URL(path, baseUrl), {
     method: "POST",
     headers: {
       ...headers,
@@ -89,10 +92,7 @@ export async function tusUpload({
   if (!uploadId) {
     throw new TusUploadError("Server did not return an upload address", null)
   }
-  const uploadUrl = new URL(
-    `${UPLOAD_PATH}/${encodeURIComponent(uploadId)}`,
-    baseUrl,
-  )
+  const uploadUrl = new URL(`${path}/${encodeURIComponent(uploadId)}`, baseUrl)
 
   let offset = 0
   onProgress?.(0)
