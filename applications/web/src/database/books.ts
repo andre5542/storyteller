@@ -831,6 +831,7 @@ export function booksQuery(userId?: UUID, options?: BooksQueryOptions) {
             "audiobookVersion.duration",
             "audiobookVersion.fileSize",
             "audiobookVersion.createdAt",
+            "audiobookVersion.readaloudAlignedAt",
           ])
           .whereRef("audiobookVersion.bookUuid", "=", "book.uuid")
           .orderBy("audiobookVersion.createdAt", "asc")
@@ -936,6 +937,7 @@ export async function hydrateBooks(
           book.audiobook,
           audiobookPrimaryInfo,
           audiobookVersions,
+          book.readaloud?.status === "ALIGNED",
         ),
       },
     ]

@@ -257,6 +257,30 @@ export const serverApi = createApi({
         tracksConnection: false,
       }),
     }),
+    // Fork servers only: make an audio version the book's main audiobook.
+    // Its read-aloud (if it was ever aligned) comes back with it.
+    makeAudiobookVersionMain: build.mutation<
+      {
+        audiobooks: BookWithRelations["audiobooks"]
+        readaloud: "restored" | "kept" | "none"
+      },
+      { serverUuid: UUID; bookUuid: UUID; audiobookUuid: UUID }
+    >({
+      query: ({ serverUuid, bookUuid, audiobookUuid }) => ({
+        url: `/books/${bookUuid}/audiobooks/${audiobookUuid}/main`,
+        serverUuid,
+        method: "POST",
+      }),
+    }),
+    // Starts a fresh alignment of the book's read-aloud
+    alignBook: build.mutation<null, { serverUuid: UUID; bookUuid: UUID }>({
+      query: ({ serverUuid, bookUuid }) => ({
+        url: `/books/${bookUuid}/process`,
+        serverUuid,
+        method: "POST",
+        params: { restart: "full" },
+      }),
+    }),
     importFromCatalog: build.mutation<
       BookWithRelations,
       { serverUuid: UUID; catalogId: string; url: string }
@@ -275,7 +299,10 @@ export const serverApi = createApi({
 
 export const {
   useListBooksQuery,
+  useGetBookQuery,
   useLazyGetBookQuery,
+  useMakeAudiobookVersionMainMutation,
+  useAlignBookMutation,
   useGetCatalogFeedQuery,
   useImportFromCatalogMutation,
 } = serverApi

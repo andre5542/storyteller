@@ -20,6 +20,7 @@ const main: AudiobookListEntry = {
   primary: true,
   duration: 3 * 3600 + 5 * 60,
   fileSize: 100,
+  aligned: true,
 }
 const tts: AudiobookListEntry = {
   uuid: "22222222-2222-2222-2222-222222222222" as UUID,
@@ -28,6 +29,7 @@ const tts: AudiobookListEntry = {
   primary: false,
   duration: 45 * 60,
   fileSize: 50,
+  aligned: false,
 }
 
 describe("serverAudiobooks", () => {

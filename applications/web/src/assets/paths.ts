@@ -152,6 +152,23 @@ export function getAudiobookVersionDirectory(book: Book, versionUuid: string) {
   )
 }
 
+/**
+ * Where an audio version keeps the read-aloud that was aligned to it while
+ * it isn't the main audiobook. Also under ".storyteller", so the scanner
+ * leaves it alone.
+ */
+export function getAudiobookVersionReadaloudFilepath(
+  book: Book,
+  versionUuid: string,
+) {
+  return join(
+    getInternalBookDirectory(book),
+    ".storyteller",
+    "readaloud-versions",
+    `${versionUuid}.epub`,
+  )
+}
+
 export function getInternalOriginalAudioFilepath(book: Book, filename = "") {
   return join(getInternalAudioDirectory(book), filename)
 }

@@ -117,6 +117,9 @@ export interface AudiobookVersion {
   fileSize: number | null
   kind: "narrated" | "tts" | null
   label: string | null
+  readaloudAlignedAt: string | null
+  readaloudAlignedByStorytellerVersion: string | null
+  readaloudAlignedWith: string | null
   updatedAt: Generated<string>
   uuid: Generated<import("@/uuid").UUID>
 }
