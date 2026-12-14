@@ -13,7 +13,7 @@ import { getOverlayIndex } from "@/progress/mediaOverlays.ts"
 import { overlayAudioFiles } from "@/progress/overlayIndex.ts"
 import { getAvailableAsset } from "@/progress/references.ts"
 
-interface AudiobookDurations {
+export interface AudiobookDurations {
   total: number
   entries: { href: string; duration: number }[]
 }
@@ -30,7 +30,22 @@ export async function getAudiobookDurations(
     ReturnType<typeof getAvailableAsset<"audiobook">>
   >,
 ): Promise<AudiobookDurations> {
-  const cacheKey = `${audiobookRecord.filepath}${audiobookRecord.fingerprint}`
+  return getAudioFolderDurations(
+    audiobookRecord.filepath,
+    audiobookRecord.fingerprint,
+  )
+}
+
+/**
+ * The audio files in a folder (an audiobook, or one of a book's extra audio
+ * versions) with their durations. `cacheTag` changes whenever the files do.
+ */
+export async function getAudioFolderDurations(
+  filepath: string,
+  cacheTag: string | null | undefined,
+): Promise<AudiobookDurations> {
+  const audiobookRecord = { filepath }
+  const cacheKey = `${filepath}${cacheTag}`
   const cached = globalThis.audiobookDurationCache.get(cacheKey)
   if (cached) return cached
 

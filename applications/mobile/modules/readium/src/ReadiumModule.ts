@@ -41,6 +41,8 @@ declare class ReadiumModule extends NativeModule<ReadiumEvents> {
   getResource(bookUuid: UUID, link: ReadiumLink): Promise<string>
   getClip(bookUuid: UUID, locator: ReadiumLocator): Promise<ReadiumClip>
   getOverlayClips(bookUuid: UUID): Promise<ReadiumClip[]>
+  /** Fork addition: drops the opened publication so its files are read again */
+  forgetPublication(bookUuid: UUID): Promise<void>
   getFragment(
     bookUuid: UUID,
     clipUrl: string,

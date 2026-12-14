@@ -23,6 +23,7 @@ import {
   Storyteller,
   buildAudiobookManifest,
   extractArchive,
+  forgetPublication,
   getPositions,
   openPublication,
 } from "@/modules/readium"
@@ -38,6 +39,7 @@ import {
   getLocalBookExtractedUrl,
 } from "@/store/persistence/files"
 import { transferFeedbackSlice } from "@/store/slices/transferFeedbackSlice"
+import { recordVoiceDownload, voiceToDownload } from "@/store/voiceDownloads"
 import { randomUUID } from "@/uuid"
 
 import { createDownloadProgressHandler } from "./downloadProgress"
@@ -144,17 +146,29 @@ startAppListening({
         },
         250,
       )
+      // Fork addition: audio formats fetch the version picked in the Audio
+      // version menu (its read-aloud, for a read-aloud), else the main one
+      const serverBook =
+        format === "ebook"
+          ? undefined
+          : serverApi.endpoints.listBooks
+              .select({ serverUuid: server.uuid })(listenerApi.getState())
+              .data?.find((serverBook) => serverBook.uuid === bookUuid)
+      const preferredVersion =
+        format === "ebook"
+          ? null
+          : (await getBookPreferences(bookUuid)).audiobookVersion
       const audiobookVersion =
-        format === "audiobook"
-          ? audiobookVersionToRequest(
-              serverAudiobooks(
-                serverApi.endpoints.listBooks
-                  .select({ serverUuid: server.uuid })(listenerApi.getState())
-                  .data?.find((serverBook) => serverBook.uuid === bookUuid),
-              ),
-              (await getBookPreferences(bookUuid)).audiobookVersion,
+        format === "ebook"
+          ? null
+          : audiobookVersionToRequest(
+              serverAudiobooks(serverBook),
+              preferredVersion,
             )
-          : null
+      const downloadedVoice =
+        format === "ebook"
+          ? undefined
+          : voiceToDownload(serverBook, preferredVersion)
       const download = FileSystem.createDownloadResumable(
         getDownloadUrl(
           routeServerUrl(server.baseUrl),
@@ -250,6 +264,9 @@ startAppListening({
           .execute()
       } else {
         logger.debug(`Reading EPUB manifest`)
+        // A read-aloud of another audio version may have been opened at this
+        // same path before
+        await forgetPublication(bookUuid)
         const epubManifest = await openPublication(
           bookUuid,
           getLocalBookExtractedUrl(bookUuid, format),
@@ -320,6 +337,10 @@ startAppListening({
         })
         .where("bookUuid", "=", bookUuid)
         .execute()
+
+      if (format !== "ebook" && downloadedVoice) {
+        await recordVoiceDownload(bookUuid, format, downloadedVoice)
+      }
 
       await rawDb.flushPendingReactiveQueries()
 

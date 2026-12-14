@@ -1,4 +1,5 @@
 import { createApi } from "@reduxjs/toolkit/query/react"
+import { type AudiobookListEntry } from "@storyteller/web/src/database/audiobookVersions"
 import deepmerge from "deepmerge"
 import * as SecureStore from "expo-secure-store"
 import { current } from "immer"
@@ -78,6 +79,7 @@ import {
 import { type UUID } from "@/uuid"
 
 import { deleteLocalBookFiles } from "./persistence/files"
+import { forgetVoiceDownloads, switchVoice } from "./voiceDownloads"
 import { type PositionChangeCause } from "./positionHistoryFormat"
 
 export const localApi = createApi({
@@ -225,6 +227,7 @@ export const localApi = createApi({
       async queryFn({ bookUuid, format }) {
         await removeBookDownloads(bookUuid, format)
         await deleteLocalBookFiles(bookUuid, format)
+        await forgetVoiceDownloads(bookUuid, format)
         return { data: null }
       },
       invalidatesTags: ["Books"],
@@ -245,6 +248,7 @@ export const localApi = createApi({
         }
 
         await deleteLocalBookFiles(bookUuid, format)
+        if (!deleteRecord) await forgetVoiceDownloads(bookUuid, format)
 
         return { data: null }
       },
@@ -254,6 +258,26 @@ export const localApi = createApi({
       async queryFn({ uuid }) {
         return { data: await getBookPreferences(uuid) }
       },
+      providesTags: (_, _err, { uuid }) => [
+        { type: "BookPreferences", id: uuid },
+      ],
+    }),
+    switchAudioVoice: build.mutation<
+      null,
+      {
+        bookUuid: UUID
+        target: AudiobookListEntry
+        audiobooks: AudiobookListEntry[]
+      }
+    >({
+      async queryFn({ bookUuid, target, audiobooks }) {
+        await switchVoice(bookUuid, target, audiobooks)
+        return { data: null }
+      },
+      invalidatesTags: (_, _err, { bookUuid }) => [
+        "Books",
+        { type: "BookPreferences", id: bookUuid },
+      ],
     }),
     updateBookPreference: build.mutation<
       null,
@@ -652,6 +676,7 @@ export const {
   useListServersQuery,
   useSetBookPreferencesAsDefaultsMutation,
   useUpdateBookPreferenceMutation,
+  useSwitchAudioVoiceMutation,
   useUpdateGlobalPreferenceMutation,
   useUpdateHighlightMutation,
   useUpdateStatusMutation,

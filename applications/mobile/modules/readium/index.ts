@@ -43,6 +43,18 @@ export async function openPublication(
   return typeof manifest === "string" ? JSON.parse(manifest) : manifest
 }
 
+/**
+ * Drops the opened publication of a book, so the next openPublication reads
+ * its files again. Older native builds lack it, which is harmless.
+ */
+export async function forgetPublication(bookUuid: UUID) {
+  try {
+    await ReadiumModule.forgetPublication(bookUuid)
+  } catch {
+    // Not in this native build
+  }
+}
+
 export async function buildAudiobookManifest(
   bookUuid: UUID,
 ): Promise<ReadiumManifest> {

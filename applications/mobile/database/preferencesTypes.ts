@@ -1,3 +1,4 @@
+import { type VoiceDownload } from "@/lib/voiceDownloads"
 import { colors } from "@/components/ui/tokens/colors"
 
 export const defaultPreferences: Preferences = {
@@ -124,6 +125,11 @@ export interface BookPreferences {
    * that servers without audio versions offer.
    */
   audiobookVersion?: string | null
+  /**
+   * Fork addition: which audio version each audio download of this book
+   * holds, including those kept aside for other versions.
+   */
+  voiceDownloads?: VoiceDownload[]
 }
 
 export type CustomFont = {

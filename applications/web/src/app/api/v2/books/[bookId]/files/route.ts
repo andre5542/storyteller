@@ -17,7 +17,9 @@ import { getAudiobookVersionFilepath } from "@/assets/audiobookVersions"
 import { getAudiobookTracks } from "@/assets/audiobooks.ts"
 import { getExtractedCover } from "@/assets/covers"
 import { computeFileHash } from "@/assets/fs"
+import { getAudiobookVersionReadaloudFilepath } from "@/assets/paths"
 import { withHasPermission } from "@/auth/auth"
+import { getAudiobookVersionReadaloud } from "@/database/audiobookVersions"
 import {
   type BookWithRelations,
   getBook,
@@ -193,7 +195,8 @@ async function getFilepath(
  *       'audiobook', or 'ebook'. This endpoint supports resumable downloads via
  *       HTTP Accept-Ranges headers. The optional audiobook query param picks
  *       one of the book's audio versions by uuid (see the book's audiobooks
- *       list); without it the main audiobook is sent.
+ *       list); without it the main audiobook is sent. With format=readaloud
+ *       it sends the read-aloud aligned to that version instead.
  */
 export const GET = withHasPermission<Params>("bookRead", {
   allowBasicAuth: true,
@@ -220,14 +223,45 @@ export const GET = withHasPermission<Params>("bookRead", {
   // Fork addition: pick one of the book's audio versions by uuid.
   const requestedAudiobook = request.nextUrl.searchParams.get("audiobook")
   let version: { directory: string; uuid: string } | undefined
-  if (requestedAudiobook && requestedAudiobook !== book.audiobook?.uuid) {
+  let versionFormat: "audiobook" | "readaloud" = "audiobook"
+  if (
+    requestedAudiobook &&
+    requestedAudiobook !== book.audiobook?.uuid &&
+    optionalFormat === "readaloud"
+  ) {
+    // The read-aloud aligned to that version, kept while another version is
+    // the main audiobook
+    const readaloud = await getAudiobookVersionReadaloud(
+      book.uuid,
+      requestedAudiobook as UUID,
+    )
+    if (!readaloud?.readaloudAlignedAt) {
+      return Response.json(
+        {
+          message: `Audiobook ${requestedAudiobook} has no read-aloud aligned to it`,
+        },
+        { status: 404 },
+      )
+    }
+    version = {
+      directory: getAudiobookVersionReadaloudFilepath(book, requestedAudiobook),
+      uuid: requestedAudiobook,
+    }
+    versionFormat = "readaloud"
+  } else if (
+    requestedAudiobook &&
+    requestedAudiobook !== book.audiobook?.uuid
+  ) {
     if (
       optionalFormat &&
       optionalFormat !== "audiobook" &&
       optionalFormat !== "audiobook-rpf"
     ) {
       return Response.json(
-        { message: "The audiobook param only applies to audiobook downloads" },
+        {
+          message:
+            "The audiobook param only applies to audiobook and read-aloud downloads",
+        },
         { status: 400 },
       )
     }
@@ -244,7 +278,7 @@ export const GET = withHasPermission<Params>("bookRead", {
     version = { directory, uuid: requestedAudiobook }
   }
 
-  const format = version ? "audiobook" : determineFormat(book, optionalFormat)
+  const format = version ? versionFormat : determineFormat(book, optionalFormat)
   if (!format) {
     return Response.json(
       { message: `Book with id ${bookId} has no valid formats` },
