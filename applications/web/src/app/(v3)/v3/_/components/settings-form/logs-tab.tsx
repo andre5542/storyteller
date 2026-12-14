@@ -743,6 +743,16 @@ function LogsToolbar({
         <TooltipButton
           variant="ghost"
           size="icon-sm"
+          aria-label={t("downloadDiagnostics")}
+          tooltip={t("downloadDiagnostics")}
+          render={<a href="/api/v2/logs/diagnostics?days=3" download />}
+        >
+          <icon.FileText className="h-4 w-4" />
+        </TooltipButton>
+
+        <TooltipButton
+          variant="ghost"
+          size="icon-sm"
           onClick={onClearLogs}
           disabled={!canClear}
           aria-label={t("clearLogs")}

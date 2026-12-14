@@ -323,3 +323,58 @@ export async function getPositionUpdateLogBooks(userId: UUID) {
     .orderBy("lastAt", "desc")
     .execute()
 }
+
+export type RecentPositionUpdate = Omit<
+  PositionUpdateLogEntry,
+  "uuid" | "bookUuid" | "deviceId" | "fromModified"
+> & { userName: string | null }
+
+/**
+ * Every user's position updates since `since`, newest first, for the
+ * diagnostics export. Read-only.
+ */
+export async function getRecentPositionUpdates(
+  since: Date,
+  limit = 2000,
+): Promise<RecentPositionUpdate[]> {
+  const rows = await db
+    .selectFrom("positionUpdateLog")
+    .innerJoin("book", "book.uuid", "positionUpdateLog.bookUuid")
+    .leftJoin("user", "user.id", "positionUpdateLog.userId")
+    .select([
+      "user.username as userName",
+      "book.title as bookTitle",
+      "positionUpdateLog.receivedAt",
+      "positionUpdateLog.api",
+      "positionUpdateLog.format",
+      "positionUpdateLog.outcome",
+      "positionUpdateLog.reason",
+      "positionUpdateLog.deviceName",
+      "positionUpdateLog.userAgent",
+      "positionUpdateLog.clientModified",
+      "positionUpdateLog.fromProgression",
+      "positionUpdateLog.fromDeviceName",
+      "positionUpdateLog.fromLocation",
+      "positionUpdateLog.toProgression",
+      "positionUpdateLog.toLocation",
+    ])
+    .where("positionUpdateLog.receivedAt", ">=", since)
+    .orderBy("positionUpdateLog.receivedAt", "desc")
+    .limit(limit)
+    .execute()
+
+  // Normalized the same way as getPositionUpdateLog, for the same reason.
+  return rows.map((row) => ({
+    ...row,
+    userName: asText(row.userName),
+    bookTitle: asText(row.bookTitle) ?? "",
+    receivedAt: dateToIso(row.receivedAt) ?? "",
+    clientModified: dateToIso(row.clientModified),
+    reason: asText(row.reason),
+    deviceName: asText(row.deviceName),
+    userAgent: asText(row.userAgent),
+    fromDeviceName: asText(row.fromDeviceName),
+    fromLocation: asText(row.fromLocation),
+    toLocation: asText(row.toLocation),
+  }))
+}

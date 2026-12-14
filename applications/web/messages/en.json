@@ -1394,6 +1394,7 @@
         "copied": "Copied {count, number} lines",
         "copyFailed": "Could not copy to the clipboard",
         "downloadLogs": "Download this day's log file",
+        "downloadDiagnostics": "Download diagnostics: warnings, errors and sync activity of the last 3 days, small enough to attach to a message",
         "lightPane": "Show logs on a light background",
         "darkPane": "Show logs on a dark background",
         "today": "Today",
