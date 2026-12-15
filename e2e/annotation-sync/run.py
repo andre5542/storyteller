@@ -108,7 +108,8 @@ class Test:
         self.report.check("server offers annotation sync", (caps.get("annotations") or {}).get("version", 0) >= 1,
                           json.dumps(caps))
         self.user = s.user()
-        self.ko_auth = {"server_url": s.base, "token": s.token, "user": self.user, "book_uuid": s.book_uuid}
+        # The plugin keeps the whole token answer (access_token, expires_in).
+        self.ko_auth = {"server_url": s.base, "token": s.login(), "user": self.user, "book_uuid": s.book_uuid}
         if self.args.koreader:
             from koreader import KOReader
 
