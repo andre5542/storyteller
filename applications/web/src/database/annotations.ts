@@ -13,6 +13,7 @@ import {
   type AnnotationKind,
   type AnnotationLocation,
   type AnnotationUpsertResult,
+  type ReadiumPosition,
 } from "@/schemas/v3/annotations.ts"
 import { type UUID } from "@/uuid.ts"
 
@@ -20,6 +21,37 @@ export type AnnotationRow = Selectable<DB["annotation"]>
 export type AnnotationAnchorRow = Selectable<DB["annotationAnchor"]>
 
 type Executor = Kysely<DB>
+
+/** Anchors of this kind hold a Readium position as JSON, not a reference */
+export const READIUM_KIND = "readium"
+
+export function readiumPositionValue(position: {
+  href: string
+  progression?: number | null
+  cssSelector?: string | null
+}): string {
+  return JSON.stringify({
+    href: position.href,
+    progression: position.progression ?? null,
+    cssSelector: position.cssSelector ?? null,
+  })
+}
+
+export function parseReadiumPosition(value: string): ReadiumPosition | null {
+  try {
+    const parsed: unknown = JSON.parse(value)
+    if (typeof parsed !== "object" || parsed === null) return null
+    const { href, progression, cssSelector } = parsed as Record<string, unknown>
+    if (typeof href !== "string" || !href) return null
+    return {
+      href,
+      progression: typeof progression === "number" ? progression : null,
+      cssSelector: typeof cssSelector === "string" ? cssSelector : null,
+    }
+  } catch {
+    return null
+  }
+}
 
 /** Which kind of reference a URI fragment is, as stored in `kind`. */
 export function referenceKind(reference: string): string {
@@ -49,7 +81,13 @@ export function toAnnotationDocument(
   anchors: AnnotationAnchorRow[],
 ): AnnotationDocument {
   const locations: Partial<Record<AnnotationFormat, AnnotationLocation>> = {}
+  const readium: Partial<Record<AnnotationFormat, ReadiumPosition>> = {}
   for (const anchor of anchors) {
+    if (anchor.kind === READIUM_KIND) {
+      const position = parseReadiumPosition(anchor.value)
+      if (position && anchor.edge === "start") readium[anchor.format] = position
+      continue
+    }
     const location = (locations[anchor.format] ??= { start: [], end: [] })
     location[anchor.edge].push(anchor.value)
   }
@@ -73,6 +111,7 @@ export function toAnnotationDocument(
     style: row.style,
     anchor: row.anchorStatus,
     locations,
+    readium,
     revision: row.revision,
   }
 }
@@ -154,6 +193,9 @@ function sameReferences(
     ...(input.references?.end ?? []).map(
       (value) => `${input.format}|end|${value}`,
     ),
+    ...(input.readium
+      ? [`${input.format}|start|${readiumPositionValue(input.readium)}`]
+      : []),
   ].sort()
   return (
     deviceAnchors.length === incoming.length &&
@@ -195,6 +237,16 @@ async function replaceDeviceAnchors(
         source: "device",
       })
     }
+  }
+  if (input.readium) {
+    rows.push({
+      annotationUuid: uuid,
+      format: input.format,
+      edge: "start",
+      kind: READIUM_KIND,
+      value: readiumPositionValue(input.readium),
+      source: "device",
+    })
   }
   if (rows.length) {
     await tr.insertInto("annotationAnchor").values(rows).execute()

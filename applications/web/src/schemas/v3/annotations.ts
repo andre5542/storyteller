@@ -47,6 +47,22 @@ export const AnnotationReferencesSchema = z.object({
   end: ReferenceListSchema.optional(),
 })
 
+/**
+ * Where an annotation starts, the way Readium-based readers (the app) find
+ * a place: the chapter's path and the fraction of its text before the point.
+ */
+export const ReadiumPositionSchema = z.object({
+  href: z.string().min(1).max(1000),
+  progression: z.number().min(0).max(1).nullish(),
+  cssSelector: z.string().max(1000).nullish(),
+})
+
+export type ReadiumPosition = {
+  href: string
+  progression: number | null
+  cssSelector: string | null
+}
+
 const OptionalText = (max: number) =>
   z
     .string()
@@ -79,6 +95,7 @@ export const AnnotationInputSchema = z
     color: OptionalText(40),
     style: OptionalText(40),
     references: AnnotationReferencesSchema.nullish(),
+    readium: ReadiumPositionSchema.nullish(),
   })
   .superRefine((value, ctx) => {
     if (value.deleted) return
@@ -96,7 +113,12 @@ export const AnnotationInputSchema = z
         message: "A note needs note text or highlighted text.",
       })
     }
-    if (!value.references && !value.quote && value.progression == null) {
+    if (
+      !value.references &&
+      !value.readium &&
+      !value.quote &&
+      value.progression == null
+    ) {
       ctx.addIssue({
         code: "custom",
         path: ["references"],
@@ -137,6 +159,8 @@ export type AnnotationDocument = {
   style: string | null
   anchor: AnchorStatus
   locations: Partial<Record<AnnotationFormat, AnnotationLocation>>
+  /** Where it starts in each copy, for Readium-based readers */
+  readium: Partial<Record<AnnotationFormat, ReadiumPosition>>
   revision: number
 }
 

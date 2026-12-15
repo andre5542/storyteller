@@ -135,6 +135,21 @@ function annotation(
   }
 }
 
+function readiumAnchor(
+  href: string,
+  progression: number | null,
+  format: "ebook" | "readaloud" = "ebook",
+): AnnotationAnchorRow {
+  return {
+    annotationUuid: ANNOTATION,
+    format,
+    edge: "start",
+    kind: "readium",
+    value: JSON.stringify({ href, progression, cssSelector: null }),
+    source: "device",
+  }
+}
+
 async function textOf(book: BookText, rootHref: string) {
   const doc = await book.load(rootHref)
   return doc?.text ?? ""
@@ -310,6 +325,32 @@ describe("placeAnnotation", () => {
     })
   })
 
+  it("finds a highlight near a Readium position", async () => {
+    const book = new BookText(ebook)
+    const { start, end } = await charRange(book, CHAPTER_1, quote)
+    const placement = await placeAnnotation(book, annotation(quote), [
+      readiumAnchor(encodeURI(CHAPTER_1), 0.2),
+    ])
+    expect(placement).toEqual({
+      rootHref: CHAPTER_1,
+      start,
+      end,
+      status: "exact",
+    })
+  })
+
+  it("places a bookmark at a Readium position", async () => {
+    const book = new BookText(ebook)
+    const placement = await placeAnnotation(book, annotation(null), [
+      readiumAnchor(`/${encodeURI(CHAPTER_2)}`, 0.5),
+    ])
+    expect(placement?.rootHref).toBe(CHAPTER_2)
+    const length = (await textOf(book, CHAPTER_2)).length
+    expect(placement?.start).toBeGreaterThan(length * 0.3)
+    expect(placement?.start).toBeLessThan(length * 0.7)
+    expect(placement?.status).toBe("exact")
+  })
+
   it("gives up on text the book doesn't have", async () => {
     const book = new BookText(ebook)
     expect(
@@ -354,6 +395,18 @@ describe("resolveAnnotation", () => {
       /^OEBPS\/Text\/chapter1\.xhtml#crengine\(/,
     )
     expect(find("ebook", "start", "epubcfi")).toMatch(/#epubcfi\(/)
+    const readium = JSON.parse(
+      find("readaloud", "start", "readium") ?? "{}",
+    ) as {
+      href?: string
+      progression?: number
+      cssSelector?: string
+    }
+    expect(readium.href).toBe(encodeURI(CHAPTER_1))
+    expect(readium.progression).toBeGreaterThan(0)
+    expect(readium.progression).toBeLessThan(1)
+    expect(readium.cssSelector).toMatch(/^:nth-child/)
+    expect(find("ebook", "end", "readium")).toBeUndefined()
     expect(resolution.prefix?.trimEnd().endsWith("precisely,")).toBe(true)
     expect(resolution.suffix?.startsWith(", I thought")).toBe(true)
     expect(resolution.progression).toBeGreaterThan(0)

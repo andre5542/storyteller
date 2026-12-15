@@ -58,6 +58,10 @@ and keeps forever. A device sends the whole annotation each time it changes.
 - `note` is plain text.
 - `progression` (0 to 1) is optional and helps place annotations that have no
   usable reference.
+- `readium` is optional, for Readium readers (the Storyteller app):
+  `{ "href": "OEBPS/ch1.xhtml", "progression": 0.25, "cssSelector": "..." }`,
+  where `progression` is how far into the chapter the annotation starts. The
+  server finds highlighted text near that spot and puts bookmarks there.
 
 ## Sending changes
 
@@ -117,6 +121,8 @@ Each annotation comes back with `anchor` and `locations`:
 - `locations` has references for every copy of the book the server has, for
   example `{ "ebook": { "start": [...], "end": [...] }, "readaloud": { ... } }`,
   with `char`, `crengine` and `epubcfi` forms where they could be worked out.
+- `readium` has a Readium position for every copy of the book, in the same form
+  as above, so Readium readers can open the right spot.
 
 The server checks new annotations in the background, right after it answers.
 When it has placed one, the annotation gets a new revision, so it shows up in

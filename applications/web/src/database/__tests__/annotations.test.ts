@@ -165,6 +165,21 @@ describe("upsertAnnotations", () => {
     expect(result?.annotation?.revision).toBe(1)
   })
 
+  it("keeps a Readium position apart from the references", async () => {
+    const readium = {
+      href: "OEBPS/Text/chapter1.xhtml",
+      progression: 0.25,
+      cssSelector: ":nth-child(2) > :nth-child(3)",
+    }
+    const [result] = await upsertAnnotations(userId, [
+      highlight({ references: null, readium }),
+    ])
+
+    expect(result?.status).toBe("created")
+    expect(result?.annotation?.readium).toEqual({ ebook: readium })
+    expect(result?.annotation?.locations).toEqual({})
+  })
+
   it("rejects books the user can't see without failing the rest", async () => {
     const results = await upsertAnnotations(userId, [
       highlight({ book: "99999999-9999-4999-8999-999999999999" }),

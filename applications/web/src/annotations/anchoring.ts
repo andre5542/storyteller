@@ -19,12 +19,17 @@ import {
 import {
   type AnnotationAnchorRow,
   type AnnotationRow,
+  READIUM_KIND,
   type ResolvedAnchor,
   getPendingAnnotations,
+  parseReadiumPosition,
+  readiumPositionValue,
   saveResolvedAnchors,
 } from "@/database/annotations.ts"
 import { getBook } from "@/database/books.ts"
 import { logger } from "@/logging.ts"
+import { countAllDocumentCharacters } from "@/progress/characterCounts/countAllChars.ts"
+import { characterCountFromNode } from "@/progress/characterCounts/fromNode.ts"
 import { convertEpubDomPointReference } from "@/progress/domPoints/convertEpubDomPointReference.ts"
 import { type DomPointReference } from "@/progress/domPoints/domPoint.ts"
 import { domPointFromCharacterCount } from "@/progress/domPoints/fromChar.ts"
@@ -32,6 +37,8 @@ import { domPointReferenceFromXhtmlReferences } from "@/progress/domPoints/fromX
 import { domPointReferenceToCharacterReference } from "@/progress/domPoints/toCharacterReference.ts"
 import { domPointReferenceToCrengineXPointerReference } from "@/progress/domPoints/toCrengineXPointerReference.ts"
 import { domPointReferenceToEpubCfiReference } from "@/progress/domPoints/toEpubCfiReference.ts"
+import { locatorCssSelectorFromNode } from "@/progress/locators/fromNode.ts"
+import { locatorProgressionToNode } from "@/progress/locators/toNode.ts"
 import { getAvailableAsset } from "@/progress/references.ts"
 import { UriReference } from "@/progress/uriReference.ts"
 import { type AnnotationFormat } from "@/schemas/v3/annotations.ts"
@@ -161,6 +168,58 @@ async function firstDomPoint(
   return null
 }
 
+function decodeHref(href: string) {
+  try {
+    return decodeURI(href)
+  } catch {
+    return href
+  }
+}
+
+/**
+ * Where a Readium position from the device points, as a character offset.
+ * Readium readers only know the fraction of the chapter's text, so this is
+ * close but not exact.
+ */
+async function readiumStart(
+  book: BookText,
+  anchors: AnnotationAnchorRow[],
+  format: AnnotationFormat,
+): Promise<{ rootHref: string; start: number } | null> {
+  const anchor = anchors.find(
+    (candidate) =>
+      candidate.format === format &&
+      candidate.edge === "start" &&
+      candidate.kind === READIUM_KIND,
+  )
+  const position = anchor ? parseReadiumPosition(anchor.value) : null
+  if (!position) return null
+  const rootHref = decodeHref(position.href).replace(/^\/+/, "")
+  const doc = await book.load(rootHref)
+  if (!doc) return null
+  if (position.progression === null) return { rootHref, start: 0 }
+  const point = locatorProgressionToNode(doc.doc, position.progression)
+  if (!point) return { rootHref, start: 0 }
+  const start = characterCountFromNode(doc.doc, point.node, point.offset)
+  return { rootHref, start: start ?? 0 }
+}
+
+/** The Readium position of a point, for the app and other Readium readers. */
+function readiumPositionFor(point: DomPointReference): string | null {
+  const start = characterCountFromNode(
+    point.doc,
+    point.domPoint.node,
+    point.domPoint.offset,
+  )
+  const total = countAllDocumentCharacters(point.doc)
+  if (start === null || total === 0) return null
+  return readiumPositionValue({
+    href: encodeURI(point.rootHref),
+    progression: Math.min(1, Math.max(0, start / total)),
+    cssSelector: locatorCssSelectorFromNode(point.doc, point.domPoint.node),
+  })
+}
+
 function charOffset(domPoint: DomPointReference): number | null {
   const ref = domPointReferenceToCharacterReference(domPoint)
   if (ref?.fragment.identifier?.kind !== "char") return null
@@ -208,10 +267,22 @@ export async function placeAnnotation(
 
   let nearHref: string | null = null
 
-  if (startPoint) {
-    const start = charOffset(startPoint)
-    const doc = await book.load(startPoint.rootHref)
-    nearHref = startPoint.rootHref
+  // Where the device says it starts: its references, or else the Readium
+  // position (close to the spot, so the text is searched for around it)
+  const deviceStart = startPoint
+    ? {
+        rootHref: startPoint.rootHref,
+        start: charOffset(startPoint),
+        imprecise,
+      }
+    : await readiumStart(book, anchors, annotation.originFormat).then(
+        (found) => (found ? { ...found, imprecise: true } : null),
+      )
+
+  if (deviceStart) {
+    const start = deviceStart.start
+    const doc = await book.load(deviceStart.rootHref)
+    nearHref = deviceStart.rootHref
     if (start !== null && doc) {
       if (!quote) {
         return {
@@ -222,7 +293,7 @@ export async function placeAnnotation(
         }
       }
       const endOffset =
-        endPoint && endPoint.rootHref === startPoint.rootHref
+        endPoint && endPoint.rootHref === deviceStart.rootHref
           ? charOffset(endPoint)
           : null
       const end = endOffset ?? start + quote.length
@@ -245,7 +316,7 @@ export async function placeAnnotation(
           rootHref: doc.rootHref,
           start: nearby.start,
           end: nearby.end,
-          status: imprecise ? "exact" : "relocated",
+          status: deviceStart.imprecise ? "exact" : "relocated",
         }
       }
     }
@@ -402,6 +473,12 @@ export async function resolveAnnotation(
       if (!target) continue
       for (const reference of await referencesFor(copy.epub, target)) {
         resolved.push({ format, edge, ...reference })
+      }
+      if (edge === "start") {
+        const readium = readiumPositionFor(target)
+        if (readium) {
+          resolved.push({ format, edge, kind: READIUM_KIND, value: readium })
+        }
       }
     }
   }
