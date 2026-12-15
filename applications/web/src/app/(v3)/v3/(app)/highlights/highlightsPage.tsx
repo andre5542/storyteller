@@ -1,7 +1,7 @@
 "use client"
 
 import { useRouter } from "next/navigation"
-import { type FormEvent, useState, useSyncExternalStore } from "react"
+import { useState, useSyncExternalStore } from "react"
 
 import { SiteHeader } from "@v3/_/components/site-header"
 import { Badge } from "@v3/_/components/ui/badge"
@@ -180,11 +180,6 @@ export function HighlightsPage({
     router.push(`${basePath}${buildQuery(filters, changes)}`)
   }
 
-  const onSearch = (event: FormEvent) => {
-    event.preventDefault()
-    go({ search: search.trim() || null })
-  }
-
   const exportQuery = filters.book ? `&book=${filters.book}` : ""
   const pages = Math.max(1, Math.ceil(total / pageSize))
 
@@ -241,7 +236,13 @@ export function HighlightsPage({
                 <option value="modified">{t("sorts.modified")}</option>
                 <option value="book">{t("sorts.book")}</option>
               </select>
-              <form onSubmit={onSearch} className="flex items-center gap-2">
+              <form
+                onSubmit={(event) => {
+                  event.preventDefault()
+                  go({ search: search.trim() || null })
+                }}
+                className="flex items-center gap-2"
+              >
                 <Input
                   type="search"
                   value={search}

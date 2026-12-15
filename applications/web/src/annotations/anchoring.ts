@@ -524,12 +524,13 @@ export function scheduleAnnotationResolution() {
   }
   running = (async () => {
     try {
+      const requestedAgain = () => again
       do {
         again = false
         while ((await resolvePendingAnnotations()) > 0) {
           // keep going until nothing is pending
         }
-      } while (again)
+      } while (requestedAgain())
     } catch (error) {
       logger.error({ msg: "Placing annotations failed", error })
     } finally {

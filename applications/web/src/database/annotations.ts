@@ -71,7 +71,7 @@ export function toAnnotationDocument(
     note: row.note,
     color: row.color,
     style: row.style,
-    anchor: row.anchorStatus as AnchorStatus,
+    anchor: row.anchorStatus,
     locations,
     revision: row.revision,
   }
@@ -84,7 +84,7 @@ async function nextRevision(tr: Transaction<DB>) {
       eb.fn.coalesce(eb.fn.max("revision"), eb.lit(0)).as("revision"),
     )
     .executeTakeFirstOrThrow()
-  return Number(revision) + 1
+  return revision + 1
 }
 
 async function getAnchors(executor: Executor, annotationUuids: UUID[]) {
@@ -518,7 +518,7 @@ export async function listAnnotations(
       ...doc,
       bookTitle: titles.get(doc.uuid) ?? "",
     })),
-    total: Number(total),
+    total,
   }
 }
 
@@ -695,5 +695,5 @@ export async function getAnnotatedBooks(userId: UUID) {
     .groupBy(["book.uuid", "book.title"])
     .orderBy("book.title")
     .execute()
-  return rows.map((row) => ({ ...row, count: Number(row.count) }))
+  return rows
 }

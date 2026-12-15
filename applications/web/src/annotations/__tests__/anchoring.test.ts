@@ -15,7 +15,6 @@ import {
   BookText,
   placeAnnotation,
   resolveAnnotation,
-  xhtmlCharText,
 } from "@/annotations/anchoring.ts"
 import { type AnnotationAnchorRow } from "@/database/annotations.ts"
 import { domPointReferenceFromXhtmlReferences } from "@/progress/domPoints/fromXhtmlReferences.ts"
