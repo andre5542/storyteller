@@ -3,6 +3,7 @@ import "react-native-get-random-values"
 
 import { addSleepTimerEventListeners } from "./events/sleepTimerEvents"
 import { addStorytellerEventListeners } from "./events/storytellerEvents"
+import "./listeners/annotationSyncListener"
 import "./listeners/bookDetailListener"
 import "./listeners/bookImportedListener"
 import "./listeners/uploadLocalBook"

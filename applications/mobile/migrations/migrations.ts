@@ -69,6 +69,10 @@ import {
   down as addNoneStatusDown,
   up as addNoneStatusUp,
 } from "./1796515200000_add_none_status"
+import {
+  down as annotationSyncDown,
+  up as annotationSyncUp,
+} from "./1796601600000_annotation_sync"
 
 export const migrations = {
   "1757893743063_init": {
@@ -144,5 +148,9 @@ export const migrations = {
   "1796515200000_add_none_status": {
     up: addNoneStatusUp,
     down: addNoneStatusDown,
+  },
+  "1796601600000_annotation_sync": {
+    up: annotationSyncUp,
+    down: annotationSyncDown,
   },
 }
