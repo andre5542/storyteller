@@ -414,6 +414,30 @@ describe("resolveAnnotation", () => {
     expect(resolution.progression).toBeLessThan(0.5)
   })
 
+  it("ends a whole-paragraph highlight in that paragraph", async () => {
+    const quote = CHAPTER_1_SENTENCES.join(" ")
+    const ebookText = new BookText(ebook)
+    const start = (await textOf(ebookText, CHAPTER_1)).indexOf(quote)
+
+    const resolution = await resolveAnnotation(
+      { ebook: ebookText },
+      annotation(quote),
+      anchors([`${CHAPTER_1}#char=${start}`]),
+    )
+
+    const find = (edge: string) =>
+      resolution.anchors.find(
+        (a) =>
+          a.format === "ebook" && a.edge === edge && a.kind === "crengine",
+      )?.value
+    const node = (value: string | undefined) =>
+      value?.replace(/\.\d+\)$/, "")
+    // KOReader needs the end in the same text node, not in the next paragraph
+    expect(find("end")).toBeDefined()
+    expect(node(find("end"))).toBe(node(find("start")))
+    expect(find("end")).toMatch(new RegExp(`\\.${quote.length}\\)$`))
+  })
+
   it("uses the read-aloud copy when the device read that", async () => {
     const quote = "driving off the spleen"
     const resolution = await resolveAnnotation(

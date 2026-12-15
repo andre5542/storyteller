@@ -416,8 +416,12 @@ async function referencesFor(
   return references
 }
 
-function domPointAt(doc: LoadedDoc, chars: number): DomPointReference | null {
-  const domPoint = domPointFromCharacterCount(doc.doc, chars)
+function domPointAt(
+  doc: LoadedDoc,
+  chars: number,
+  preferEnd = false,
+): DomPointReference | null {
+  const domPoint = domPointFromCharacterCount(doc.doc, chars, { preferEnd })
   if (!domPoint) return null
   return { rootHref: doc.rootHref, doc: doc.doc, domPoint }
 }
@@ -473,7 +477,8 @@ export async function resolveAnnotation(
   // oxlint-disable-next-line typescript/no-non-null-assertion
   const sourceDoc = (await sourceCopy.load(source.placement.rootHref))!
   const startPoint = domPointAt(sourceDoc, source.placement.start)
-  const endPoint = domPointAt(sourceDoc, source.placement.end)
+  // The end of a range that ends a paragraph stays in that paragraph
+  const endPoint = domPointAt(sourceDoc, source.placement.end, true)
 
   const resolved: ResolvedAnchor[] = []
   for (const format of order) {
