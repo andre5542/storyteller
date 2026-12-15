@@ -1,0 +1,526 @@
+#!/usr/bin/env python3
+"""End-to-end test of highlight and bookmark sync between KOReader (desktop
+emulator + the Storyteller plugin), the X3 (CrossInk simulator) and the
+Storyteller app (Android emulator), all against one Storyteller server built
+from this branch. See README.md for what each phase does and how to run it.
+
+Each phase is one device session. A check that fails is recorded and the run
+goes on, so one report shows everything that works and everything that
+doesn't; the exit status is non-zero if any check failed.
+"""
+
+from __future__ import annotations
+
+import argparse
+import json
+import os
+import re
+import sys
+import time
+import traceback
+import urllib.parse
+from pathlib import Path
+
+HERE = Path(__file__).resolve().parent
+sys.path.insert(0, str(HERE))
+
+import book  # noqa: E402
+from server import PASSWORD, USERNAME, Server  # noqa: E402
+
+CHAPTER_2_START = book.CHAPTERS[1][1][0]
+CHAPTER_2_TITLE = book.CHAPTERS[1][0]
+CHAPTER_1_TITLE = book.CHAPTERS[0][0]
+
+
+def norm(text: str | None) -> str:
+    return " ".join((text or "").split()).strip().rstrip(".").lower()
+
+
+def same_text(a: str | None, b: str | None) -> bool:
+    a, b = norm(a), norm(b)
+    return bool(a) and bool(b) and (a in b or b in a)
+
+
+def maestro_pattern(text: str) -> str:
+    """A Maestro regex that finds `text` inside a longer label."""
+    head = " ".join(text.split())[:40]
+    return ".*" + re.sub(r"([\\.^$|?*+()\[\]{}])", r"\\\1", head) + ".*"
+
+
+class Report:
+    def __init__(self, out: Path):
+        self.out = out
+        self.rows: list[tuple[str, str, bool, str]] = []
+        self.phase = ""
+
+    def check(self, name: str, ok: bool, detail: str = "") -> bool:
+        self.rows.append((self.phase, name, bool(ok), detail))
+        print(f"   [{'PASS' if ok else 'FAIL'}] {name}" + (f": {detail}" if detail and not ok else ""), flush=True)
+        return bool(ok)
+
+    def error(self, name: str, exc: BaseException) -> None:
+        detail = f"{type(exc).__name__}: {exc}"
+        self.check(name, False, detail[:600])
+        traceback.print_exc()
+
+    @property
+    def failed(self) -> int:
+        return sum(1 for r in self.rows if not r[2])
+
+    def write(self) -> str:
+        lines = ["# Highlight and bookmark sync across devices", "",
+                 f"{len(self.rows) - self.failed} of {len(self.rows)} checks passed.", "",
+                 "| Phase | Check | Result |", "| --- | --- | --- |"]
+        for phase, name, ok, detail in self.rows:
+            result = "pass" if ok else "FAIL" + (f": {detail}" if detail else "")
+            lines.append(f"| {phase} | {name} | {result.replace('|', '/')} |")
+        text = "\n".join(lines) + "\n"
+        (self.out / "report.md").write_text(text)
+        summary = os.environ.get("GITHUB_STEP_SUMMARY")
+        if summary:
+            with open(summary, "a") as f:
+                f.write(text)
+        return text
+
+
+class Test:
+    def __init__(self, args):
+        self.args = args
+        self.out = Path(args.out).resolve()
+        self.out.mkdir(parents=True, exist_ok=True)
+        self.report = Report(self.out)
+        self.server = Server(args.image, self.out / "server-data")
+        self.ko = None
+        self.x3 = None
+        self.app = None
+        self.x3_clips: list[str] = []  # quotes of the X3's own clippings, in order
+
+    # -- setup -------------------------------------------------------------
+    def setup(self) -> None:
+        self.report.phase = "setup"
+        s = self.server
+        s.start()
+        s.create_admin()
+        s.login()
+        epub = book.make_book(self.out / "Harbor Lights E2E.epub")
+        s.import_book(epub)
+        caps = s.request("GET", "/api/v2/server/capabilities")
+        self.report.check("server offers annotation sync", (caps.get("annotations") or {}).get("version", 0) >= 1,
+                          json.dumps(caps))
+        self.user = s.user()
+        self.ko_auth = {"server_url": s.base, "token": s.token, "user": self.user, "book_uuid": s.book_uuid}
+        if self.args.koreader:
+            from koreader import KOReader
+
+            self.ko = KOReader(Path(self.args.koreader), Path(self.args.plugin), self.out / "koreader-home",
+                               self.out)
+        if self.args.x3_program:
+            from x3 import X3
+
+            self.x3 = X3(crossink=Path(self.args.crossink), program=Path(self.args.x3_program),
+                         sd=self.out / "x3-sd", out=self.out, server_url=s.base, username=USERNAME,
+                         password=PASSWORD)
+        if self.args.apk:
+            from android import Android
+
+            self.app = Android(self.args.package, self.out)
+            self.app.install(Path(self.args.apk))
+
+    # -- helpers -------------------------------------------------------------
+    def server_items(self, include_deleted: bool = False) -> list[dict]:
+        items = self.server.annotations(include_deleted)
+        (self.out / f"server-{self.report.phase}.json").write_text(json.dumps(items, indent=2))
+        return items
+
+    def find(self, items, quote=None, kind=None, device=None):
+        for a in items:
+            if kind and a.get("kind") != kind:
+                continue
+            if quote and not same_text(a.get("quote"), quote):
+                continue
+            if device and device.lower() not in json.dumps(a.get("device") or {}).lower():
+                continue
+            return a
+        return None
+
+    def ko_session(self, name: str, steps: list[dict], open_book: bool = True) -> dict:
+        return self.ko.run(name, dict(self.ko_auth, steps=steps), open_book=open_book)
+
+    @staticmethod
+    def ko_items(result: dict) -> list[dict]:
+        for step in reversed(result.get("steps", [])):
+            if step.get("op") == "dump":
+                return step.get("items") or []
+        return []
+
+    def ko_has(self, items, text, kind="highlight") -> dict | None:
+        for item in items:
+            if item.get("kind") == kind and (kind == "bookmark" or same_text(item.get("text"), text)):
+                if kind == "bookmark" and text and item.get("chapter") != text:
+                    continue
+                return item
+        return None
+
+    def wait_for_server(self, predicate, what: str, timeout: float = 60) -> list[dict]:
+        """The server resolves anchors in the background; give it a moment."""
+        deadline = time.monotonic() + timeout
+        items = self.server_items()
+        while not predicate(items) and time.monotonic() < deadline:
+            time.sleep(3)
+            items = self.server_items()
+        self.report.check(what, predicate(items))
+        return items
+
+    # -- X3 steps ------------------------------------------------------------
+    @staticmethod
+    def x3_clip_steps(lines_down: int) -> list[str]:
+        """Clip one line: move the start down `lines_down` lines, mark it,
+        extend to the end of that line, save (see clip-hold-line.scn)."""
+        steps = ["sleep 3", "key POWER", "log Entering activity: ClipSelection 15", "sleep 3"]
+        for _ in range(lines_down):
+            steps += ["key RIGHT 1300", "sleep 2"]
+        # Mark the start, then Down (released) moves the end to the end of
+        # that line; Confirm saves.
+        steps += ["key ENTER", "sleep 2", "key DOWN", "sleep 3", "key ENTER", "screen Clipping saved 15", "sleep 3"]
+        return steps
+
+    def x3_new_clip(self, before: list) -> str | None:
+        known = {c.key for c in before}
+        for clip in self.x3.clippings():
+            if clip.key not in known and not same_text(clip.text, book.KOREADER_QUOTE):
+                return clip.text
+        return None
+
+    # -- phases ----------------------------------------------------------------
+    def phase(self, name: str, fn) -> None:
+        self.report.phase = name
+        print(f"\n######## {name}", flush=True)
+        try:
+            fn()
+        except Exception as exc:  # noqa: BLE001 - record and go on to the next phase
+            self.report.error(f"{name} ran to the end", exc)
+
+    def koreader_first(self) -> None:
+        r = self.ko_session("first", [
+            {"op": "sync", "label": "first sync"},
+            {"op": "highlight", "text": book.KOREADER_QUOTE, "color": "yellow", "note": "note one"},
+            {"op": "bookmark", "text": CHAPTER_2_START},
+            {"op": "sync"},
+            {"op": "dump"},
+        ], open_book=False)
+        self.report.check("KOReader downloaded the book through the plugin", r.get("downloaded"))
+        syncs = [s for s in r["steps"] if s["op"] == "sync"]
+        self.report.check("KOReader syncs say ok", all(s.get("kind") == "ok" for s in syncs),
+                          json.dumps(syncs))
+        self.report.check("KOReader sent its highlight and bookmark", syncs and syncs[-1].get("sent", 0) >= 2,
+                          json.dumps(syncs[-1:]))
+        items = self.wait_for_server(
+            lambda xs: self.find(xs, book.KOREADER_QUOTE, "highlight") and self.find(xs, kind="bookmark"),
+            "server has KOReader's highlight and bookmark")
+        h = self.find(items, book.KOREADER_QUOTE, "highlight")
+        if h:
+            self.report.check("KOReader highlight keeps its colour", h.get("color") == "yellow", h.get("color"))
+            self.report.check("KOReader highlight keeps its note", h.get("note") == "note one", h.get("note"))
+            self.report.check("KOReader highlight names the KOReader device",
+                              "koreader" in json.dumps(h.get("device") or {}).lower(), json.dumps(h.get("device")))
+
+    def x3_first(self) -> None:
+        before = self.x3.clippings()
+        self.x3.run("download-and-clip", [
+            "screen What's New 40",
+            "key BACK",
+            "screen Browse Files",
+            "key DOWN", "key DOWN", "key ENTER",
+            "screen File Transfer.*Storyteller",
+            "key ENTER",
+            "screen Currently Reading.*All books 30",
+            "key DOWN", "key DOWN", "key DOWN", "key ENTER",
+            "screen Download all.*Harbor Lights E2E 30",
+            "sleep 2",
+            "key DOWN", "key ENTER",
+            "screen « Back \\| Download \\|.*Harbor Lights E2E 20",
+            "key ENTER",
+            "screen Open the book now\\?.*Stay here.*Open 90",
+            "key DOWN", "key ENTER",
+            "log Clippings sync finished 120",
+            *self.x3_clip_steps(3),
+            "key BACK",
+            "wait Clippings sync finished 120",
+            "sleep 2",
+        ])
+        clips = self.x3.clippings()
+        (self.out / "x3-clippings-1.json").write_text(json.dumps([c.__dict__ for c in clips], indent=2))
+        self.report.check("X3 received KOReader's highlight as a clipping",
+                          any(same_text(c.text, book.KOREADER_QUOTE) for c in clips),
+                          json.dumps([c.text for c in clips]))
+        own = self.x3_new_clip(before)
+        self.report.check("X3 saved its own clipping", own is not None)
+        if own:
+            self.x3_clips.append(own)
+            self.report.check("X3 marked its clipping as sent",
+                              any(c.text == own and c.uploaded for c in clips))
+            self.wait_for_server(lambda xs: self.find(xs, own, "highlight") is not None,
+                                 "server has the X3 clipping")
+        self.report.check("X3 did not import KOReader's bookmark (X3 bookmarks are not synced yet)",
+                          not any(same_text(c.text, CHAPTER_2_TITLE) for c in clips))
+
+    def app_first(self) -> None:
+        s, app = self.server, self.app
+        code = s.device_code()
+        s.approve_device(code)
+        server = urllib.parse.quote(f"http://10.0.2.2:{s.port}/", safe="")
+        app.open_link(f"storyteller://e2e-login?server={server}&device_code={code}")
+        app.flow("sign-in", [{"extendedWaitUntil": {"visible": "E2E signed in as e2e", "timeout": 60000}}])
+        app.open_link("storyteller:///")
+        app.flow("download", [
+            {"extendedWaitUntil": {"visible": f"Open details for {book.TITLE}", "timeout": 90000}},
+            {"tapOn": f"Open details for {book.TITLE}"},
+            {"extendedWaitUntil": {"visible": "Download ebook", "timeout": 30000}},
+            {"tapOn": "Download ebook"},
+            {"extendedWaitUntil": {"visible": "Remove ebook", "timeout": 120000}},
+        ])
+        self.app_open_reader()
+        expected = [book.KOREADER_QUOTE, *self.x3_clips]
+        self.app_check_lists("app received", highlights=expected, bookmarks=[CHAPTER_2_TITLE])
+        app.flow("highlight-edit-delete", [
+            *self.show_toolbar_if_hidden(),
+            {"longPressOn": book.MARKER_WORD},
+            {"extendedWaitUntil": {"visible": "Highlight color yellow", "timeout": 15000}},
+            {"tapOn": "Highlight color yellow"},
+            {"waitForAnimationToEnd": {"timeout": 3000}},
+            # Edit: open the new highlight and make it blue.
+            {"tapOn": book.MARKER_WORD},
+            {"extendedWaitUntil": {"visible": "Highlight color blue", "timeout": 15000}},
+            {"tapOn": "Highlight color blue"},
+            {"waitForAnimationToEnd": {"timeout": 3000}},
+            # Delete KOReader's highlight (a one-line paragraph of its own).
+            {"tapOn": maestro_pattern(book.KOREADER_QUOTE)},
+            {"extendedWaitUntil": {"visible": "Delete highlight", "timeout": 15000}},
+            {"tapOn": "Delete highlight"},
+            {"waitForAnimationToEnd": {"timeout": 3000}},
+            # Bookmark this page, then delete KOReader's chapter 2 bookmark.
+            *self.show_toolbar_if_hidden(),
+            {"tapOn": "Add bookmark"},
+            {"tapOn": "Open navigation menu"},
+            {"tapOn": "Bookmarks"},
+            {"extendedWaitUntil": {"visible": CHAPTER_2_TITLE, "timeout": 15000}},
+            {"swipe": {"from": {"text": CHAPTER_2_TITLE}, "direction": "LEFT"}},
+            {"tapOn": "Delete bookmark"},
+            {"waitForAnimationToEnd": {"timeout": 3000}},
+            {"pressKey": "Back"},
+            # The app sends changes a few seconds after the last one.
+            {"waitForAnimationToEnd": {"timeout": 15000}},
+        ])
+        time.sleep(15)
+        items = self.wait_for_server(
+            lambda xs: self.find(xs, book.MARKER_WORD, "highlight") is not None
+            and self.find(xs, book.KOREADER_QUOTE, "highlight") is None,
+            "server has the app's highlight, and KOReader's is deleted", timeout=90)
+        h = self.find(items, book.MARKER_WORD, "highlight")
+        if h:
+            self.report.check("app highlight edit (blue) reached the server", h.get("color") == "blue",
+                              h.get("color"))
+        bookmarks = [a for a in items if a.get("kind") == "bookmark"]
+        self.report.check("server has the app's bookmark and not KOReader's",
+                          len(bookmarks) == 1 and "koreader" not in json.dumps(bookmarks[0].get("device")).lower(),
+                          json.dumps(bookmarks)[:400])
+
+    def show_toolbar_if_hidden(self) -> list[dict]:
+        return [{"runFlow": {"when": {"notVisible": "Open navigation menu"},
+                             "commands": [{"tapOn": {"point": "50%,50%"}},
+                                          {"waitForAnimationToEnd": {"timeout": 3000}}]}}]
+
+    def app_open_reader(self) -> None:
+        self.app.open_link(f"storyteller://read/{self.server.book_uuid}?format=ebook")
+        self.app.flow("open-reader", [
+            {"extendedWaitUntil": {"visible": book.MARKER_WORD, "timeout": 60000}},
+            # Sync runs when the reader opens.
+            {"waitForAnimationToEnd": {"timeout": 15000}},
+        ])
+        time.sleep(10)
+
+    def app_check_lists(self, label: str, highlights: list[str], bookmarks: list[str],
+                        absent: list[str] = (), absent_bookmarks: list[str] = ()) -> None:
+        commands = [*self.show_toolbar_if_hidden(), {"tapOn": "Open navigation menu"}, {"tapOn": "Highlights"}]
+        commands += [{"extendedWaitUntil": {"visible": maestro_pattern(t), "timeout": 20000}} for t in highlights]
+        commands += [{"assertNotVisible": maestro_pattern(t)} for t in absent]
+        commands += [{"tapOn": "Bookmarks"}]
+        commands += [{"extendedWaitUntil": {"visible": t, "timeout": 20000}} for t in bookmarks]
+        commands += [{"assertNotVisible": t} for t in absent_bookmarks]
+        commands += [{"pressKey": "Back"}]
+        try:
+            self.app.flow(label.replace(" ", "-"), commands)
+            self.report.check(f"{label}: highlights {len(highlights)} shown, bookmarks {bookmarks} shown"
+                              + (f", {len(absent) + len(absent_bookmarks)} gone" if absent or absent_bookmarks
+                                 else ""), True)
+        except AssertionError as exc:
+            self.report.check(f"{label}: the reader's lists match", False, str(exc))
+
+    def koreader_offline(self) -> None:
+        self.server.stop()
+        try:
+            r = self.ko_session("offline-edits", [
+                {"op": "highlight", "text": book.KOREADER_OFFLINE_QUOTE, "color": "green"},
+                *([{"op": "edit", "text": self.x3_clips[0][:20], "note": "from koreader"}] if self.x3_clips else []),
+                {"op": "sync", "allow_fail": True},
+                {"op": "dump"},
+            ])
+            syncs = [s for s in r["steps"] if s["op"] == "sync"]
+            self.report.check("KOReader sync fails cleanly with the server down",
+                              all(s.get("kind") != "ok" for s in syncs), json.dumps(syncs))
+        finally:
+            self.server.start()
+            self.server.login()
+        r = self.ko_session("back-online", [
+            {"op": "sync"},
+            {"op": "dump"},
+        ])
+        items = self.ko_items(r)
+        (self.out / "koreader-items-2.json").write_text(json.dumps(items, indent=2))
+        marker = self.ko_has(items, book.MARKER_WORD)
+        self.report.check("KOReader received the app's highlight", marker is not None)
+        if marker:
+            self.report.check("KOReader shows the app's edit (blue)", marker.get("color") == "blue",
+                              marker.get("color"))
+        self.report.check("KOReader removed the highlight the app deleted",
+                          self.ko_has(items, book.KOREADER_QUOTE) is None)
+        self.report.check("KOReader removed the bookmark the app deleted",
+                          self.ko_has(items, CHAPTER_2_TITLE, "bookmark") is None)
+        self.report.check("KOReader received the app's bookmark",
+                          self.ko_has(items, CHAPTER_1_TITLE, "bookmark") is not None,
+                          json.dumps([i for i in items if i["kind"] == "bookmark"]))
+        if self.x3_clips:
+            self.report.check("KOReader shows the X3 clipping",
+                              self.ko_has(items, self.x3_clips[0]) is not None)
+        s_items = self.wait_for_server(
+            lambda xs: self.find(xs, book.KOREADER_OFFLINE_QUOTE, "highlight") is not None,
+            "server has the highlight KOReader made offline")
+        if self.x3_clips:
+            x = self.find(s_items, self.x3_clips[0], "highlight")
+            self.report.check("KOReader's offline note on the X3 clipping reached the server",
+                              x is not None and x.get("note") == "from koreader", json.dumps(x)[:300])
+        # Delete the app's highlight from KOReader.
+        r = self.ko_session("delete", [
+            {"op": "delete", "text": book.MARKER_WORD},
+            {"op": "sync"},
+            {"op": "dump"},
+        ])
+        self.wait_for_server(lambda xs: self.find(xs, book.MARKER_WORD, "highlight") is None,
+                             "server shows the app's highlight deleted by KOReader")
+
+    def x3_offline(self) -> None:
+        before = self.x3.clippings()
+        self.x3.run("offline-clip", [
+            "screen Harbor Lights 40",
+            "key ENTER",
+            "sleep 6",
+            *self.x3_clip_steps(6),
+            "key BACK",
+            "sleep 4",
+        ], online=False)
+        clips = self.x3.clippings()
+        own = self.x3_new_clip(before)
+        self.report.check("X3 saved a clipping while offline", own is not None)
+        if own:
+            self.x3_clips.append(own)
+            self.report.check("X3 keeps the offline clipping as not sent yet",
+                              any(c.text == own and not c.uploaded for c in clips))
+
+    def x3_back_online(self) -> None:
+        self.x3.run("back-online", [
+            "screen Harbor Lights 40",
+            "key ENTER",
+            "log Clippings sync finished 120",
+            "sleep 3",
+            "key BACK",
+            "wait Clippings sync finished 120",
+            "sleep 2",
+        ])
+        clips = self.x3.clippings()
+        (self.out / "x3-clippings-3.json").write_text(json.dumps([c.__dict__ for c in clips], indent=2))
+        texts = [c.text for c in clips]
+        self.report.check("X3 removed the highlight the app deleted",
+                          not any(same_text(t, book.KOREADER_QUOTE) for t in texts), json.dumps(texts))
+        self.report.check("X3 does not hold the app's highlight (deleted by KOReader)",
+                          not any(same_text(t, book.MARKER_WORD) for t in texts), json.dumps(texts))
+        self.report.check("X3 received KOReader's offline highlight",
+                          any(same_text(t, book.KOREADER_OFFLINE_QUOTE) for t in texts), json.dumps(texts))
+        if len(self.x3_clips) > 1:
+            self.report.check("X3 sent its offline clipping once back online",
+                              any(c.text == self.x3_clips[1] and c.uploaded for c in clips))
+            self.wait_for_server(lambda xs: self.find(xs, self.x3_clips[1], "highlight") is not None,
+                                 "server has the X3's offline clipping")
+
+    def app_last(self) -> None:
+        self.app_open_reader()
+        self.app_check_lists("app at the end",
+                             highlights=[book.KOREADER_OFFLINE_QUOTE, *self.x3_clips],
+                             bookmarks=[CHAPTER_1_TITLE],
+                             absent=[book.MARKER_WORD, book.KOREADER_QUOTE],
+                             absent_bookmarks=[CHAPTER_2_TITLE])
+
+    def koreader_last(self) -> None:
+        r = self.ko_session("last", [{"op": "sync"}, {"op": "dump"}])
+        items = self.ko_items(r)
+        (self.out / "koreader-items-3.json").write_text(json.dumps(items, indent=2))
+        for i, clip in enumerate(self.x3_clips):
+            self.report.check(f"KOReader has X3 clipping {i + 1}", self.ko_has(items, clip) is not None, clip)
+        self.report.check("KOReader no longer has the app's highlight", self.ko_has(items, book.MARKER_WORD) is None)
+
+    def final(self) -> None:
+        items = self.server_items(include_deleted=True)
+        live = [a for a in items if not a.get("deleted")]
+        print(json.dumps([{k: a.get(k) for k in ("kind", "quote", "color", "note", "deleted")} | {
+            "device": (a.get("device") or {}).get("name")} for a in items], indent=2))
+        self.report.check("server: every annotation has a device", all(a.get("device") for a in items))
+        self.report.check("server: no duplicate live highlights of one quote",
+                          len({norm(a.get('quote')) for a in live if a.get('kind') == 'highlight'})
+                          == len([a for a in live if a.get('kind') == 'highlight']),
+                          json.dumps([a.get("quote") for a in live]))
+
+    def run(self) -> int:
+        try:
+            self.phase("setup", self.setup)
+            if self.report.failed:
+                return 1
+            plan = [("1 KOReader: download, highlight, bookmark", self.ko, self.koreader_first),
+                    ("2 X3: download, receive, clip", self.x3, self.x3_first),
+                    ("3 App: receive, highlight, edit, delete, bookmark", self.app, self.app_first),
+                    ("4 KOReader: offline edits, catch up, delete", self.ko, self.koreader_offline),
+                    ("5 X3: clip while offline", self.x3, self.x3_offline),
+                    ("6 X3: back online", self.x3, self.x3_back_online),
+                    ("7 App: everything arrived", self.app, self.app_last),
+                    ("8 KOReader: everything arrived", self.ko, self.koreader_last),
+                    ("9 Server", True, self.final)]
+            for name, device, fn in plan:
+                if device:
+                    self.phase(name, fn)
+                else:
+                    print(f"\n######## {name}: skipped (device not set up)", flush=True)
+        finally:
+            try:
+                self.server.dump_logs(self.out / "server.log")
+            except Exception:  # noqa: BLE001
+                pass
+            print("\n" + self.report.write(), flush=True)
+            if not self.args.keep_server:
+                self.server.stop()
+        return 1 if self.report.failed else 0
+
+
+def main() -> int:
+    p = argparse.ArgumentParser(description=__doc__)
+    p.add_argument("--image", required=True, help="Storyteller server Docker image")
+    p.add_argument("--out", default="e2e-out")
+    p.add_argument("--koreader", help="extracted KOReader AppImage folder (squashfs-root)")
+    p.add_argument("--plugin", help="storyteller.koplugin folder")
+    p.add_argument("--crossink", help="CrossInk checkout (for tools/regression/run.py)")
+    p.add_argument("--x3-program", help="built CrossInk simulator (.pio/build/simulator/program)")
+    p.add_argument("--apk", help="Storyteller APK built with EXPO_PUBLIC_E2E=1")
+    p.add_argument("--package", default="io.github.andre5542.storyteller")
+    p.add_argument("--keep-server", action="store_true")
+    return Test(p.parse_args()).run()
+
+
+if __name__ == "__main__":
+    sys.exit(main())
