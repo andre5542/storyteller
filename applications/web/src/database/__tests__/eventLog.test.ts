@@ -163,6 +163,8 @@ const TABLES = {
   migration: { exclude: "server-internal" },
   eventLog: { exclude: "the event log itself" },
   positionUpdateLog: { exclude: "server-side diagnostic log, not synced" },
+  annotation: { exclude: "synced through its own revision feed" },
+  annotationAnchor: { exclude: "synced with its annotation" },
   audiobookVersion: {
     exclude:
       "fork table; the routes that change it touch the book, which logs a book update",

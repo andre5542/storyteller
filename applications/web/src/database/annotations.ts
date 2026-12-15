@@ -505,7 +505,9 @@ export async function listAnnotations(
     .offset(options.offset)
     .execute()
 
-  const titles = new Map(rows.map((row) => [row.uuid, row.bookTitle]))
+  const titles = new Map<string, string>(
+    rows.map((row) => [row.uuid, row.bookTitle]),
+  )
   const documents = await withAnchors(
     db,
     rows.map(({ bookTitle: _, ...row }) => row),
