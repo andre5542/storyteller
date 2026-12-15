@@ -427,11 +427,9 @@ describe("resolveAnnotation", () => {
 
     const find = (edge: string) =>
       resolution.anchors.find(
-        (a) =>
-          a.format === "ebook" && a.edge === edge && a.kind === "crengine",
+        (a) => a.format === "ebook" && a.edge === edge && a.kind === "crengine",
       )?.value
-    const node = (value: string | undefined) =>
-      value?.replace(/\.\d+\)$/, "")
+    const node = (value: string | undefined) => value?.replace(/\.\d+\)$/, "")
     // KOReader needs the end in the same text node, not in the next paragraph
     expect(find("end")).toBeDefined()
     expect(node(find("end"))).toBe(node(find("start")))
