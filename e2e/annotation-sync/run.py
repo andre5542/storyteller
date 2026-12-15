@@ -133,7 +133,7 @@ class Test:
     # -- helpers -------------------------------------------------------------
     def server_items(self, include_deleted: bool = False) -> list[dict]:
         items = self.server.annotations(include_deleted)
-        (self.out / f"server-{self.report.phase}.json").write_text(json.dumps(items, indent=2))
+        (self.out / ("server-" + re.sub(r"[^A-Za-z0-9]+", "-", self.report.phase).strip("-") + ".json")).write_text(json.dumps(items, indent=2))
         return items
 
     def find(self, items, quote=None, kind=None, device=None):
@@ -377,8 +377,18 @@ class Test:
             {"tapOn": {"id": f"toc-{CHAPTER_1_TITLE}"}},
             {"waitForAnimationToEnd": {"timeout": 5000}},
             *self.close_navigation_menu(),
-            {"extendedWaitUntil": {"visible": book.MARKER_WORD, "timeout": 30000}},
         ])
+        wait_for_text = [{"extendedWaitUntil": {"visible": book.MARKER_WORD, "timeout": 30000}}]
+        try:
+            self.app.flow("page-text", wait_for_text)
+        except AssertionError:
+            # The page can be on screen while the view tree still lacks the
+            # book's text; a tap on the page (it shows or hides the toolbar)
+            # makes Android fill it in.
+            print("   the page's text is not in the view tree yet; tapping the page", flush=True)
+            self.app.flow("page-text-again", [{"tapOn": {"point": "50%,50%"}},
+                                              {"waitForAnimationToEnd": {"timeout": 3000}},
+                                              *wait_for_text])
         time.sleep(10)
 
     def uuid_of(self, quote=None, kind="highlight", device=None) -> str | None:
