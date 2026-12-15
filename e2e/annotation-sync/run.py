@@ -305,6 +305,8 @@ class Test:
             ("highlight", self.uuid_of(book.KOREADER_QUOTE)),
             *[("highlight", self.uuid_of(c)) for c in self.x3_clips],
             ("bookmark", self.ko_bookmark)])
+        # The menu can leave the page's text out of the view tree.
+        self.app_page_text()
         # Taps go on the first word: a paragraph's box is wider than its text.
         marker = "{},{}".format(*app.point_on(book.MARKER_WORD))
         ko_quote = "{},{}".format(*app.point_on(book.KOREADER_QUOTE))
@@ -394,6 +396,17 @@ class Test:
                 self.app.flow("leave-reader", [*self.show_toolbar_if_hidden(), {"tapOn": "Go back"},
                                                {"waitForAnimationToEnd": {"timeout": 5000}}])
         time.sleep(10)
+
+    def app_page_text(self) -> None:
+        """Makes sure the page's text is in the view tree, opening the reader
+        again when it is not."""
+        try:
+            self.app.flow("page-text", [{"extendedWaitUntil": {"visible": book.MARKER_WORD, "timeout": 20000}}])
+        except AssertionError:
+            print("   the page's text left the view tree; opening the reader again", flush=True)
+            self.app.flow("leave-reader", [*self.show_toolbar_if_hidden(), {"tapOn": "Go back"},
+                                           {"waitForAnimationToEnd": {"timeout": 5000}}])
+            self.app_open_reader()
 
     def uuid_of(self, quote=None, kind="highlight", device=None) -> str | None:
         found = self.find(self.server_items(include_deleted=True), quote, kind, device)
