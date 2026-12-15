@@ -11,6 +11,7 @@ export const SIDEBAR_BUILTINS = [
   { key: "alignment-quality", group: "main" },
   { key: "reading-stats", group: "main" },
   { key: "sync-log", group: "main" },
+  { key: "highlights", group: "main" },
   { key: "series", group: "library" },
   { key: "authors", group: "library" },
   { key: "narrators", group: "library" },

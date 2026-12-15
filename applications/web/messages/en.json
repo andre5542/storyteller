@@ -1815,6 +1815,48 @@
       "unknown": "Unknown"
     }
   },
+  "HighlightsPage": {
+    "title": "Highlights",
+    "explainer": "Highlights, notes and bookmarks from every device that syncs with this server, across all your books.",
+    "book": "Book",
+    "allBooks": "All books",
+    "kind": "Kind",
+    "allKinds": "Everything",
+    "sort": "Sort",
+    "sorts": {
+      "created": "Newest first",
+      "modified": "Recently changed",
+      "book": "By book"
+    },
+    "kinds": {
+      "highlight": "Highlight",
+      "note": "Note",
+      "bookmark": "Bookmark"
+    },
+    "kindsPlural": {
+      "highlight": "Highlights",
+      "note": "Notes",
+      "bookmark": "Bookmarks"
+    },
+    "search": "Search",
+    "searchPlaceholder": "Search text and notes",
+    "exportMarkdown": "Export Markdown",
+    "exportCsv": "Export CSV",
+    "count": "{count, plural, one {# item} other {# items}}",
+    "empty": "Nothing yet. Highlights and bookmarks show up here once a device syncs them.",
+    "noMatches": "Nothing matches these filters.",
+    "bookmark": "Bookmark",
+    "bookmarkAt": "Bookmark at {percent}%",
+    "unanchored": "Not found in book",
+    "unanchoredHint": "The server couldn't find this passage in the current book file, so other devices may not show it in place.",
+    "delete": "Delete",
+    "deleteTitle": "Delete this item?",
+    "deleteDescription": "It will be removed from every device the next time they sync.",
+    "deleteFailed": "Couldn't delete it. Try again.",
+    "previous": "Previous",
+    "next": "Next",
+    "pageOf": "Page {page} of {pages}"
+  },
   "SyncLogPage": {
     "title": "Sync log",
     "statsTitle": "Reading stats",
@@ -1856,6 +1898,7 @@
     "alignmentQuality": "Book Reports",
     "readingStats": "Reading stats",
     "syncLog": "Sync log",
+    "highlights": "Highlights",
     "allBooks": "All books",
     "collections": "Collections",
     "allCollections": "All collections",

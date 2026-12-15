@@ -675,3 +675,23 @@ export async function getAnnotationsForExport(
   })
   return annotations
 }
+
+/** The books this user has live annotations in, for the web page's filter. */
+export async function getAnnotatedBooks(userId: UUID) {
+  const rows = await db
+    .selectFrom("annotation")
+    .innerJoin("book", "book.uuid", "annotation.bookUuid")
+    .innerJoin("bookAccess", (join) =>
+      join
+        .onRef("bookAccess.bookUuid", "=", "annotation.bookUuid")
+        .on("bookAccess.userId", "=", userId),
+    )
+    .select(["book.uuid as uuid", "book.title as title"])
+    .select((eb) => eb.fn.countAll<number>().as("count"))
+    .where("annotation.userId", "=", userId)
+    .where("annotation.deleted", "is", null)
+    .groupBy(["book.uuid", "book.title"])
+    .orderBy("book.title")
+    .execute()
+  return rows.map((row) => ({ ...row, count: Number(row.count) }))
+}
