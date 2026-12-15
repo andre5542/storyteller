@@ -126,6 +126,17 @@ async function nextRevision(tr: Transaction<DB>) {
   return revision + 1
 }
 
+/**
+ * The database's JSON results plugin turns anchor values that look like JSON
+ * (Readium positions) into objects. Anchors are always handled as text.
+ */
+function anchorAsText(row: AnnotationAnchorRow): AnnotationAnchorRow {
+  const value: unknown = row.value
+  return typeof value === "string"
+    ? row
+    : { ...row, value: JSON.stringify(value) }
+}
+
 async function getAnchors(executor: Executor, annotationUuids: UUID[]) {
   const byAnnotation = new Map<UUID, AnnotationAnchorRow[]>()
   if (!annotationUuids.length) return byAnnotation
@@ -143,7 +154,7 @@ async function getAnchors(executor: Executor, annotationUuids: UUID[]) {
       .execute()
     for (const row of rows) {
       const list = byAnnotation.get(row.annotationUuid) ?? []
-      list.push(row)
+      list.push(anchorAsText(row))
       byAnnotation.set(row.annotationUuid, list)
     }
   }
@@ -393,11 +404,13 @@ export async function upsertAnnotations(
         continue
       }
 
-      const anchors = await tr
-        .selectFrom("annotationAnchor")
-        .selectAll()
-        .where("annotationUuid", "=", input.uuid)
-        .execute()
+      const anchors = (
+        await tr
+          .selectFrom("annotationAnchor")
+          .selectAll()
+          .where("annotationUuid", "=", input.uuid)
+          .execute()
+      ).map(anchorAsText)
 
       const placementChanged =
         existing.quote !== (input.quote ?? null) ||

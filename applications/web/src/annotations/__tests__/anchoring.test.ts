@@ -391,8 +391,9 @@ describe("resolveAnnotation", () => {
     expect(find("readaloud", "end", "char")).toBe(
       `${CHAPTER_1}#char=${start + quote.length}`,
     )
+    // crengine paths name the chapter themselves (DocFragment)
     expect(find("ebook", "start", "crengine")).toMatch(
-      /^OEBPS\/Text\/chapter1\.xhtml#crengine\(/,
+      /^#crengine\(\/body\[1\]\/DocFragment\[1\]\//,
     )
     expect(find("ebook", "start", "epubcfi")).toMatch(/#epubcfi\(/)
     const readium = JSON.parse(

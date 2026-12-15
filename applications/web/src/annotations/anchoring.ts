@@ -38,7 +38,6 @@ import { domPointReferenceToCharacterReference } from "@/progress/domPoints/toCh
 import { domPointReferenceToCrengineXPointerReference } from "@/progress/domPoints/toCrengineXPointerReference.ts"
 import { domPointReferenceToEpubCfiReference } from "@/progress/domPoints/toEpubCfiReference.ts"
 import { locatorCssSelectorFromNode } from "@/progress/locators/fromNode.ts"
-import { locatorProgressionToNode } from "@/progress/locators/toNode.ts"
 import { getAvailableAsset } from "@/progress/references.ts"
 import { UriReference } from "@/progress/uriReference.ts"
 import { type AnnotationFormat } from "@/schemas/v3/annotations.ts"
@@ -177,8 +176,32 @@ function decodeHref(href: string) {
 }
 
 /**
+ * The character offset a Readium progression points to. Readium counts a run
+ * of whitespace as one character.
+ */
+function charOffsetForProgression(text: string, progression: number) {
+  const isSpace = (char: string) => /\s/.test(char)
+  let total = 0
+  for (let i = 0; i < text.length; i++) {
+    if (i > 0 && isSpace(text.charAt(i)) && isSpace(text.charAt(i - 1))) {
+      continue
+    }
+    total++
+  }
+  let target = Math.floor(total * Math.min(1, Math.max(0, progression)))
+  for (let i = 0; i < text.length; i++) {
+    if (i > 0 && isSpace(text.charAt(i)) && isSpace(text.charAt(i - 1))) {
+      continue
+    }
+    if (target === 0) return i
+    target--
+  }
+  return text.length
+}
+
+/**
  * Where a Readium position from the device points, as a character offset.
- * Readium readers only know the fraction of the chapter's text, so this is
+ * Readium readers only know how far into the chapter it is, so this is
  * close but not exact.
  */
 async function readiumStart(
@@ -197,11 +220,10 @@ async function readiumStart(
   const rootHref = decodeHref(position.href).replace(/^\/+/, "")
   const doc = await book.load(rootHref)
   if (!doc) return null
-  if (position.progression === null) return { rootHref, start: 0 }
-  const point = locatorProgressionToNode(doc.doc, position.progression)
-  if (!point) return { rootHref, start: 0 }
-  const start = characterCountFromNode(doc.doc, point.node, point.offset)
-  return { rootHref, start: start ?? 0 }
+  return {
+    rootHref,
+    start: charOffsetForProgression(doc.text, position.progression ?? 0),
+  }
 }
 
 /** The Readium position of a point, for the app and other Readium readers. */
