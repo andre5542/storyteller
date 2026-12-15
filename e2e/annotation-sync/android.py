@@ -3,6 +3,9 @@ screenshots, Maestro for taps, long-presses and on-screen checks."""
 
 from __future__ import annotations
 
+import base64
+import io
+import json
 import re
 import subprocess
 import time
@@ -31,6 +34,39 @@ class Android:
         print("   link", url, flush=True)
         self.adb("shell", "am", "start", "-W", "-a", "android.intent.action.VIEW", "-d", f"'{url}'", self.package)
 
+    def bounds_of(self, text: str) -> tuple[int, int, int, int] | None:
+        """Where `text` is on screen, from the view tree."""
+        tree = subprocess.run(["maestro", "hierarchy"], capture_output=True, text=True, timeout=300).stdout
+        pattern = re.escape(json.dumps(text))
+        for m in re.finditer(r'\{[^{}]*' + pattern + r'[^{}]*\}', tree):
+            b = re.search(r'"bounds"\s*:\s*"\[(\d+),(\d+)\]\[(\d+),(\d+)\]"', m.group(0))
+            if b:
+                return tuple(int(v) for v in b.groups())
+        return None
+
+    def long_press(self, text: str, seconds: float = 2.0) -> None:
+        """Hold a finger on `text` (the reader's own text selection)."""
+        box = self.bounds_of(text)
+        if not box:
+            raise AssertionError(f"{text!r} is not on screen")
+        x, y = (box[0] + box[2]) // 2, (box[1] + box[3]) // 2
+        print(f"   long press on {text!r} at {x},{y}", flush=True)
+        self.adb("shell", "input", "swipe", str(x), str(y), str(x), str(y), str(int(seconds * 1000)))
+
+    def log_picture(self, path: Path) -> None:
+        """A small copy of a screenshot in the CI log, as base64 JPEG, for
+        when the run's artifacts can't be opened."""
+        try:
+            from PIL import Image
+
+            img = Image.open(path).convert("RGB")
+            img.thumbnail((360, 800))
+            out = io.BytesIO()
+            img.save(out, "JPEG", quality=55)
+            print(f"   PICTURE {path.name} " + base64.b64encode(out.getvalue()).decode(), flush=True)
+        except Exception as exc:  # noqa: BLE001 - best effort
+            print("   (no picture:", exc, ")", flush=True)
+
     def screenshot(self, name: str) -> Path:
         path = self.out / f"{name}.png"
         with path.open("wb") as f:
@@ -54,7 +90,7 @@ class Android:
         (self.out / f"{tag}.log").write_text(proc.stdout + proc.stderr)
         print("\n".join("   " + l for l in proc.stdout.splitlines()[-25:]), flush=True)
         if proc.returncode != 0:
-            self.screenshot(f"{tag}-failure")
+            self.log_picture(self.screenshot(f"{tag}-failure"))
             hierarchy = subprocess.run(["maestro", "hierarchy"], capture_output=True, text=True, timeout=300)
             (self.out / f"{tag}-failure-hierarchy.json").write_text(hierarchy.stdout)
             # What was on screen, for the CI log (artifacts may not be at hand).
@@ -66,6 +102,9 @@ class Android:
             print("   on screen:", " | ".join(seen)[:3000], flush=True)
             print("\n".join("   " + l for l in proc.stdout.splitlines()[-60:-25]), flush=True)
             self.logcat(f"{tag}-failure")
+            log = (self.out / f"{tag}-failure.logcat.txt").read_text(errors="replace").splitlines()
+            keep = [l for l in log if "ReactNativeJS" in l or "Readium" in l or " E " in l]
+            print("\n".join("   " + l[:250] for l in keep[-40:]), flush=True)
             raise AssertionError(f"app flow {tag} failed after {time.monotonic() - started:.0f} s "
                                  f"(see {tag}.log and {tag}-failure.png)")
         self.screenshot(f"{tag}-end")

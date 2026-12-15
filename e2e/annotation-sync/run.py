@@ -85,6 +85,9 @@ class Report:
 
 class Test:
     def __init__(self, args):
+        for name in ("koreader", "plugin", "crossink", "x3_program", "apk"):
+            if getattr(args, name):
+                setattr(args, name, str(Path(getattr(args, name)).resolve()))
         self.args = args
         self.out = Path(args.out).resolve()
         self.out.mkdir(parents=True, exist_ok=True)
@@ -281,11 +284,13 @@ class Test:
             {"extendedWaitUntil": {"visible": "Remove ebook", "timeout": 120000}},
         ])
         self.app_open_reader()
-        expected = [book.KOREADER_QUOTE, *self.x3_clips]
-        self.app_check_lists("app received", highlights=expected, bookmarks=[CHAPTER_2_TITLE])
+        self.ko_bookmark = self.uuid_of(kind="bookmark", device="koreader")
+        self.app_check_lists("app received", present=[
+            ("highlight", self.uuid_of(book.KOREADER_QUOTE)),
+            *[("highlight", self.uuid_of(c)) for c in self.x3_clips],
+            ("bookmark", self.ko_bookmark)])
+        app.long_press(book.MARKER_WORD)
         app.flow("highlight-edit-delete", [
-            *self.show_toolbar_if_hidden(),
-            {"longPressOn": book.MARKER_WORD},
             {"extendedWaitUntil": {"visible": "Highlight color yellow", "timeout": 15000}},
             {"tapOn": "Highlight color yellow"},
             {"waitForAnimationToEnd": {"timeout": 3000}},
@@ -340,20 +345,25 @@ class Test:
         ])
         time.sleep(10)
 
-    def app_check_lists(self, label: str, highlights: list[str], bookmarks: list[str],
-                        absent: list[str] = (), absent_bookmarks: list[str] = ()) -> None:
-        commands = [*self.show_toolbar_if_hidden(), {"tapOn": "Open navigation menu"}, {"tapOn": "Highlights"}]
-        commands += [{"extendedWaitUntil": {"visible": maestro_pattern(t), "timeout": 20000}} for t in highlights]
-        commands += [{"assertNotVisible": maestro_pattern(t)} for t in absent]
-        commands += [{"tapOn": "Bookmarks"}]
-        commands += [{"extendedWaitUntil": {"visible": t, "timeout": 20000}} for t in bookmarks]
-        commands += [{"assertNotVisible": t} for t in absent_bookmarks]
+    def uuid_of(self, quote=None, kind="highlight", device=None) -> str | None:
+        found = self.find(self.server_items(include_deleted=True), quote, kind, device)
+        return found["uuid"] if found else None
+
+    def app_check_lists(self, label: str, present: list[tuple[str, str]], absent: list[tuple[str, str]] = ()) -> None:
+        """`present` and `absent` hold (kind, uuid) pairs: each list item
+        carries the annotation's uuid as its test id."""
+        commands = [*self.show_toolbar_if_hidden(), {"tapOn": "Open navigation menu"}]
+        for tab, kind in (("Highlights", "highlight"), ("Bookmarks", "bookmark")):
+            commands.append({"tapOn": tab})
+            commands += [{"extendedWaitUntil": {"visible": {"id": f"{kind}-{u}"}, "timeout": 20000}}
+                         for k, u in present if k == kind and u]
+            commands += [{"assertNotVisible": {"id": f"{kind}-{u}"}} for k, u in absent if k == kind and u]
         commands += [{"pressKey": "Back"}]
+        missing = [p for p in [*present, *absent] if not p[1]]
         try:
             self.app.flow(label.replace(" ", "-"), commands)
-            self.report.check(f"{label}: highlights {len(highlights)} shown, bookmarks {bookmarks} shown"
-                              + (f", {len(absent) + len(absent_bookmarks)} gone" if absent or absent_bookmarks
-                                 else ""), True)
+            self.report.check(f"{label}: {len(present)} items shown, {len(absent)} gone", not missing,
+                              f"{len(missing)} expected items were never on the server")
         except AssertionError as exc:
             self.report.check(f"{label}: the reader's lists match", False, str(exc))
 
@@ -454,11 +464,14 @@ class Test:
 
     def app_last(self) -> None:
         self.app_open_reader()
-        self.app_check_lists("app at the end",
-                             highlights=[book.KOREADER_OFFLINE_QUOTE, *self.x3_clips],
-                             bookmarks=[CHAPTER_1_TITLE],
-                             absent=[book.MARKER_WORD, book.KOREADER_QUOTE],
-                             absent_bookmarks=[CHAPTER_2_TITLE])
+        app_bookmarks = [a["uuid"] for a in self.server_items() if a.get("kind") == "bookmark"]
+        self.app_check_lists("app at the end", present=[
+            ("highlight", self.uuid_of(book.KOREADER_OFFLINE_QUOTE)),
+            *[("highlight", self.uuid_of(c)) for c in self.x3_clips],
+            *[("bookmark", u) for u in app_bookmarks]], absent=[
+            ("highlight", self.uuid_of(book.MARKER_WORD)),
+            ("highlight", self.uuid_of(book.KOREADER_QUOTE)),
+            ("bookmark", getattr(self, "ko_bookmark", None))])
 
     def koreader_last(self) -> None:
         r = self.ko_session("last", [{"op": "sync"}, {"op": "dump"}])

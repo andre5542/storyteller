@@ -12,6 +12,20 @@ from pathlib import Path
 from types import SimpleNamespace
 
 
+def log_picture(path: Path) -> None:
+    """A small copy of a screenshot in the CI log, as base64 JPEG."""
+    import base64
+    import io
+
+    from PIL import Image
+
+    img = Image.open(path).convert("RGB")
+    img.thumbnail((400, 400))
+    buf = io.BytesIO()
+    img.save(buf, "JPEG", quality=60)
+    print(f"   PICTURE {path.name} " + base64.b64encode(buf.getvalue()).decode(), flush=True)
+
+
 @dataclass
 class Clip:
     text: str
@@ -120,6 +134,7 @@ class X3:
             sim.health_checks = False
             try:
                 sim.shot(out / "failure.png")
+                log_picture(out / "failure.png")
             except Exception:  # noqa: BLE001 - best effort
                 pass
             raise AssertionError(f"X3 session {tag}: {exc}") from None

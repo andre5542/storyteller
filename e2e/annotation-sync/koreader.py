@@ -70,6 +70,9 @@ class KOReader:
                 proc.wait()
         lines = [l for l in log_path.read_text(errors="replace").splitlines() if "E2E:" in l]
         print("\n".join(f"   {l}" for l in lines[-40:]), flush=True)
+        if not result_path.exists() or '"error"' in result_path.read_text():
+            tail = log_path.read_text(errors="replace").splitlines()[-80:]
+            print("\n".join("   | " + l[:300] for l in tail), flush=True)
         if not result_path.exists():
             raise AssertionError(f"KOReader session {tag} wrote no result (see {log_path.name}); "
                                  f"ran {time.monotonic() - started:.0f} s")

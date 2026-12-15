@@ -13,7 +13,7 @@ on:
   workflow_dispatch:
     inputs:
       crossink_ref:
-        description: Branch of andre5542/crossInk-storyteller for the X3 firmware
+        description: CrossInk branch for the X3 firmware
         default: claude/project-thread-lrnfsc
       plugin_ref:
         description: Branch of andre5542/storyteller-koreader-plugin
@@ -263,8 +263,7 @@ jobs:
           arch: x86_64
           target: google_apis
           disable-animations: true
-          emulator-options: -no-window -gpu swiftshader_indirect -noaudio -no-boot-anim -no-snapshot
-          script: python3 e2e/annotation-sync/run.py --image storyteller-e2e:local --out e2e-out --koreader "$KOREADER_DIR" --plugin storyteller.koplugin --crossink crossink --x3-program x3/program --apk apk/app-release.apk --package "$CUSTOM_ANDROID_PACKAGE"
+          script: bash e2e/annotation-sync/ci-run.sh
 
       - uses: actions/upload-artifact@v7
         if: always()

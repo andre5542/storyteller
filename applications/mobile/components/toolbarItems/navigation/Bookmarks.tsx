@@ -156,6 +156,7 @@ export function Bookmarks({
         >
           <View className="bg-background py-0.5">
             <Button
+              testID={`bookmark-${bookmark.uuid}`}
               onPress={() => {
                 dispatch(
                   bookmarkPressed({
