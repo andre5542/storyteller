@@ -146,7 +146,7 @@ export default function HighlightsModal() {
             void refetch()
           }}
           ListEmptyComponent={
-            isFetching ? null : (
+            isFetching ? undefined : (
               <Text className="text-muted-foreground pt-4">
                 {query
                   ? "No highlights match that search."
@@ -166,7 +166,7 @@ export default function HighlightsModal() {
               >
                 <Text>Show more ({data.total - annotations.length} left)</Text>
               </Button>
-            ) : null
+            ) : undefined
           }
           renderItem={({ item }) => (
             <HighlightCard
