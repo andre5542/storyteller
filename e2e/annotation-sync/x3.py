@@ -5,6 +5,7 @@ that is kept between sessions so the reader remembers its book and clippings."""
 from __future__ import annotations
 
 import json
+import re
 import struct
 import sys
 from dataclasses import dataclass, field
@@ -121,13 +122,27 @@ class X3:
         env = r.base_env(args, self.sd)
         if online:
             env["CROSSPOINT_SIM_WIFI_NETWORKS"] = "regression-wifi:-40:open"
-        scenario = r.Scenario(path=Path(f"{tag}.scn"), name=tag, timeout=timeout)
-        scenario.steps = [(i + 1, line) for i, line in enumerate(s for s in steps if s.strip())]
+        numbered = [(i + 1, line) for i, line in enumerate(s for s in steps if s.strip())]
+        # `sync-prompt SECS` is ours, not the regression runner's: it splits the
+        # steps, and the runner runs each part.
+        parts: list[list[tuple[int, str]]] = [[]]
+        for number, line in numbered:
+            if line.startswith("sync-prompt"):
+                parts.append([(number, line)])
+                parts.append([])
+            else:
+                parts[-1].append((number, line))
         result = r.Result(tag, "PASS", 0)
         print(f"== X3 session {tag} ({'online' if online else 'offline'})", flush=True)
         sim = r.Simulator(self.program, out, env, out / "serial.log", args.loading_limit)
         try:
-            r.run_steps(sim, scenario, out, result, args)
+            for part in parts:
+                if part and part[0][1].startswith("sync-prompt"):
+                    self.answer_sync_prompt(sim, float(part[0][1].split()[1]))
+                    continue
+                scenario = r.Scenario(path=Path(f"{tag}.scn"), name=tag, timeout=timeout)
+                scenario.steps = part
+                r.run_steps(sim, scenario, out, result, args)
             sim.settle()
             sim.check_health()
         except r.StepFailure as exc:
@@ -143,6 +158,31 @@ class X3:
             lines = (out / "serial.log").read_text(errors="replace").splitlines()
             interesting = [l for l in lines if "StorytellerClip" in l or "ReadingSync" in l or "[SCREEN]" in l]
             print("\n".join("   " + l[:220] for l in interesting[-30:]), flush=True)
+
+    def answer_sync_prompt(self, sim, timeout: float) -> None:
+        """When a book opens, Auto Sync asks which position to keep if another
+        device read further (or less far). Keep this reader's page without
+        sending it ("Keep local"), so the clipping steps start from the page
+        the test expects. Skipped when the open sync ends without asking."""
+        prompt = re.compile(r"Progress found!")
+        done = re.compile(r"Clippings sync finished")
+        try:
+            sim.wait_for(lambda: (bool(sim.screens) and prompt.search(sim.screens[-1][1]) is not None)
+                         or any(done.search(l) for l in sim.lines), timeout, "the open sync")
+        except self.runner.StepFailure:
+            print("    -- no sync prompt", flush=True)
+            return
+        screen = sim.screen
+        if not prompt.search(screen):
+            print("    -- no sync prompt (the open sync finished)", flush=True)
+            return
+        # Options: Use server (0), Keep local and sync (1), Keep local (2).
+        # The furthest is selected: 1 when this reader is ahead, else 0.
+        local_ahead = "Ahead" in screen and not re.search(r"Ahead \| Remote", screen)
+        sim.key("DOWN" if local_ahead else "UP")
+        sim.key("ENTER")
+        print(f"    ok sync prompt answered Keep local ({'this reader' if local_ahead else 'server'} was ahead)",
+              flush=True)
 
     def clippings(self) -> list[Clip]:
         return read_clippings(self.sd)

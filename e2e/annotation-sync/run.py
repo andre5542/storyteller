@@ -138,7 +138,8 @@ class Test:
 
     def find(self, items, quote=None, kind=None, device=None):
         for a in items:
-            if kind and a.get("kind") != kind:
+            # A highlight with a note is a "note" on the server.
+            if kind and a.get("kind") != kind and not (kind == "highlight" and a.get("kind") == "note"):
                 continue
             if quote and not same_text(a.get("quote"), quote):
                 continue
@@ -172,8 +173,21 @@ class Test:
         while not predicate(items) and time.monotonic() < deadline:
             time.sleep(3)
             items = self.server_items()
-        self.report.check(what, predicate(items))
+        ok = predicate(items)
+        self.report.check(what, ok)
+        if not ok:
+            self.print_server_items()
         return items
+
+    def print_server_items(self) -> None:
+        """What the server holds, for a failed check (the JSON files are in
+        the run's artifact too)."""
+        for a in self.server.annotations(include_deleted=True):
+            refs = a.get("locations") or a.get("references") or {}
+            print(f"     server: {a.get('kind')} {a['uuid'][:8]} deleted={bool(a.get('deleted'))} "
+                  f"device={(a.get('device') or {}).get('name')} quote={(a.get('quote') or '')[:40]!r} "
+                  f"note={a.get('note')!r} color={a.get('color')!r} placed={json.dumps(refs)[:160]}",
+                  flush=True)
 
     # -- X3 steps ------------------------------------------------------------
     @staticmethod
@@ -246,6 +260,8 @@ class Test:
             "key ENTER",
             "screen Open the book now\\?.*Stay here.*Open 90",
             "key DOWN", "key ENTER",
+            # KOReader read further, so the open sync asks which position to keep.
+            "sync-prompt 60",
             "log Clippings sync finished 120",
             *self.x3_clip_steps(3),
             "key BACK",
@@ -383,6 +399,12 @@ class Test:
                               f"{len(missing)} expected items were never on the server")
         except AssertionError as exc:
             self.report.check(f"{label}: the reader's lists match", False, str(exc))
+            self.print_server_items()
+            # Leave the reader as the next step expects it.
+            try:
+                self.app.flow(label.replace(" ", "-") + "-close-menu", self.close_navigation_menu())
+            except AssertionError as close_exc:
+                print(f"     could not close the navigation menu: {close_exc}", flush=True)
 
     def koreader_offline(self) -> None:
         self.server.stop()
@@ -465,6 +487,7 @@ class Test:
         self.x3.run("back-online", [
             "screen Harbor Lights 40",
             "key ENTER",
+            "sync-prompt 60",
             "log Clippings sync finished 120",
             "sleep 3",
             "key BACK",
