@@ -313,7 +313,7 @@ class Test:
             {"swipe": {"from": {"text": CHAPTER_2_TITLE}, "direction": "LEFT"}},
             {"tapOn": "Delete bookmark"},
             {"waitForAnimationToEnd": {"timeout": 3000}},
-            {"pressKey": "Back"},
+            *self.close_navigation_menu(),
             # The app sends changes a few seconds after the last one.
             {"waitForAnimationToEnd": {"timeout": 15000}},
         ])
@@ -336,12 +336,29 @@ class Test:
                              "commands": [{"tapOn": {"point": "50%,50%"}},
                                           {"waitForAnimationToEnd": {"timeout": 3000}}]}}]
 
+    def close_navigation_menu(self) -> list[dict]:
+        """The navigation menu is a bottom sheet: Back leaves it open, a tap on
+        the dimmed page above it closes it."""
+        return [{"runFlow": {"when": {"visible": "Sync now"},
+                             "commands": [{"tapOn": {"point": "50%,18%"}},
+                                          {"waitForAnimationToEnd": {"timeout": 3000}}]}},
+                {"assertNotVisible": "Sync now"}]
+
     def app_open_reader(self) -> None:
+        """Opens the book and goes to the start of chapter 1 through the
+        contents list, since the reader reopens where it was left."""
         self.app.open_link(f"storyteller://read/{self.server.book_uuid}?format=ebook")
         self.app.flow("open-reader", [
-            {"extendedWaitUntil": {"visible": book.MARKER_WORD, "timeout": 60000}},
             # Sync runs when the reader opens.
             {"waitForAnimationToEnd": {"timeout": 15000}},
+            *self.show_toolbar_if_hidden(),
+            {"extendedWaitUntil": {"visible": "Open navigation menu", "timeout": 60000}},
+            {"tapOn": "Open navigation menu"},
+            {"tapOn": "Contents"},
+            {"tapOn": {"id": f"toc-{CHAPTER_1_TITLE}"}},
+            {"waitForAnimationToEnd": {"timeout": 5000}},
+            *self.close_navigation_menu(),
+            {"extendedWaitUntil": {"visible": book.MARKER_WORD, "timeout": 30000}},
         ])
         time.sleep(10)
 
@@ -358,7 +375,7 @@ class Test:
             commands += [{"extendedWaitUntil": {"visible": {"id": f"{kind}-{u}"}, "timeout": 20000}}
                          for k, u in present if k == kind and u]
             commands += [{"assertNotVisible": {"id": f"{kind}-{u}"}} for k, u in absent if k == kind and u]
-        commands += [{"pressKey": "Back"}]
+        commands += self.close_navigation_menu()
         missing = [p for p in [*present, *absent] if not p[1]]
         try:
             self.app.flow(label.replace(" ", "-"), commands)
@@ -421,14 +438,21 @@ class Test:
 
     def x3_offline(self) -> None:
         before = self.x3.clippings()
-        self.x3.run("offline-clip", [
-            "screen Harbor Lights 40",
-            "key ENTER",
-            "sleep 6",
-            *self.x3_clip_steps(6),
-            "key BACK",
-            "sleep 4",
-        ], online=False)
+        # Wi-Fi stays up and the server is down, as for KOReader: each sync
+        # fails the way it does when the server cannot be reached.
+        self.server.stop()
+        try:
+            self.x3.run("offline-clip", [
+                "screen Harbor Lights 40",
+                "key ENTER",
+                "sleep 8",
+                *self.x3_clip_steps(6),
+                "key BACK",
+                "sleep 10",
+            ])
+        finally:
+            self.server.start()
+            self.server.login()
         clips = self.x3.clippings()
         own = self.x3_new_clip(before)
         self.report.check("X3 saved a clipping while offline", own is not None)
@@ -444,8 +468,7 @@ class Test:
             "log Clippings sync finished 120",
             "sleep 3",
             "key BACK",
-            "wait Clippings sync finished 120",
-            "sleep 2",
+            "sleep 4",
         ])
         clips = self.x3.clippings()
         (self.out / "x3-clippings-3.json").write_text(json.dumps([c.__dict__ for c in clips], indent=2))

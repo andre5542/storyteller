@@ -103,7 +103,7 @@ class Android:
             print("\n".join("   " + l for l in proc.stdout.splitlines()[-60:-25]), flush=True)
             self.logcat(f"{tag}-failure")
             log = (self.out / f"{tag}-failure.logcat.txt").read_text(errors="replace").splitlines()
-            keep = [l for l in log if "ReactNativeJS" in l or "Readium" in l or " E " in l]
+            keep = [l for l in log if "ReactNativeJS" in l or "Readium" in l]
             print("\n".join("   " + l[:250] for l in keep[-40:]), flush=True)
             raise AssertionError(f"app flow {tag} failed after {time.monotonic() - started:.0f} s "
                                  f"(see {tag}.log and {tag}-failure.png)")

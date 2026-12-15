@@ -120,6 +120,7 @@ function TableOfContentsLink({
     >
       <Button
         variant="ghost"
+        testID={`toc-${link.title ?? link.href}`}
         onPress={async () => {
           const locator = await locateLink(book.uuid, link)
 

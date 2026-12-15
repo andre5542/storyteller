@@ -53,6 +53,7 @@ local Driver = WidgetContainer:extend{
 
 function Driver:init()
     if not SCRIPT then return end
+    say("driver loaded in", self.ui and self.ui.document and "ReaderUI" or "FileManager")
     run.script = run.script or readScript()
     -- The emulator has no Wi-Fi to switch on: treat the network as up. A
     -- stopped server still fails each request, as on a device with no signal.

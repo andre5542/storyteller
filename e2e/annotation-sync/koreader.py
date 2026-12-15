@@ -22,7 +22,10 @@ class KOReader:
         self.session = 0
         self.library = home / "Books"
         self.library.mkdir(parents=True, exist_ok=True)
-        plugins = app_dir / "plugins"
+        # KOReader looks in its own folder ("plugins", next to reader.lua inside
+        # the AppImage) and in the user's settings folder; the latter is ours.
+        plugins = home / ".config" / "koreader" / "plugins"
+        plugins.mkdir(parents=True, exist_ok=True)
         for name, src in (("storyteller.koplugin", plugin_dir), ("e2edriver.koplugin",
                                                                   HERE / "koreader" / "e2edriver.koplugin")):
             dest = plugins / name
