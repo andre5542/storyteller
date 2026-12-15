@@ -305,18 +305,21 @@ class Test:
             ("highlight", self.uuid_of(book.KOREADER_QUOTE)),
             *[("highlight", self.uuid_of(c)) for c in self.x3_clips],
             ("bookmark", self.ko_bookmark)])
+        # Taps go on the first word: a paragraph's box is wider than its text.
+        marker = "{},{}".format(*app.point_on(book.MARKER_WORD))
+        ko_quote = "{},{}".format(*app.point_on(book.KOREADER_QUOTE))
         app.long_press(book.MARKER_WORD)
         app.flow("highlight-edit-delete", [
             {"extendedWaitUntil": {"visible": "Highlight color yellow", "timeout": 15000}},
             {"tapOn": "Highlight color yellow"},
             {"waitForAnimationToEnd": {"timeout": 3000}},
             # Edit: open the new highlight and make it blue.
-            {"tapOn": book.MARKER_WORD},
+            {"tapOn": {"point": marker}},
             {"extendedWaitUntil": {"visible": "Highlight color blue", "timeout": 15000}},
             {"tapOn": "Highlight color blue"},
             {"waitForAnimationToEnd": {"timeout": 3000}},
-            # Delete KOReader's highlight (a one-line paragraph of its own).
-            {"tapOn": maestro_pattern(book.KOREADER_QUOTE)},
+            # Delete KOReader's highlight (a paragraph of its own).
+            {"tapOn": {"point": ko_quote}},
             {"extendedWaitUntil": {"visible": "Delete highlight", "timeout": 15000}},
             {"tapOn": "Delete highlight"},
             {"waitForAnimationToEnd": {"timeout": 3000}},
@@ -384,27 +387,46 @@ class Test:
 
     def app_check_lists(self, label: str, present: list[tuple[str, str]], absent: list[tuple[str, str]] = ()) -> None:
         """`present` and `absent` hold (kind, uuid) pairs: each list item
-        carries the annotation's uuid as its test id."""
-        commands = [*self.show_toolbar_if_hidden(), {"tapOn": "Open navigation menu"}]
-        for tab, kind in (("Highlights", "highlight"), ("Bookmarks", "bookmark")):
-            commands.append({"tapOn": tab})
-            commands += [{"extendedWaitUntil": {"visible": {"id": f"{kind}-{u}"}, "timeout": 20000}}
-                         for k, u in present if k == kind and u]
-            commands += [{"assertNotVisible": {"id": f"{kind}-{u}"}} for k, u in absent if k == kind and u]
-        commands += self.close_navigation_menu()
+        carries the annotation's uuid as its test id. Each list is read top to
+        bottom (it can be longer than the screen); when an item is not there
+        yet, the menu is closed and opened again a little later, because the
+        app may still be syncing."""
         missing = [p for p in [*present, *absent] if not p[1]]
+        problems = []
         try:
-            self.app.flow(label.replace(" ", "-"), commands)
-            self.report.check(f"{label}: {len(present)} items shown, {len(absent)} gone", not missing,
-                              f"{len(missing)} expected items were never on the server")
+            for tab, kind in (("Highlights", "highlight"), ("Bookmarks", "bookmark")):
+                want = {f"{kind}-{u}" for k, u in present if k == kind and u}
+                gone = {f"{kind}-{u}" for k, u in absent if k == kind and u}
+                seen: set[str] = set()
+                for attempt in range(3):
+                    if attempt:
+                        time.sleep(10)
+                    self.app.flow(f"{label} {tab} {attempt + 1}".replace(" ", "-"), [
+                        *self.show_toolbar_if_hidden(), {"tapOn": "Open navigation menu"},
+                        {"tapOn": tab}, {"waitForAnimationToEnd": {"timeout": 3000}}])
+                    seen = self.app.scan_list(f"{kind}-")
+                    self.app.flow(f"{label} {tab} {attempt + 1} close".replace(" ", "-"),
+                                  self.close_navigation_menu())
+                    if want <= seen and not (gone & seen):
+                        break
+                print(f"     app {tab}: {sorted(seen)}", flush=True)
+                if want - seen:
+                    problems.append(f"{tab} lacks {sorted(want - seen)}")
+                if gone & seen:
+                    problems.append(f"{tab} still has {sorted(gone & seen)}")
         except AssertionError as exc:
-            self.report.check(f"{label}: the reader's lists match", False, str(exc))
-            self.print_server_items()
+            problems.append(str(exc))
             # Leave the reader as the next step expects it.
             try:
                 self.app.flow(label.replace(" ", "-") + "-close-menu", self.close_navigation_menu())
             except AssertionError as close_exc:
                 print(f"     could not close the navigation menu: {close_exc}", flush=True)
+        if problems:
+            self.report.check(f"{label}: the reader's lists match", False, "; ".join(problems))
+            self.print_server_items()
+        else:
+            self.report.check(f"{label}: {len(present)} items shown, {len(absent)} gone", not missing,
+                              f"{len(missing)} expected items were never on the server")
 
     def koreader_offline(self) -> None:
         # Catch up first, so KOReader has the X3 clipping to edit offline.

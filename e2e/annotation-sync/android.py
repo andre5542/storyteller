@@ -44,12 +44,39 @@ class Android:
                 return tuple(int(v) for v in b.groups())
         return None
 
-    def long_press(self, text: str, seconds: float = 2.0) -> None:
-        """Hold a finger on `text` (the reader's own text selection)."""
+    def point_on(self, text: str) -> tuple[int, int]:
+        """A point on the first word of `text`. The view tree gives the whole
+        paragraph's box, whose middle can be blank space after a short line."""
         box = self.bounds_of(text)
         if not box:
             raise AssertionError(f"{text!r} is not on screen")
-        x, y = (box[0] + box[2]) // 2, (box[1] + box[3]) // 2
+        x1, y1, x2, y2 = box
+        return x1 + min(25, (x2 - x1) // 4), y1 + min(10, (y2 - y1) // 2)
+
+    def ids_on_screen(self, prefix: str) -> set[str]:
+        """Test ids starting with `prefix` that are on screen now."""
+        tree = subprocess.run(["maestro", "hierarchy"], capture_output=True, text=True, timeout=300).stdout
+        return set(re.findall(r'"resource-id"\s*:\s*"(' + re.escape(prefix) + r'[^"]*)"', tree))
+
+    def scan_list(self, prefix: str, max_swipes: int = 8) -> set[str]:
+        """Every test id starting with `prefix` in the open list, top to
+        bottom. A list longer than the screen hides its lower rows, so swipe
+        up in the lower part of the screen until no new row shows."""
+        size = re.search(r"(\d+)x(\d+)", self.adb("shell", "wm", "size"))
+        w, h = (int(v) for v in size.groups()) if size else (320, 640)
+        seen = self.ids_on_screen(prefix)
+        for _ in range(max_swipes):
+            self.adb("shell", "input", "swipe", str(w // 2), str(h * 88 // 100), str(w // 2), str(h * 62 // 100), "400")
+            time.sleep(1.5)
+            now = self.ids_on_screen(prefix)
+            if now <= seen:
+                break
+            seen |= now
+        return seen
+
+    def long_press(self, text: str, seconds: float = 2.0) -> None:
+        """Hold a finger on `text` (the reader's own text selection)."""
+        x, y = self.point_on(text)
         print(f"   long press on {text!r} at {x},{y}", flush=True)
         self.adb("shell", "input", "swipe", str(x), str(y), str(x), str(y), str(int(seconds * 1000)))
 
@@ -85,17 +112,21 @@ class Android:
         path.write_text(yaml.safe_dump({"appId": self.package}) + "---\n" + yaml.safe_dump(commands, sort_keys=False))
         print(f"== App flow {tag}", flush=True)
         started = time.monotonic()
-        for attempt in range(2):
+        for attempt in range(3):
             proc = subprocess.run(["maestro", "test", str(path), "--debug-output", str(self.out / f"{tag}-debug")],
                                   capture_output=True, text=True, timeout=900)
             (self.out / f"{tag}.log").write_text(proc.stdout + proc.stderr)
             ran = "COMPLETED" in proc.stdout or "FAILED" in proc.stdout or "SKIPPED" in proc.stdout
-            if proc.returncode == 0 or ran or attempt:
+            if proc.returncode == 0 or ran or attempt == 2:
                 break
-            # Maestro failed before running a single command (its driver did
-            # not connect): that says nothing about the app, so try once more.
-            print("   Maestro ran no command; trying again:", flush=True)
-            print("\n".join("   ! " + l for l in proc.stderr.splitlines()[-15:]), flush=True)
+            # Maestro failed before running a single command (its driver on
+            # the emulator did not answer): that says nothing about the app.
+            # Stop the driver so that Maestro starts it afresh, and try again.
+            print("   Maestro ran no command; restarting its driver and trying again:", flush=True)
+            print("\n".join("   ! " + l for l in proc.stderr.splitlines()[-8:]), flush=True)
+            for driver in ("dev.mobile.maestro", "dev.mobile.maestro.test"):
+                self.adb("shell", "am", "force-stop", driver, check=False)
+            time.sleep(5)
         print("\n".join("   " + l for l in proc.stdout.splitlines()[-25:]), flush=True)
         if proc.returncode != 0:
             self.log_picture(self.screenshot(f"{tag}-failure"))
