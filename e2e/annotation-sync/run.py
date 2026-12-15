@@ -365,30 +365,34 @@ class Test:
 
     def app_open_reader(self) -> None:
         """Opens the book and goes to the start of chapter 1 through the
-        contents list, since the reader reopens where it was left."""
-        self.app.open_link(f"storyteller://read/{self.server.book_uuid}?format=ebook")
-        self.app.flow("open-reader", [
-            # Sync runs when the reader opens.
-            {"waitForAnimationToEnd": {"timeout": 15000}},
-            *self.show_toolbar_if_hidden(),
-            {"extendedWaitUntil": {"visible": "Open navigation menu", "timeout": 60000}},
-            {"tapOn": "Open navigation menu"},
-            {"tapOn": "Contents"},
-            {"tapOn": {"id": f"toc-{CHAPTER_1_TITLE}"}},
-            {"waitForAnimationToEnd": {"timeout": 5000}},
-            *self.close_navigation_menu(),
-        ])
+        contents list, since the reader reopens where it was left.
+
+        Now and then the page shows while Android's view tree never gets the
+        book's text, and the test finds words through that tree. Then leave
+        the reader and open it again, which starts a fresh page."""
         wait_for_text = [{"extendedWaitUntil": {"visible": book.MARKER_WORD, "timeout": 30000}}]
-        try:
-            self.app.flow("page-text", wait_for_text)
-        except AssertionError:
-            # The page can be on screen while the view tree still lacks the
-            # book's text; a tap on the page (it shows or hides the toolbar)
-            # makes Android fill it in.
-            print("   the page's text is not in the view tree yet; tapping the page", flush=True)
-            self.app.flow("page-text-again", [{"tapOn": {"point": "50%,50%"}},
-                                              {"waitForAnimationToEnd": {"timeout": 3000}},
-                                              *wait_for_text])
+        for attempt in range(3):
+            self.app.open_link(f"storyteller://read/{self.server.book_uuid}?format=ebook")
+            self.app.flow("open-reader", [
+                # Sync runs when the reader opens.
+                {"waitForAnimationToEnd": {"timeout": 15000}},
+                *self.show_toolbar_if_hidden(),
+                {"extendedWaitUntil": {"visible": "Open navigation menu", "timeout": 60000}},
+                {"tapOn": "Open navigation menu"},
+                {"tapOn": "Contents"},
+                {"tapOn": {"id": f"toc-{CHAPTER_1_TITLE}"}},
+                {"waitForAnimationToEnd": {"timeout": 5000}},
+                *self.close_navigation_menu(),
+            ])
+            try:
+                self.app.flow("page-text", wait_for_text)
+                break
+            except AssertionError:
+                if attempt == 2:
+                    raise
+                print("   the page's text never reached the view tree; opening the reader again", flush=True)
+                self.app.flow("leave-reader", [*self.show_toolbar_if_hidden(), {"tapOn": "Go back"},
+                                               {"waitForAnimationToEnd": {"timeout": 5000}}])
         time.sleep(10)
 
     def uuid_of(self, quote=None, kind="highlight", device=None) -> str | None:
