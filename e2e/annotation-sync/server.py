@@ -56,6 +56,11 @@ class Server:
                     if r.status == 200:
                         print("server is up:", r.read().decode()[:200], flush=True)
                         return
+            except urllib.error.HTTPError as e:
+                # The endpoint needs a signed-in user: a 401 means it is up.
+                if e.code < 500:
+                    print("server is up (HTTP", e.code, ")", flush=True)
+                    return
             except (urllib.error.URLError, ConnectionError, TimeoutError, OSError):
                 pass
             time.sleep(2)

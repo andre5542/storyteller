@@ -3,6 +3,7 @@ screenshots, Maestro for taps, long-presses and on-screen checks."""
 
 from __future__ import annotations
 
+import re
 import subprocess
 import time
 from pathlib import Path
@@ -56,6 +57,14 @@ class Android:
             self.screenshot(f"{tag}-failure")
             hierarchy = subprocess.run(["maestro", "hierarchy"], capture_output=True, text=True, timeout=300)
             (self.out / f"{tag}-failure-hierarchy.json").write_text(hierarchy.stdout)
+            # What was on screen, for the CI log (artifacts may not be at hand).
+            seen = []
+            for key in ("text", "accessibilityText", "hintText", "resource-id"):
+                for value in re.findall(rf'"{key}"\s*:\s*"([^"]+)"', hierarchy.stdout):
+                    if value not in seen:
+                        seen.append(value)
+            print("   on screen:", " | ".join(seen)[:3000], flush=True)
+            print("\n".join("   " + l for l in proc.stdout.splitlines()[-60:-25]), flush=True)
             self.logcat(f"{tag}-failure")
             raise AssertionError(f"app flow {tag} failed after {time.monotonic() - started:.0f} s "
                                  f"(see {tag}.log and {tag}-failure.png)")
