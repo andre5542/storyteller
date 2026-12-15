@@ -177,7 +177,10 @@ function Driver:sync(step, done)
         owner = annotations,
         key = "annotations",
         finished = function(ok)
-            say("sync finished", ok, summary and summary.kind)
+            say("sync finished", ok, summary and summary.kind,
+                "sent", summary and summary.sent, "added", summary and summary.added,
+                "removed", summary and summary.removed, "updated", summary and summary.updated,
+                "unplaced", summary and summary.unplaced)
             done(summary or { kind = "failed" })
         end,
     })

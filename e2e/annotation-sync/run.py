@@ -407,6 +407,11 @@ class Test:
                 print(f"     could not close the navigation menu: {close_exc}", flush=True)
 
     def koreader_offline(self) -> None:
+        # Catch up first, so KOReader has the X3 clipping to edit offline.
+        r = self.ko_session("before-offline", [{"op": "sync"}, {"op": "dump"}])
+        items = self.ko_items(r)
+        for i, clip in enumerate(self.x3_clips):
+            self.report.check(f"KOReader received X3 clipping {i + 1}", self.ko_has(items, clip) is not None, clip)
         self.server.stop()
         try:
             r = self.ko_session("offline-edits", [
@@ -523,8 +528,11 @@ class Test:
         r = self.ko_session("last", [{"op": "sync"}, {"op": "dump"}])
         items = self.ko_items(r)
         (self.out / "koreader-items-3.json").write_text(json.dumps(items, indent=2))
+        missing = [clip for clip in self.x3_clips if self.ko_has(items, clip) is None]
         for i, clip in enumerate(self.x3_clips):
-            self.report.check(f"KOReader has X3 clipping {i + 1}", self.ko_has(items, clip) is not None, clip)
+            self.report.check(f"KOReader has X3 clipping {i + 1}", clip not in missing, clip)
+        if missing:
+            self.print_server_items()
         self.report.check("KOReader no longer has the app's highlight", self.ko_has(items, book.MARKER_WORD) is None)
 
     def final(self) -> None:

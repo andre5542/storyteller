@@ -85,9 +85,17 @@ class Android:
         path.write_text(yaml.safe_dump({"appId": self.package}) + "---\n" + yaml.safe_dump(commands, sort_keys=False))
         print(f"== App flow {tag}", flush=True)
         started = time.monotonic()
-        proc = subprocess.run(["maestro", "test", str(path), "--debug-output", str(self.out / f"{tag}-debug")],
-                              capture_output=True, text=True, timeout=900)
-        (self.out / f"{tag}.log").write_text(proc.stdout + proc.stderr)
+        for attempt in range(2):
+            proc = subprocess.run(["maestro", "test", str(path), "--debug-output", str(self.out / f"{tag}-debug")],
+                                  capture_output=True, text=True, timeout=900)
+            (self.out / f"{tag}.log").write_text(proc.stdout + proc.stderr)
+            ran = "COMPLETED" in proc.stdout or "FAILED" in proc.stdout or "SKIPPED" in proc.stdout
+            if proc.returncode == 0 or ran or attempt:
+                break
+            # Maestro failed before running a single command (its driver did
+            # not connect): that says nothing about the app, so try once more.
+            print("   Maestro ran no command; trying again:", flush=True)
+            print("\n".join("   ! " + l for l in proc.stderr.splitlines()[-15:]), flush=True)
         print("\n".join("   " + l for l in proc.stdout.splitlines()[-25:]), flush=True)
         if proc.returncode != 0:
             self.log_picture(self.screenshot(f"{tag}-failure"))
@@ -101,6 +109,7 @@ class Android:
                         seen.append(value)
             print("   on screen:", " | ".join(seen)[:3000], flush=True)
             print("\n".join("   " + l for l in proc.stdout.splitlines()[-60:-25]), flush=True)
+            print("\n".join("   ! " + l for l in proc.stderr.splitlines()[-20:]), flush=True)
             self.logcat(f"{tag}-failure")
             log = (self.out / f"{tag}-failure.logcat.txt").read_text(errors="replace").splitlines()
             keep = [l for l in log if "ReactNativeJS" in l or "Readium" in l]
