@@ -149,6 +149,28 @@ jobs:
         working-directory: applications/mobile/android
         run: |
           sed -i 's/^org.gradle.jvmargs=.*/org.gradle.jvmargs=-Xmx6g -XX:MaxMetaspaceSize=1g/' gradle.properties
+          # Fetch Maven Central's files from Google's copy of it, which does not
+          # rate-limit GitHub's runners the way Maven Central can.
+          mkdir -p ~/.gradle/init.d
+          cat > ~/.gradle/init.d/maven-central-mirror.gradle <<'GRADLE'
+          def mirror = "https://maven-central.storage-download.googleapis.com/maven2/"
+          def useMirror = { repos ->
+            repos.withType(MavenArtifactRepository).configureEach { repo ->
+              if (repo.url.toString().startsWith("https://repo.maven.apache.org/maven2")) {
+                repo.url = mirror
+              }
+            }
+          }
+          beforeSettings { settings ->
+            useMirror(settings.pluginManagement.repositories)
+            useMirror(settings.dependencyResolutionManagement.repositories)
+            useMirror(settings.buildscript.repositories)
+          }
+          beforeProject { project ->
+            useMirror(project.buildscript.repositories)
+            useMirror(project.repositories)
+          }
+          GRADLE
           # Maven Central sometimes answers 429 (too many requests) while
           # Gradle fetches plugins; wait and try again rather than fail the run.
           for attempt in 1 2 3; do
