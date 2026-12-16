@@ -13,17 +13,18 @@ from pathlib import Path
 from types import SimpleNamespace
 
 
-def log_picture(path: Path) -> None:
-    """A small copy of a screenshot in the CI log, as base64 JPEG."""
+def log_picture(path: Path, size: int = 400, quality: int = 60) -> None:
+    """A copy of a screenshot in the CI log, as base64 JPEG (small by
+    default), for when the run's artifacts can't be opened."""
     import base64
     import io
 
     from PIL import Image
 
     img = Image.open(path).convert("RGB")
-    img.thumbnail((400, 400))
+    img.thumbnail((size, size))
     buf = io.BytesIO()
-    img.save(buf, "JPEG", quality=60)
+    img.save(buf, "JPEG", quality=quality)
     print(f"   PICTURE {path.name} " + base64.b64encode(buf.getvalue()).decode(), flush=True)
 
 
@@ -123,11 +124,11 @@ class X3:
         if online:
             env["CROSSPOINT_SIM_WIFI_NETWORKS"] = "regression-wifi:-40:open"
         numbered = [(i + 1, line) for i, line in enumerate(s for s in steps if s.strip())]
-        # `sync-prompt SECS` is ours, not the regression runner's: it splits the
-        # steps, and the runner runs each part.
+        # `sync-prompt SECS` and `picture NAME` are ours, not the regression
+        # runner's: they split the steps, and the runner runs each part.
         parts: list[list[tuple[int, str]]] = [[]]
         for number, line in numbered:
-            if line.startswith("sync-prompt"):
+            if line.startswith(("sync-prompt", "picture ")):
                 parts.append([(number, line)])
                 parts.append([])
             else:
@@ -139,6 +140,13 @@ class X3:
             for part in parts:
                 if part and part[0][1].startswith("sync-prompt"):
                     self.answer_sync_prompt(sim, float(part[0][1].split()[1]))
+                    continue
+                if part and part[0][1].startswith("picture "):
+                    # `picture NAME` is ours too: a screenshot for the report.
+                    name = part[0][1].split()[1]
+                    shot = sim.shot(out / f"{name}.png")
+                    print(f"    screen: {sim.screen[:200]}", flush=True)
+                    log_picture(shot, 900, 80)
                     continue
                 scenario = r.Scenario(path=Path(f"{tag}.scn"), name=tag, timeout=timeout)
                 scenario.steps = part

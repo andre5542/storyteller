@@ -635,6 +635,101 @@ class Test:
                           == len([a for a in live if a.get('kind') == 'highlight']),
                           json.dumps([a.get("quote") for a in live]))
 
+    # -- pictures for the report ---------------------------------------------
+    def screens(self) -> None:
+        """Pictures of each device's synced highlights and bookmarks, for
+        people to see what the sync looks like. Best effort: a device whose
+        pictures fail is skipped and the run's result does not change."""
+        shots = self.out / "screens"
+        shots.mkdir(parents=True, exist_ok=True)
+        for name, device, fn in (("KOReader", self.ko, self.screens_koreader),
+                                 ("X3", self.x3, self.screens_x3),
+                                 ("app", self.app, self.screens_app),
+                                 ("web", True, self.screens_web)):
+            if not device:
+                continue
+            print(f"== pictures: {name}", flush=True)
+            try:
+                fn(shots)
+            except Exception as exc:  # noqa: BLE001 - pictures only
+                print(f"   no {name} pictures: {exc!r}", flush=True)
+                traceback.print_exc()
+
+    @staticmethod
+    def show(path: Path) -> None:
+        from x3 import log_picture
+
+        log_picture(path, 900, 80)
+
+    def screens_koreader(self, shots: Path) -> None:
+        page, listing = shots / "koreader-page.png", shots / "koreader-list.png"
+        self.ko_session("pictures", [
+            {"op": "sync"},
+            {"op": "goto", "text": book.KOREADER_OFFLINE_QUOTE},
+            {"op": "wait", "seconds": 2},
+            {"op": "shot", "path": str(page)},
+            {"op": "list"},
+            {"op": "wait", "seconds": 2},
+            {"op": "shot", "path": str(listing)},
+        ])
+        for path in (page, listing):
+            self.show(path)
+
+    def screens_x3(self, shots: Path) -> None:
+        # Home lists the book, then Browse Files, Library, Clippings: the
+        # Clippings screen holds every book's clippings.
+        self.x3.run("pictures", [
+            "screen Clippings 40",
+            "sleep 2",
+            "picture x3-home",
+            "key DOWN", "sleep 1", "key DOWN", "sleep 1", "key DOWN", "sleep 1",
+            "key ENTER",
+            "sleep 4",
+            "picture x3-clippings",
+            "key ENTER",
+            "sleep 4",
+            "picture x3-clippings-book",
+        ])
+
+    def screens_app(self, shots: Path) -> None:
+        app = self.app
+        self.app_open_reader()
+        time.sleep(3)
+        self.show(app.screenshot("app-reader"))
+        for tab in ("Highlights", "Bookmarks"):
+            app.flow(f"pictures-{tab}", [
+                *self.show_toolbar_if_hidden(), {"tapOn": "Open navigation menu"},
+                {"tapOn": tab}, {"waitForAnimationToEnd": {"timeout": 3000}}])
+            time.sleep(2)
+            self.show(app.screenshot(f"app-book-{tab.lower()}"))
+            app.flow(f"pictures-{tab}-close", self.close_navigation_menu())
+        # The Highlights screen lists every book's highlights.
+        app.open_link("storyteller://highlights")
+        time.sleep(8)
+        self.show(app.screenshot("app-all-highlights"))
+
+    def screens_web(self, shots: Path) -> None:
+        from playwright.sync_api import sync_playwright
+
+        base = self.server.base
+        with sync_playwright() as p:
+            browser = p.chromium.launch(channel="chrome")
+            try:
+                context = browser.new_context(viewport={"width": 1280, "height": 860})
+                # The web pages read the same session token the API hands out.
+                context.add_cookies([{"name": "st_token", "value": self.server.token, "url": base}])
+                page = context.new_page()
+                for name, path, wait in (("web-highlights", "/v3/highlights", 3000),
+                                         ("web-reader", f"/v3/books/{self.server.book_uuid}/read", 10000)):
+                    page.goto(base + path, wait_until="networkidle", timeout=90000)
+                    page.wait_for_timeout(wait)
+                    shot = shots / f"{name}.png"
+                    page.screenshot(path=str(shot))
+                    print(f"   {name}: {page.url}", flush=True)
+                    self.show(shot)
+            finally:
+                browser.close()
+
     def run(self) -> int:
         try:
             self.phase("setup", self.setup)
@@ -654,6 +749,8 @@ class Test:
                     self.phase(name, fn)
                 else:
                     print(f"\n######## {name}: skipped (device not set up)", flush=True)
+            print("\n######## 10 Pictures", flush=True)
+            self.screens()
         finally:
             try:
                 self.server.dump_logs(self.out / "server.log")

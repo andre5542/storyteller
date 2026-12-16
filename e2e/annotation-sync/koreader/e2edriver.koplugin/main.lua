@@ -243,6 +243,24 @@ function Driver:runStep(step, done)
     elseif op == "wait" then
         UIManager:scheduleIn(step.seconds or 1, function() done({}) end)
         return
+    elseif op == "goto" then
+        -- Show the page that holds `text`.
+        local pos0 = self:find(step.text)
+        if not pos0 then return fail("text not found: " .. step.text) end
+        ui.rolling:onGotoXPointer(pos0)
+        UIManager:scheduleIn(1, function() done({}) end)
+        return
+    elseif op == "list" then
+        -- KOReader's own list of the book's highlights and bookmarks.
+        ui.bookmark:onShowBookmark()
+        UIManager:scheduleIn(1, function() done({}) end)
+        return
+    elseif op == "shot" then
+        -- A picture of the screen as it is now (for the report).
+        UIManager:forceRePaint()
+        local Screen = require("device").screen
+        Screen:shot(step.path)
+        return done({ path = step.path })
     elseif op == "dump" then
         return done({ items = self:listItems() })
     end
