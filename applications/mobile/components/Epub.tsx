@@ -17,6 +17,7 @@ import { deepEquals } from "@/deepEquals"
 import { useColorTheme } from "@/hooks/useColorTheme"
 import { useReaderOpenForSync } from "@/hooks/useReaderOpenForSync"
 import { useSpansFold } from "@/lib/pose"
+import { readerHighlights } from "@/lib/readerHighlights"
 import { cn } from "@/lib/utils"
 import { EPUBView } from "@/modules/readium"
 import {
@@ -112,6 +113,11 @@ export function Epub({ book, format, locator }: Props) {
   const { data: highlights } = useGetBookHighlightsQuery({
     bookUuid: book.uuid,
   })
+
+  const drawnHighlights = useMemo(
+    () => readerHighlights(highlights),
+    [highlights],
+  )
 
   const { data: bookmarks } = useGetBookBookmarksQuery({
     bookUuid: book.uuid,
@@ -273,7 +279,7 @@ export function Epub({ book, format, locator }: Props) {
           style={{ flex: 1 }}
           bookUuid={book.uuid}
           locator={locator}
-          highlights={highlights ?? []}
+          highlights={drawnHighlights}
           bookmarks={bookmarks?.map((bookmark) => bookmark.locator) ?? []}
           fontScale={preferences?.typography?.scale}
           lineHeight={preferences?.typography?.lineHeight}
