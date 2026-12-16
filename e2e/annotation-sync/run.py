@@ -311,10 +311,17 @@ class Test:
         marker = "{},{}".format(*app.point_on(book.MARKER_WORD))
         ko_quote = "{},{}".format(*app.point_on(book.KOREADER_QUOTE))
         app.long_press(book.MARKER_WORD)
-        app.flow("highlight-edit-delete", [
+        app.flow("highlight-create", [
             {"extendedWaitUntil": {"visible": "Highlight color yellow", "timeout": 15000}},
             {"tapOn": "Highlight color yellow"},
-            {"waitForAnimationToEnd": {"timeout": 3000}},
+            {"waitForAnimationToEnd": {"timeout": 5000}},
+        ])
+        # What the page shows once the highlight is made (KOReader's and the
+        # X3's highlights should be drawn on it too), and the app's log.
+        time.sleep(3)
+        app.log_picture(app.screenshot("after-highlight"))
+        app.print_app_log(40)
+        app.flow("highlight-edit-delete", [
             # Edit: open the new highlight and make it blue.
             {"tapOn": {"point": marker}},
             {"extendedWaitUntil": {"visible": "Highlight color blue", "timeout": 15000}},

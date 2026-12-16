@@ -103,6 +103,26 @@ class Android:
     def logcat(self, name: str) -> None:
         (self.out / f"{name}.logcat.txt").write_text(self.adb("logcat", "-d", "-t", "3000", check=False))
 
+    APP_LOG_WORDS = ("ReactNativeJS", "Readium", "ExpoModulesCore", "Exception", "Caused by", "chromium",
+                     "Decoration", "Error")
+
+    def print_app_log(self, last: int = 60) -> None:
+        """The app's own log lines that tell what went wrong (errors, the
+        reader, JavaScript), for the CI log. Reads the app's whole log, which
+        a busy emulator would push out of a plain tail."""
+        pid = self.adb("shell", "pidof", self.package, check=False).strip().split()
+        args = ["logcat", "-d"] + ([f"--pid={pid[0]}"] if pid else ["-t", "5000"])
+        lines = self.adb(*args, check=False).splitlines()
+        keep, after = [], 0
+        for line in lines:
+            if any(w in line for w in self.APP_LOG_WORDS):
+                keep.append(line)
+                after = 6 if ("Cannot set" in line or "Exception" in line) else after
+            elif after:
+                keep.append(line)
+                after -= 1
+        print("\n".join("   log: " + l[:300] for l in keep[-last:]), flush=True)
+
     def flow(self, name: str, commands: list) -> None:
         """Run one Maestro flow; on failure keep a screenshot, the screen's
         view tree and the log, then fail with Maestro's message."""
@@ -142,9 +162,7 @@ class Android:
             print("\n".join("   " + l for l in proc.stdout.splitlines()[-60:-25]), flush=True)
             print("\n".join("   ! " + l for l in proc.stderr.splitlines()[-20:]), flush=True)
             self.logcat(f"{tag}-failure")
-            log = (self.out / f"{tag}-failure.logcat.txt").read_text(errors="replace").splitlines()
-            keep = [l for l in log if "ReactNativeJS" in l or "Readium" in l]
-            print("\n".join("   " + l[:250] for l in keep[-40:]), flush=True)
+            self.print_app_log()
             raise AssertionError(f"app flow {tag} failed after {time.monotonic() - started:.0f} s "
                                  f"(see {tag}.log and {tag}-failure.png)")
         self.screenshot(f"{tag}-end")
