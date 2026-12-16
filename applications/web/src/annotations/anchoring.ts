@@ -498,6 +498,18 @@ export async function resolveAnnotation(
   const sourceCopy = copies[source.format]!
   // oxlint-disable-next-line typescript/no-non-null-assertion
   const sourceDoc = (await sourceCopy.load(source.placement.rootHref))!
+  // A bookmark at the top of a chapter sits on the white space before the
+  // first word, which KOReader and the X3 have no position for: put it on
+  // that word
+  if (!annotation.quote) {
+    let at = source.placement.start
+    while (at < sourceDoc.text.length && /\s/.test(sourceDoc.text.charAt(at))) {
+      at++
+    }
+    if (at < sourceDoc.text.length) {
+      source.placement = { ...source.placement, start: at, end: at }
+    }
+  }
   const startPoint = domPointAt(sourceDoc, source.placement.start)
   // The end of a range that ends a paragraph stays in that paragraph
   const endPoint = domPointAt(sourceDoc, source.placement.end, true)

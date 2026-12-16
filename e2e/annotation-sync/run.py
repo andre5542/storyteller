@@ -414,7 +414,8 @@ class Test:
         if h:
             self.report.check("app highlight edit (blue) reached the server", h.get("color") == "blue",
                               h.get("color"))
-        bookmarks = [a for a in items if a.get("kind") == "bookmark"]
+        bookmarks = [a for a in items if a.get("kind") == "bookmark"
+                     and "crossink" not in json.dumps(a.get("device")).lower()]
         self.report.check("server has the app's bookmark and not KOReader's",
                           len(bookmarks) == 1 and "koreader" not in json.dumps(bookmarks[0].get("device")).lower(),
                           json.dumps(bookmarks)[:400])
