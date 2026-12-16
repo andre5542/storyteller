@@ -20,7 +20,7 @@ const userId = "11111111-1111-1111-1111-111111111111" as UUID
 // in audiobook_version. A book with no primary info row reads as "not set".
 function seedLibrary(ctx: TestDbContext) {
   seedUser(ctx, userId)
-  const [narrated, tts, unset, mixed, partly, ebookOnly, versionOnlyTts] =
+  const [narrated, tts, _unset, mixed, partly, ebookOnly, versionOnlyTts] =
     seedBooks(ctx, [
       { title: "narrated", audiobook: "a.mp3" },
       { title: "tts", audiobook: "a.mp3" },
