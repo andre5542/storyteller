@@ -152,8 +152,8 @@ These were picked as the easiest to change later and are open for review:
    Mapping can be added later without losing anything, because the original
    names are kept.
 3. **X3 bookmarks:** the X3 keeps the server's ID for each bookmark in a sync
-   record beside its bookmark file, which has no IDs. Clipping notes and
-   colours stay on the other devices.
+   record beside its bookmark file, which has no IDs. Clipping notes and colours
+   stay on the other devices.
 4. **Upstream:** this API stays in the fork. Its tables don't clash with
    upstream's proposed `highlight`, `bookmark` and `note` tables, so either can
    be adopted later.

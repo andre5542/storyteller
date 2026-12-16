@@ -10,8 +10,8 @@ devices read that book and sync with it, in this order:
 2. **X3** (CrossInk simulator, driven by `tools/regression/run.py` from the
    CrossInk repo): downloads the book from Storyteller, opens it (which syncs),
    checks that KOReader's highlight arrived as a clipping and its bookmark as a
-   bookmark, clips a line, bookmarks the page (holding Confirm), closes the
-   book (which syncs again).
+   bookmark, clips a line, bookmarks the page (holding Confirm), closes the book
+   (which syncs again).
 3. **App** (x86_64 build with `EXPO_PUBLIC_E2E=1` in an Android emulator, driven
    by Maestro): signs in through a test-only link, downloads the book, checks
    both highlights and both bookmarks arrived, highlights a word, changes its
@@ -19,8 +19,8 @@ devices read that book and sync with it, in this order:
 4. **KOReader offline**: with the server stopped, highlights a line and adds a
    note to the X3's clipping; once the server is back, syncs, checks the app's
    edits and deletes arrived, then deletes the app's highlight.
-5. **X3 offline**: clips another line and removes its bookmark, with the
-   server down.
+5. **X3 offline**: clips another line and removes its bookmark, with the server
+   down.
 6. **X3 back online**: syncs; KOReader's offline highlight and the app's
    bookmark arrive, the deleted ones go away, the offline clipping and the
    bookmark deletion are sent.
