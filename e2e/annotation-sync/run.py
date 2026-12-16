@@ -30,6 +30,7 @@ from server import PASSWORD, USERNAME, Server  # noqa: E402
 CHAPTER_2_START = book.CHAPTERS[1][1][0]
 CHAPTER_2_TITLE = book.CHAPTERS[1][0]
 CHAPTER_1_TITLE = book.CHAPTERS[0][0]
+CHAPTER_3_TITLE = book.CHAPTERS[2][0]
 
 
 def norm(text: str | None) -> str:
@@ -377,7 +378,14 @@ class Test:
             {"extendedWaitUntil": {"visible": "Delete highlight", "timeout": 15000}},
             {"tapOn": "Delete highlight"},
             {"waitForAnimationToEnd": {"timeout": 3000}},
-            # Bookmark this page, then delete KOReader's chapter 2 bookmark.
+            # The X3's bookmark is on this page now, so bookmark chapter 3,
+            # then delete KOReader's chapter 2 bookmark.
+            *self.show_toolbar_if_hidden(),
+            {"tapOn": "Open navigation menu"},
+            {"tapOn": "Contents"},
+            {"tapOn": {"id": f"toc-{CHAPTER_3_TITLE}"}},
+            {"waitForAnimationToEnd": {"timeout": 5000}},
+            *self.close_navigation_menu(),
             *self.show_toolbar_if_hidden(),
             {"tapOn": "Add bookmark"},
             {"tapOn": "Open navigation menu"},
@@ -571,7 +579,7 @@ class Test:
         self.report.check("KOReader removed the bookmark the app deleted",
                           self.ko_has(items, CHAPTER_2_TITLE, "bookmark") is None)
         self.report.check("KOReader received the app's bookmark",
-                          self.ko_has(items, CHAPTER_1_TITLE, "bookmark") is not None,
+                          self.ko_has(items, CHAPTER_3_TITLE, "bookmark") is not None,
                           json.dumps([i for i in items if i["kind"] == "bookmark"]))
         if self.x3_clips:
             self.report.check("KOReader shows the X3 clipping",
@@ -649,7 +657,7 @@ class Test:
                           not any(m.chapter == CHAPTER_2_TITLE and not m.snippet for m in marks),
                           json.dumps([m.__dict__ for m in marks]))
         self.report.check("X3 received the app's bookmark",
-                          any(m.chapter == CHAPTER_1_TITLE and not m.snippet for m in marks), json.dumps([m.__dict__ for m in marks]))
+                          any(m.chapter == CHAPTER_3_TITLE and not m.snippet for m in marks), json.dumps([m.__dict__ for m in marks]))
         if self.x3_bookmark:
             self.wait_for_server(
                 lambda xs: self.find(xs, kind="bookmark", device="crossink") is None,

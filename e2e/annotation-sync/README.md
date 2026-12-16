@@ -15,7 +15,8 @@ devices read that book and sync with it, in this order:
 3. **App** (x86_64 build with `EXPO_PUBLIC_E2E=1` in an Android emulator, driven
    by Maestro): signs in through a test-only link, downloads the book, checks
    both highlights and both bookmarks arrived, highlights a word, changes its
-   colour, deletes KOReader's highlight and bookmark, adds a bookmark.
+   colour, deletes KOReader's highlight and bookmark, adds a bookmark in chapter
+   3 (the X3 has bookmarked the first page).
 4. **KOReader offline**: with the server stopped, highlights a line and adds a
    note to the X3's clipping; once the server is back, syncs, checks the app's
    edits and deletes arrived, then deletes the app's highlight.
