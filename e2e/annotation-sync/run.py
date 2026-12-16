@@ -334,7 +334,12 @@ class Test:
             {"tapOn": "Highlight color blue"},
             {"waitForAnimationToEnd": {"timeout": 3000}},
             # Delete KOReader's highlight (a paragraph of its own).
+            # The colour menu may still be open, and this first tap closes it.
             {"tapOn": {"point": ko_quote}},
+            {"waitForAnimationToEnd": {"timeout": 3000}},
+            {"runFlow": {"when": {"notVisible": "Delete highlight"},
+                         "commands": [{"tapOn": {"point": ko_quote}},
+                                      {"waitForAnimationToEnd": {"timeout": 3000}}]}},
             {"extendedWaitUntil": {"visible": "Delete highlight", "timeout": 15000}},
             {"tapOn": "Delete highlight"},
             {"waitForAnimationToEnd": {"timeout": 3000}},
