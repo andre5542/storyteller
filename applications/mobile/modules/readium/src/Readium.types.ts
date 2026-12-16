@@ -6,11 +6,11 @@ import {
   type ViewStyle,
 } from "react-native"
 
-import { type Highlight } from "@/database/highlights"
 import {
   type CustomFont,
   type ReadaloudDecoratorStyle,
 } from "@/database/preferencesTypes"
+import { type ReaderHighlight } from "@/lib/readerHighlights"
 
 export type ReadiumLocation = {
   fragments?: string[]
@@ -249,7 +249,7 @@ export type EPUBViewProps = {
   bookUuid: UUID
   locator: ReadiumLocator | null
   bookmarks: ReadiumLocator[]
-  highlights: Highlight[]
+  highlights: ReaderHighlight[]
   colorTheme: { foreground: string; background: string }
   fontScale?: number | undefined
   lineHeight?: number | undefined

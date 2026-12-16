@@ -129,6 +129,7 @@ export function Highlights({
       {highlights.map((highlight, index) => (
         <View key={highlight.uuid} className="py-0.5">
           <Button
+            testID={`highlight-${highlight.uuid}`}
             onPress={async () => {
               dispatch(
                 bookmarkPressed({

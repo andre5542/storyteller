@@ -114,6 +114,28 @@ describe("a dom point in a document", () => {
     expect(atText?.offset).toBe(0)
   })
 
+  it("ends a range before the whitespace after a paragraph", () => {
+    const document = doc(
+      "<body><p>Call me Ishmael.</p>\n<p>Some years ago.</p>\n</body>",
+    )
+    const length = "Call me Ishmael.".length
+
+    const start = domPointFromCharacterCount(document, length)
+    const end = domPointFromCharacterCount(document, length, {
+      preferEnd: true,
+    })
+
+    expect(start && isText(start.node) && start.node.data).toBe("\n")
+    expect(end && isText(end.node) && end.node.data).toBe("Call me Ishmael.")
+    expect(end?.offset).toBe(length)
+
+    const all = "Call me Ishmael.\nSome years ago.\n".length - 1
+    const last = domPointFromCharacterCount(document, all, { preferEnd: true })
+
+    expect(last && isText(last.node) && last.node.data).toBe("Some years ago.")
+    expect(last?.offset).toBe("Some years ago.".length)
+  })
+
   it("starts at the beginning of the body", () => {
     const document = doc("<body><p>Call me Ishmael.</p></body>")
 

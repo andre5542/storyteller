@@ -153,6 +153,13 @@ export default function ModalLayout() {
           sheetShouldOverflowTopInset: true,
         }}
       />
+      <Stack.Screen
+        name="highlights"
+        options={{
+          presentation: modalPresentation,
+          sheetShouldOverflowTopInset: true,
+        }}
+      />
     </Stack>
   )
 }

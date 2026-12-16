@@ -142,6 +142,7 @@ export function Bookmarks({
             <Button
               className="align-center h-full w-20 justify-center bg-red-500 sm:h-full sm:w-20"
               variant="destructive"
+              accessibilityLabel="Delete bookmark"
               onPress={() => {
                 deleteBookmarks({
                   bookUuid: bookmark.bookUuid,
@@ -155,6 +156,7 @@ export function Bookmarks({
         >
           <View className="bg-background py-0.5">
             <Button
+              testID={`bookmark-${bookmark.uuid}`}
               onPress={() => {
                 dispatch(
                   bookmarkPressed({

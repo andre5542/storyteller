@@ -41,6 +41,7 @@ import {
 import { usePiPWindow } from "./PipProvider"
 import { MINI_PLAYER_HEIGHT, MINI_PLAYER_WIDTH } from "./constants"
 import { getClientXY } from "./hooks/mouseHelpers"
+import { useAnnotationDecorations } from "./hooks/useAnnotationDecorations"
 import { useNavigator } from "./hooks/useNavigator"
 import { NavigatorEventsProvider } from "./hooks/useNavigatorEvents"
 import { useReaderKeyboard } from "./hooks/useReaderKeyboard"
@@ -143,6 +144,13 @@ const ReaderComponent = ({
     book,
     containerRef,
     navigatorRef,
+  })
+
+  useAnnotationDecorations({
+    bookUuid: book.uuid,
+    format: actualMode === "readaloud" ? "readaloud" : "ebook",
+    navigatorRef,
+    ready: !navigatorLoading && actualMode !== "audiobook",
   })
 
   const currentLocator = useAppSelector(selectCurrentLocator)

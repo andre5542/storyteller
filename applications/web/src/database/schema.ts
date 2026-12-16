@@ -61,6 +61,40 @@ export interface AlignmentReport {
   uuid: Generated<import("@/uuid").UUID>
 }
 
+export interface Annotation {
+  anchorStatus: Generated<"pending" | "exact" | "relocated" | "unanchored">
+  bookUuid: import("@/uuid").UUID
+  chapter: string | null
+  color: string | null
+  created: Date
+  createdAt: Generated<string>
+  deleted: Date | null
+  deviceId: string
+  deviceName: string
+  kind: "highlight" | "note" | "bookmark"
+  modified: Date
+  note: string | null
+  originFormat: "ebook" | "readaloud"
+  prefix: string | null
+  progression: number | null
+  quote: string | null
+  revision: number
+  style: string | null
+  suffix: string | null
+  updatedAt: Generated<string>
+  userId: import("@/uuid").UUID
+  uuid: import("@/uuid").UUID
+}
+
+export interface AnnotationAnchor {
+  annotationUuid: import("@/uuid").UUID
+  edge: "start" | "end"
+  format: "ebook" | "readaloud"
+  kind: string
+  source: Generated<"device" | "server">
+  value: string
+}
+
 export interface ApiToken {
   createdAt: Generated<string>
   expiresAt: Date | null
@@ -738,6 +772,8 @@ export interface DB {
   account: Account
   alignmentDecision: AlignmentDecision
   alignmentReport: AlignmentReport
+  annotation: Annotation
+  annotationAnchor: AnnotationAnchor
   apiToken: ApiToken
   audiobook: Audiobook
   audiobookPrimaryInfo: AudiobookPrimaryInfo

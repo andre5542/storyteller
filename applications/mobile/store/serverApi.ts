@@ -19,6 +19,10 @@ import { routeServerUrl } from "@/lib/serverRoute"
 import { type ReadiumLocator } from "@/modules/readium/src/Readium.types"
 import { type UUID } from "@/uuid"
 
+import {
+  type AnnotationPayload,
+  type ServerAnnotation,
+} from "./annotationSyncFormat"
 import { localApi } from "./localApi"
 import {
   connectionStatusFromResult,
@@ -38,9 +42,21 @@ interface FetchArgs extends BaseFetchArgs {
    * like a catalog that the server couldn't reach.
    */
   tracksConnection?: boolean
+  /** Fork addition: annotation sync lives under /api/v3 */
+  apiVersion?: "v2" | "v3"
 }
 
 export type CatalogSummary = { id: string; title: string; rootUrl: string }
+
+export type ServerCapabilities = { annotations?: { version: number } }
+
+export type AnnotationResult = {
+  uuid: UUID
+  status: "created" | "updated" | "unchanged" | "deleted" | "rejected"
+  error?: string
+}
+
+export type AnnotationListItem = ServerAnnotation & { bookTitle: string }
 
 /** Catalog requests wait on another site too, and imports download a book. */
 const CATALOG_FEED_TIMEOUT_MS = 45_000
@@ -67,7 +83,10 @@ export const serverApi = createApi({
 
     const makeRequest = fetchBaseQuery({
       // Through the Tailscale relay when it's connected (lib/serverRoute.ts)
-      baseUrl: new URL("/api/v2", routeServerUrl(server.baseUrl)).toString(),
+      baseUrl: new URL(
+        `/api/${args.apiVersion ?? "v2"}`,
+        routeServerUrl(server.baseUrl),
+      ).toString(),
       async prepareHeaders(headers) {
         if (extraOptions?.auth === false) return
 
@@ -88,6 +107,7 @@ export const serverApi = createApi({
       credentials: "omit",
     })
 
+    // apiVersion and serverUuid ride along to fetch, which ignores them
     const { tracksConnection = true, ...requestArgs } = args
     const result = await makeRequest(
       requestArgs,
@@ -294,6 +314,69 @@ export const serverApi = createApi({
         tracksConnection: false,
       }),
     }),
+    // Fork servers only: what the server can do. Older servers answer 404.
+    getServerCapabilities: build.query<
+      ServerCapabilities,
+      { serverUuid: UUID }
+    >({
+      query: ({ serverUuid }) => ({
+        url: "/server/capabilities",
+        serverUuid,
+        timeout: SYNC_REQUEST_TIMEOUT_MS,
+      }),
+    }),
+    // Fork servers only: highlights, notes and bookmarks
+    // (docs/annotation-sync.md on the server)
+    putAnnotations: build.mutation<
+      { results: AnnotationResult[] },
+      { serverUuid: UUID; annotations: AnnotationPayload[] }
+    >({
+      query: ({ serverUuid, annotations }) => ({
+        url: "/annotations",
+        apiVersion: "v3",
+        serverUuid,
+        method: "PUT",
+        body: { annotations },
+        timeout: SYNC_REQUEST_TIMEOUT_MS,
+      }),
+    }),
+    getAnnotationChanges: build.query<
+      { annotations: ServerAnnotation[]; cursor: string; more: boolean },
+      { serverUuid: UUID; bookUuid: UUID; since: string; limit: number }
+    >({
+      query: ({ serverUuid, bookUuid, since, limit }) => ({
+        url: "/annotations/changes",
+        apiVersion: "v3",
+        serverUuid,
+        params: { book: bookUuid, since, limit },
+        timeout: SYNC_REQUEST_TIMEOUT_MS,
+      }),
+    }),
+    listAnnotations: build.query<
+      { annotations: AnnotationListItem[]; total: number },
+      {
+        serverUuid: UUID
+        bookUuid?: UUID | null
+        search?: string
+        limit: number
+        offset: number
+      }
+    >({
+      query: ({ serverUuid, bookUuid, search, limit, offset }) => ({
+        url: "/annotations",
+        apiVersion: "v3",
+        serverUuid,
+        params: {
+          kind: "highlight,note",
+          sort: "created",
+          limit,
+          offset,
+          ...(bookUuid && { book: bookUuid }),
+          ...(search && { search }),
+        },
+        timeout: SYNC_REQUEST_TIMEOUT_MS,
+      }),
+    }),
   }),
 })
 
@@ -305,6 +388,7 @@ export const {
   useAlignBookMutation,
   useGetCatalogFeedQuery,
   useImportFromCatalogMutation,
+  useListAnnotationsQuery,
 } = serverApi
 
 export const COVER_SIZES = {

@@ -1776,3 +1776,46 @@ CREATE TABLE audiobook_primary_info (
   updated_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP,
   FOREIGN KEY (book_uuid) REFERENCES book (uuid) ON DELETE CASCADE
 );
+CREATE TABLE annotation (
+  uuid TEXT PRIMARY KEY NOT NULL,
+  user_id TEXT NOT NULL,
+  book_uuid TEXT NOT NULL,
+  kind TEXT NOT NULL CHECK (kind IN ('highlight', 'note', 'bookmark')),
+  origin_format TEXT NOT NULL CHECK (origin_format IN ('ebook', 'readaloud')),
+  quote TEXT,
+  prefix TEXT,
+  suffix TEXT,
+  note TEXT,
+  chapter TEXT,
+  progression REAL,
+  color TEXT,
+  style TEXT,
+  device_id TEXT NOT NULL,
+  device_name TEXT NOT NULL,
+  created TEXT NOT NULL,
+  modified TEXT NOT NULL,
+  deleted TEXT,
+  revision INTEGER NOT NULL,
+  anchor_status TEXT NOT NULL DEFAULT 'pending' CHECK (
+    anchor_status IN ('pending', 'exact', 'relocated', 'unanchored')
+  ),
+  created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP,
+  updated_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP,
+  FOREIGN KEY (user_id) REFERENCES user (id) ON DELETE CASCADE,
+  FOREIGN KEY (book_uuid) REFERENCES book (uuid) ON DELETE CASCADE
+);
+CREATE INDEX idx_annotation_user_revision ON annotation (user_id, revision);
+CREATE INDEX idx_annotation_user_book ON annotation (user_id, book_uuid);
+CREATE INDEX idx_annotation_pending ON annotation (anchor_status)
+WHERE
+  anchor_status = 'pending';
+CREATE TABLE annotation_anchor (
+  annotation_uuid TEXT NOT NULL,
+  format TEXT NOT NULL CHECK (format IN ('ebook', 'readaloud')),
+  edge TEXT NOT NULL CHECK (edge IN ('start', 'end')),
+  kind TEXT NOT NULL,
+  value TEXT NOT NULL,
+  source TEXT NOT NULL DEFAULT 'device' CHECK (source IN ('device', 'server')),
+  PRIMARY KEY (annotation_uuid, format, edge, kind),
+  FOREIGN KEY (annotation_uuid) REFERENCES annotation (uuid) ON DELETE CASCADE
+);

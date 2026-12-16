@@ -15,6 +15,7 @@ type AppSidebarLabelKey =
   | "alignmentQuality"
   | "readingStats"
   | "syncLog"
+  | "highlights"
 type LibraryLabelKey =
   | "Series.plain"
   | "Authors.plain"
@@ -75,6 +76,12 @@ const BUILTIN_META = {
     href: "/stats/sync-log",
     labelNs: "AppSidebar",
     labelKey: "syncLog",
+  },
+  highlights: {
+    icon: icon.Highlight,
+    href: "/highlights",
+    labelNs: "AppSidebar",
+    labelKey: "highlights",
   },
   series: {
     icon: icon.List,

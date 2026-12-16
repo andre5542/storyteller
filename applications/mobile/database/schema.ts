@@ -61,6 +61,11 @@ export interface Bookmark {
   uuid: UUID
   bookUuid: UUID
   locator: ReadiumLocator
+  /** Changed here and not sent to the server yet */
+  dirty: Generated<"true" | "false">
+  /** When it last changed, ISO 8601; null until it changes after syncing began */
+  modifiedAt: string | null
+  note: string | null
   createdAt: Generated<string>
   updatedAt: Generated<string>
 }
@@ -156,8 +161,35 @@ export interface Highlight {
   bookUuid: UUID
   color: HighlightTint
   locator: ReadiumLocator
+  /** Changed here and not sent to the server yet */
+  dirty: Generated<"true" | "false">
+  /** When it last changed, ISO 8601; null until it changes after syncing began */
+  modifiedAt: string | null
+  note: string | null
+  /** Another device's highlight style, kept so edits here don't drop it */
+  style: string | null
   createdAt: Generated<string>
   updatedAt: Generated<string>
+}
+
+/** A deleted highlight or bookmark the server hasn't been told about */
+export interface AnnotationDeletion {
+  uuid: UUID
+  bookUuid: UUID
+  deletedAt: string
+}
+
+/** How far each book's highlights and bookmarks have synced */
+export interface AnnotationSync {
+  bookUuid: UUID
+  cursor: Generated<string>
+  format: "ebook" | "readaloud" | null
+  syncedAt: string | null
+}
+
+export interface AnnotationSyncDevice {
+  id: UUID
+  createdAt: Generated<string>
 }
 
 export interface Position {
@@ -242,6 +274,9 @@ export interface Tag {
 }
 
 export interface DB {
+  annotationDeletion: AnnotationDeletion
+  annotationSync: AnnotationSync
+  annotationSyncDevice: AnnotationSyncDevice
   audiobook: Audiobook
   book: Book
   bookmark: Bookmark
