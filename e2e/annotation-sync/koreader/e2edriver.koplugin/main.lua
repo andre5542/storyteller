@@ -250,6 +250,17 @@ function Driver:runStep(step, done)
         ui.rolling:onGotoXPointer(pos0)
         UIManager:scheduleIn(1, function() done({}) end)
         return
+    elseif op == "dismiss" then
+        -- Close what sits above the book (a sync prompt), so the page shows.
+        local stack = UIManager._window_stack
+        local above = {}
+        for i = #stack, 1, -1 do
+            if stack[i].widget == ui then break end
+            table.insert(above, stack[i].widget)
+        end
+        for _, widget in ipairs(above) do UIManager:close(widget) end
+        UIManager:scheduleIn(1, function() done({ closed = #above }) end)
+        return
     elseif op == "list" then
         -- KOReader's own list of the book's highlights and bookmarks.
         ui.bookmark:onShowBookmark()

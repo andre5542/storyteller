@@ -721,6 +721,8 @@ class Test:
         page, listing = shots / "koreader-page.png", shots / "koreader-list.png"
         self.ko_session("pictures", [
             {"op": "sync"},
+            {"op": "wait", "seconds": 2},
+            {"op": "dismiss"},
             {"op": "goto", "text": book.KOREADER_OFFLINE_QUOTE},
             {"op": "wait", "seconds": 2},
             {"op": "shot", "path": str(page)},
@@ -759,6 +761,15 @@ class Test:
             time.sleep(2)
             self.show(app.screenshot(f"app-book-{tab.lower()}"))
             app.flow(f"pictures-{tab}-close", self.close_navigation_menu())
+        # A page with highlights drawn on it: open one from the list.
+        quote = self.uuid_of(book.KOREADER_OFFLINE_QUOTE)
+        if quote:
+            app.flow("pictures-go-to-highlight", [
+                *self.show_toolbar_if_hidden(), {"tapOn": "Open navigation menu"},
+                {"tapOn": "Highlights"}, {"waitForAnimationToEnd": {"timeout": 3000}},
+                {"tapOn": {"id": f"highlight-{quote}"}}, {"waitForAnimationToEnd": {"timeout": 5000}}])
+            time.sleep(3)
+            self.show(app.screenshot("app-reader-highlight"))
         # The Highlights screen lists every book's highlights.
         app.open_link("storyteller://highlights")
         time.sleep(8)
@@ -772,13 +783,24 @@ class Test:
             browser = p.chromium.launch(channel="chrome")
             try:
                 context = browser.new_context(viewport={"width": 1280, "height": 860})
+                # No "new version" notice over the page.
+                context.add_init_script(
+                    "localStorage.setItem('storyteller_dismissed_changelog_version', '9999.0.0')")
                 # The web pages read the same session token the API hands out.
                 context.add_cookies([{"name": "st_token", "value": self.server.token, "url": base}])
                 page = context.new_page()
+                # The web reader does not show highlights; the Highlights
+                # page lists every book's highlights and bookmarks.
                 for name, path, wait in (("web-highlights", "/v3/highlights", 3000),
-                                         ("web-reader", f"/v3/books/{self.server.book_uuid}/read", 10000)):
+                                         ("web-bookmarks", "/v3/highlights?kind=bookmark", 3000)):
                     page.goto(base + path, wait_until="networkidle", timeout=90000)
                     page.wait_for_timeout(wait)
+                    # A first visit shows announcements; Escape dismisses them.
+                    for _ in range(4):
+                        if not page.locator("[role=dialog]").count():
+                            break
+                        page.keyboard.press("Escape")
+                        page.wait_for_timeout(1000)
                     shot = shots / f"{name}.png"
                     page.screenshot(path=str(shot))
                     print(f"   {name}: {page.url}", flush=True)
