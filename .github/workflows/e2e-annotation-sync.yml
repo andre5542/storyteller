@@ -149,8 +149,17 @@ jobs:
         working-directory: applications/mobile/android
         run: |
           sed -i 's/^org.gradle.jvmargs=.*/org.gradle.jvmargs=-Xmx6g -XX:MaxMetaspaceSize=1g/' gradle.properties
-          bash ../../../.github/scripts/run-logged.sh "Gradle build" \
-            ./gradlew assembleRelease --no-daemon "-PreactNativeArchitectures=x86_64"
+          # Maven Central sometimes answers 429 (too many requests) while
+          # Gradle fetches plugins; wait and try again rather than fail the run.
+          for attempt in 1 2 3; do
+            if bash ../../../.github/scripts/run-logged.sh "Gradle build" \
+              ./gradlew assembleRelease --no-daemon "-PreactNativeArchitectures=x86_64"; then
+              exit 0
+            fi
+            echo "Gradle build failed (attempt $attempt); trying again in 90 s"
+            sleep 90
+          done
+          exit 1
 
       - uses: actions/upload-artifact@v7
         with:
