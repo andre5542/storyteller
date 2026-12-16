@@ -301,8 +301,9 @@ class Test:
         ])
         self.app_open_reader()
         self.ko_bookmark = self.uuid_of(kind="bookmark", device="koreader")
+        self.ko_highlight = self.uuid_of(book.KOREADER_QUOTE)
         self.app_check_lists("app received", present=[
-            ("highlight", self.uuid_of(book.KOREADER_QUOTE)),
+            ("highlight", self.ko_highlight),
             *[("highlight", self.uuid_of(c)) for c in self.x3_clips],
             ("bookmark", self.ko_bookmark)])
         # The menu can leave the page's text out of the view tree.
@@ -368,6 +369,7 @@ class Test:
             and self.find(xs, book.KOREADER_QUOTE, "highlight") is None,
             "server has the app's highlight, and KOReader's is deleted", timeout=90)
         h = self.find(items, book.MARKER_WORD, "highlight")
+        self.app_highlight = h["uuid"] if h else None
         if h:
             self.report.check("app highlight edit (blue) reached the server", h.get("color") == "blue",
                               h.get("color"))
@@ -454,6 +456,8 @@ class Test:
         yet, the menu is closed and opened again a little later, because the
         app may still be syncing."""
         missing = [p for p in [*present, *absent] if not p[1]]
+        if missing:
+            print(f"     no id for {missing}", flush=True)
         problems = []
         try:
             for tab, kind in (("Highlights", "highlight"), ("Bookmarks", "bookmark")):
@@ -604,8 +608,9 @@ class Test:
             ("highlight", self.uuid_of(book.KOREADER_OFFLINE_QUOTE)),
             *[("highlight", self.uuid_of(c)) for c in self.x3_clips],
             *[("bookmark", u) for u in app_bookmarks]], absent=[
-            ("highlight", self.uuid_of(book.MARKER_WORD)),
-            ("highlight", self.uuid_of(book.KOREADER_QUOTE)),
+            # Deleted on the server by now, so use the ids seen earlier.
+            ("highlight", getattr(self, "app_highlight", None)),
+            ("highlight", getattr(self, "ko_highlight", None)),
             ("bookmark", getattr(self, "ko_bookmark", None))])
 
     def koreader_last(self) -> None:
