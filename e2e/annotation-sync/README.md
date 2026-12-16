@@ -26,8 +26,8 @@ devices read that book and sync with it, in this order:
    bookmark arrive, the deleted ones go away, the offline clipping and the
    bookmark deletion are sent.
 7. **App** and **KOReader** (step 8): everything from the other two arrived.
-9. **Web reader**: opens the book and pages through it until a synced highlight
-   is drawn.
+8. **Web reader** (step 9): opens the book and pages through it until a synced
+   highlight is drawn.
 
 After each step the script reads the server's annotation feed and the device's
 own state (KOReader's annotations, the X3's clipping files, the app's Highlights

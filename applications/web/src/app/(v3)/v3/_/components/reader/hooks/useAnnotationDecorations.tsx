@@ -117,11 +117,11 @@ export function useAnnotationDecorations({
         const navigator = navigatorRef.current
         const publication = getPublication()
         if (cancelled || !navigator || !publication) return
-        const decorations = annotations
-          .map((annotation) => toDecoration(publication, annotation, format))
-          .filter(
-            (decoration): decoration is Decoration => decoration !== null,
-          )
+        const decorations: Decoration[] = []
+        for (const annotation of annotations) {
+          const decoration = toDecoration(publication, annotation, format)
+          if (decoration) decorations.push(decoration)
+        }
         navigator.applyDecorations(decorations, GROUP)
       } catch (error) {
         console.warn("Couldn't show highlights", error)
