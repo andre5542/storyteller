@@ -46,10 +46,3 @@ Check out the docs to learn more about
     </tr>
   </tbody>
 </table>
-
-## Releases and update channels
-
-This fork publishes Android builds as GitHub releases. Pushes to `main` publish
-a **Nightly** (untested pre-release); a tested one is promoted to **Stable**
-(Latest) by hand. In Obtainium turn on _Include prereleases_ to follow
-nightlies. See [docs/release-channels.md](docs/release-channels.md).
