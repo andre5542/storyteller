@@ -38,6 +38,7 @@ const FIELD_ICONS: Record<FieldIconKey, FieldIconDef> = {
   translators: { base: icon.Language },
   authors: { base: icon.User },
   format: { base: icon.BookAlt },
+  audiobookKind: { base: icon.Headphones },
   userRating: { base: icon.Star },
   pageCount: { base: icon.FileText },
   duration: { base: icon.Clock },

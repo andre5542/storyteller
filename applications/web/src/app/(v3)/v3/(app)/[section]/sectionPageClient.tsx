@@ -5,7 +5,7 @@ import { librarySections } from "@v3/_/components/library/library-sections"
 import { useCommon, useTranslation } from "@v3/_/hooks/use-translation"
 
 import { FACET_SECTION_REGISTRY, type FacetSection } from "@/facet-sections"
-import { FORMAT_VALUES } from "@/fields"
+import { AUDIOBOOK_KIND_VALUES, FORMAT_VALUES } from "@/fields"
 
 export function SectionPageClient({ section }: { section: FacetSection }) {
   const t = useTranslation("LibraryPage")
@@ -36,6 +36,25 @@ export function SectionPageClient({ section }: { section: FacetSection }) {
         title={title}
         section={sectionDef}
         itemLabels={itemLabels}
+        defaultSidebarSort="count"
+      />
+    )
+  }
+
+  if (section === "audiobookKinds") {
+    const itemLabels = Object.fromEntries(
+      AUDIOBOOK_KIND_VALUES.map((value) => [
+        value,
+        c.plain(`fields.options.audiobookKind.${value}`),
+      ]),
+    )
+
+    return (
+      <LibraryPage
+        title={title}
+        section={sectionDef}
+        itemLabels={itemLabels}
+        noneLabel={noneLabel}
         defaultSidebarSort="count"
       />
     )

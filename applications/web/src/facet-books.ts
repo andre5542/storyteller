@@ -3,7 +3,7 @@ import {
   type FacetSection,
   type FacetSectionDef,
 } from "@/facet-sections"
-import { type FormatValue } from "@/fields"
+import { type AudiobookKindValue, type FormatValue } from "@/fields"
 import { type ShelfFilterField, type ShelfFilterNode } from "@/shelves"
 import { type SortDirection, type SortField } from "@/sort"
 import { type UUID } from "@/uuid"
@@ -152,6 +152,15 @@ export const FACET_BOOKS = {
       operator: "is",
       value: itemKey as FormatValue,
     }),
+  },
+  audiobookKinds: {
+    toShelfFilter: (itemKey: string): ShelfFilterNode => ({
+      type: "condition",
+      field: "audiobookKind",
+      operator: "is",
+      value: itemKey as AudiobookKindValue,
+    }),
+    noneFilter: sectionNoneFilter("audiobookKinds"),
   },
   grades: {
     toShelfFilter: (itemKey: string): ShelfFilterNode =>

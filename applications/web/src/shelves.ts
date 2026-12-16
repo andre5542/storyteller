@@ -4,6 +4,7 @@ import {
   ALIGNMENT_GRADES,
   ARRAY_FIELDS,
   ASSET_FORMATS,
+  AUDIOBOOK_KIND_VALUES,
   type AssetFormat,
   CAN_BE_EMPTY_FIELDS,
   COUNTABLE_FIELDS,
@@ -276,16 +277,24 @@ const relationOverlapCondition = z
     "the relation's values overlap another qualifier's values (the author is also the narrator)",
   )
 
-const ENUM_VALUES = [...FORMAT_VALUES, ...ALIGNMENT_GRADES] as const
+const ENUM_VALUES = [
+  ...FORMAT_VALUES,
+  ...ALIGNMENT_GRADES,
+  ...AUDIOBOOK_KIND_VALUES,
+] as const
 
 const enumMatchCondition = z
   .object({
     type: TYPE,
     field: z.enum(ENUM_FIELDS),
     operator: z.enum(ENUM_MATCH_OPERATORS),
-    value: z.enum(ENUM_VALUES).describe("a format or alignment grade"),
+    value: z
+      .enum(ENUM_VALUES)
+      .describe("a format, alignment grade or audiobook kind"),
   })
-  .describe("scalar match on an enum field (format / alignment grade)")
+  .describe(
+    "scalar match on an enum field (format / alignment grade / audiobook kind)",
+  )
 
 const enumListCondition = z
   .object({
@@ -294,9 +303,11 @@ const enumListCondition = z
     operator: z.enum(ENUM_LIST_OPERATORS),
     value: z
       .array(z.enum(ENUM_VALUES))
-      .describe("a set of formats or alignment grades"),
+      .describe("a set of formats, alignment grades or audiobook kinds"),
   })
-  .describe("membership test on an enum field (format / alignment grade)")
+  .describe(
+    "membership test on an enum field (format / alignment grade / audiobook kind)",
+  )
 
 const reviewCondition = z
   .object({

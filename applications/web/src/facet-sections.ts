@@ -92,6 +92,14 @@ export const FACET_SECTION_REGISTRY = {
     opds: true,
     none: null,
   },
+  audiobookKinds: {
+    slug: "audio-kinds",
+    labelBase: "AudiobookKinds",
+    badge: false,
+    emptyValuesPermission: null,
+    opds: false,
+    none: { field: "audiobookKind" },
+  },
   grades: {
     slug: null,
     labelBase: "Grades",

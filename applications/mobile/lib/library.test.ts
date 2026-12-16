@@ -3,6 +3,7 @@ import assert from "node:assert/strict"
 import { describe, test } from "vitest"
 
 import {
+  audiobookKindsByBook,
   bookIndexLetters,
   filterBooks,
   groupBooks,
@@ -208,6 +209,48 @@ describe("filterBooks", () => {
     assert.deepEqual(by("ebook"), ["ebook", "aligned", "aligning"])
     assert.deepEqual(by("audiobook"), ["audio", "aligned", "aligning"])
     assert.deepEqual(by("readaloud"), ["aligned"])
+  })
+
+  test("filters by audio type like the server's audiobookKind rule", () => {
+    const audioBooks = [
+      makeBook({ uuid: "n", title: "narrated", formats: ["audiobook"] }),
+      makeBook({ uuid: "t", title: "tts", formats: ["audiobook"] }),
+      makeBook({ uuid: "m", title: "mixed", formats: ["audiobook"] }),
+      makeBook({ uuid: "u", title: "unset", formats: ["audiobook"] }),
+      makeBook({ uuid: "o", title: "old server", formats: ["audiobook"] }),
+      makeBook({ uuid: "e", title: "ebook", formats: ["ebook"] }),
+    ]
+    const kinds = audiobookKindsByBook([
+      [
+        { uuid: "n", audiobooks: [{ kind: "narrated" }] },
+        { uuid: "t", audiobooks: [{ kind: "tts" }] },
+        { uuid: "m", audiobooks: [{ kind: "narrated" }, { kind: "tts" }] },
+        { uuid: "u", audiobooks: [{ kind: null }] },
+        { uuid: "e", audiobooks: [] },
+      ],
+      // A server without audio versions sends no list
+      [{ uuid: "o" }],
+      undefined,
+    ])
+    const by = (kind: "narrated" | "tts" | "unset") =>
+      titles([...filterBooks(audioBooks, "all", false, "all", kind, kinds)])
+
+    assert.deepEqual(by("narrated"), ["narrated", "mixed"])
+    assert.deepEqual(by("tts"), ["tts", "mixed"])
+    assert.deepEqual(by("unset"), ["unset", "old server"])
+  })
+
+  test("hides nothing by audio type until the kinds have loaded", () => {
+    const audioBooks = [
+      makeBook({ title: "audio", formats: ["audiobook"] }),
+      makeBook({ title: "ebook", formats: ["ebook"] }),
+    ]
+    assert.deepEqual(
+      titles([
+        ...filterBooks(audioBooks, "all", false, "all", "narrated", undefined),
+      ]),
+      ["audio"],
+    )
   })
 })
 
