@@ -266,9 +266,10 @@ class Test:
             "sync-prompt 60",
             "log Clippings sync finished 120",
             *self.x3_clip_steps(3),
-            # Holding Confirm bookmarks the page (longPressMenuAction 5).
+            # Holding Confirm bookmarks the page (longPressMenuAction 5). Its
+            # toast is not in the simulator's screen text: the checks below
+            # read the bookmark file.
             "key ENTER 1300",
-            "screen Bookmark added 15",
             "sleep 3",
             "key BACK",
             "wait Clippings sync finished 120",
@@ -305,8 +306,15 @@ class Test:
                 self.x3_bookmark = mark["uuid"]
                 self.report.check("X3 bookmark names its page's first words", same_text(mark.get("suffix"),
                                   own[0].snippet), json.dumps(mark)[:400])
-                self.report.check("server placed the X3 bookmark in the book",
-                                  any((at or {}).get("start") for at in (mark.get("locations") or {}).values()), json.dumps(mark)[:400])
+                # Placed: the server's own references (char offsets) beside
+                # the X3's chapter-only one.
+                placed = self.wait_for_server(
+                    lambda xs: "#char=" in json.dumps((self.find(xs, kind="bookmark", device="crossink") or {})
+                                                      .get("locations")),
+                    "server placed the X3 bookmark at its page's first words")
+                if self.find(placed, kind="bookmark", device="crossink"):
+                    print("     placed:", json.dumps(self.find(placed, kind="bookmark", device="crossink")
+                                                     .get("locations"))[:400], flush=True)
 
     def app_first(self) -> None:
         s, app = self.server, self.app
@@ -594,12 +602,12 @@ class Test:
                 "screen Harbor Lights 40",
                 "key ENTER",
                 "sleep 8",
-                *self.x3_clip_steps(6),
                 # The reader reopens on the page it bookmarked: holding
-                # Confirm again removes that bookmark.
+                # Confirm again removes that bookmark. Before the clip, which
+                # can turn the page.
                 "key ENTER 1300",
-                "screen Bookmark removed 15",
                 "sleep 3",
+                *self.x3_clip_steps(6),
                 "key BACK",
                 "sleep 10",
             ])

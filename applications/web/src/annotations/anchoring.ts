@@ -352,7 +352,10 @@ export async function placeAnnotation(
     }
   }
 
-  if (!quote) return null
+  // A bookmark the device could not place is found by the words it names
+  const after = annotation.suffix?.trim() ? annotation.suffix : null
+  const sought = quote ?? after
+  if (!sought) return null
 
   // Search the whole book, starting from where the annotation should be
   const spine = await book.getSpine()
@@ -378,16 +381,18 @@ export async function placeAnnotation(
     const rootHref = spine[index]!
     const doc = await book.load(rootHref)
     if (!doc) continue
-    const match = findQuote(doc.text, quote, {
-      prefix: annotation.prefix,
-      suffix: annotation.suffix,
-    })
+    const match = quote
+      ? findQuote(doc.text, quote, {
+          prefix: annotation.prefix,
+          suffix: annotation.suffix,
+        })
+      : findQuote(doc.text, sought)
     if (!match) continue
     if (match.context > bestContext) {
       best = {
         rootHref,
         start: match.start,
-        end: match.end,
+        end: quote ? match.end : match.start,
         status: "relocated",
       }
       bestContext = match.context

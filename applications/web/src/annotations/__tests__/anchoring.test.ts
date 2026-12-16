@@ -344,6 +344,23 @@ describe("placeAnnotation", () => {
     })
   })
 
+  it("finds a bookmark by its text alone", async () => {
+    const book = new BookText(ebook)
+    const after = "I said again."
+    const placement = await placeAnnotation(
+      book,
+      annotation(null, { suffix: after }),
+      anchors(["#crengine(/body[1]/DocFragment[99]/body[1])"]),
+    )
+    const at = (await textOf(book, CHAPTER_2)).indexOf(after)
+    expect(placement).toEqual({
+      rootHref: CHAPTER_2,
+      start: at,
+      end: at,
+      status: "relocated",
+    })
+  })
+
   it("finds a highlight near a Readium position", async () => {
     const book = new BookText(ebook)
     const { start, end } = await charRange(book, CHAPTER_1, quote)
