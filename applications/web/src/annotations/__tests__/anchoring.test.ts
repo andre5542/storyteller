@@ -340,7 +340,7 @@ describe("placeAnnotation", () => {
       rootHref: CHAPTER_2,
       start: at,
       end: at,
-      status: "exact",
+      status: "relocated",
     })
   })
 

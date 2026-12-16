@@ -4,6 +4,7 @@
 
 import { dirname, join, relative } from "node:path/posix"
 
+import { chapterIndexOf } from "@storyteller/crengine-xpointer"
 import {
   type Document,
   type EpubReader,
@@ -361,6 +362,14 @@ export async function placeAnnotation(
   const spine = await book.getSpine()
   if (!spine.length) return null
   let first = nearHref ? spine.indexOf(nearHref) : -1
+  // A chapter-only reference (as the X3 sends) still names the chapter
+  for (const reference of startReferences) {
+    if (first !== -1) break
+    const identifier = reference.fragment.identifier
+    if (identifier?.kind !== "crengine") continue
+    const index = chapterIndexOf(identifier.path)
+    if (index !== null && index >= 0 && index < spine.length) first = index
+  }
   if (first === -1 && annotation.progression != null) {
     first = Math.min(
       spine.length - 1,
