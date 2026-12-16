@@ -348,10 +348,16 @@ class Test:
             {"tapOn": "Add bookmark"},
             {"tapOn": "Open navigation menu"},
             {"tapOn": "Bookmarks"},
-            {"extendedWaitUntil": {"visible": CHAPTER_2_TITLE, "timeout": 15000}},
-            {"swipe": {"from": {"text": CHAPTER_2_TITLE}, "direction": "LEFT"}},
-            {"tapOn": "Delete bookmark"},
+            {"extendedWaitUntil": {"visible": {"id": f"bookmark-{self.ko_bookmark}"}, "timeout": 15000}},
+        ])
+        # Every row keeps a hidden "Delete bookmark" button, and a tap on the
+        # label alone can press another row's.
+        row = f"bookmark-{self.ko_bookmark}"
+        if not app.swipe_row_open(row, "Delete bookmark"):
+            app.log_picture(app.screenshot("bookmark-swipe"))
+        app.flow("bookmark-deleted", [
             {"waitForAnimationToEnd": {"timeout": 3000}},
+            {"assertNotVisible": {"id": row}},
             *self.close_navigation_menu(),
             # The app sends changes a few seconds after the last one.
             {"waitForAnimationToEnd": {"timeout": 15000}},

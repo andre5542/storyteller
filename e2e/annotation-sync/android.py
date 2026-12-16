@@ -44,6 +44,42 @@ class Android:
                 return tuple(int(v) for v in b.groups())
         return None
 
+    def boxes(self, key: str, value: str) -> list[tuple[int, int, int, int]]:
+        """Every on-screen box whose `key` (text, accessibilityText,
+        resource-id) is `value`, from the view tree."""
+        tree = subprocess.run(["maestro", "hierarchy"], capture_output=True, text=True, timeout=300).stdout
+        pattern = re.escape(json.dumps(key)) + r'\s*:\s*' + re.escape(json.dumps(value))
+        found = []
+        for m in re.finditer(r'\{[^{}]*' + pattern + r'[^{}]*\}', tree):
+            b = re.search(r'"bounds"\s*:\s*"\[(\d+),(\d+)\]\[(\d+),(\d+)\]"', m.group(0))
+            if b:
+                found.append(tuple(int(v) for v in b.groups()))
+        return found
+
+    def tap(self, x: int, y: int) -> None:
+        self.adb("shell", "input", "tap", str(x), str(y))
+
+    def swipe_row_open(self, row_id: str, label: str) -> bool:
+        """Swipe the list row `row_id` to the left and press its `label`
+        action. Every row keeps its action button in the view tree, hidden
+        behind the row, so pick the one at this row's height."""
+        rows = self.boxes("resource-id", row_id)
+        if not rows:
+            print(f"   {row_id} is not on screen", flush=True)
+            return False
+        x1, y1, x2, y2 = rows[0]
+        y = (y1 + y2) // 2
+        print(f"   swipe {row_id} at y {y}", flush=True)
+        self.adb("shell", "input", "swipe", str(x2 - 20), str(y), str(x1 + 20), str(y), "500")
+        time.sleep(2)
+        for bx1, by1, bx2, by2 in self.boxes("accessibilityText", label) + self.boxes("text", label):
+            if by1 <= y <= by2 and bx1 > x1 + (x2 - x1) // 2:
+                print(f"   tap {label!r} at {(bx1 + bx2) // 2},{y}", flush=True)
+                self.tap((bx1 + bx2) // 2, y)
+                return True
+        print(f"   no {label!r} beside {row_id}", flush=True)
+        return False
+
     def point_on(self, text: str) -> tuple[int, int]:
         """A point on the first word of `text`. The view tree gives the whole
         paragraph's box, whose middle can be blank space after a short line."""
