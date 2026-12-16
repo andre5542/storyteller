@@ -97,6 +97,8 @@ class Test:
         self.x3 = None
         self.app = None
         self.x3_clips: list[str] = []  # quotes of the X3's own clippings, in order
+        self.x3_mark = None  # the X3's own bookmark, as its bookmark file has it
+        self.x3_bookmark: str | None = None  # and its id on the server
 
     # -- setup -------------------------------------------------------------
     def setup(self) -> None:
@@ -264,6 +266,10 @@ class Test:
             "sync-prompt 60",
             "log Clippings sync finished 120",
             *self.x3_clip_steps(3),
+            # Holding Confirm bookmarks the page (longPressMenuAction 5).
+            "key ENTER 1300",
+            "screen Bookmark added 15",
+            "sleep 3",
             "key BACK",
             "wait Clippings sync finished 120",
             "sleep 2",
@@ -281,8 +287,26 @@ class Test:
                               any(c.text == own and c.uploaded for c in clips))
             self.wait_for_server(lambda xs: self.find(xs, own, "highlight") is not None,
                                  "server has the X3 clipping")
-        self.report.check("X3 did not import KOReader's bookmark (X3 bookmarks are not synced yet)",
+        self.report.check("X3 did not take KOReader's bookmark as a clipping",
                           not any(same_text(c.text, CHAPTER_2_TITLE) for c in clips))
+        marks = self.x3.bookmarks()
+        (self.out / "x3-bookmarks-1.json").write_text(json.dumps([m.__dict__ for m in marks], indent=2))
+        self.report.check("X3 received KOReader's bookmark in its chapter",
+                          any(m.chapter == CHAPTER_2_TITLE and not m.snippet for m in marks),
+                          json.dumps([m.__dict__ for m in marks]))
+        own = [m for m in marks if m.snippet]
+        self.report.check("X3 saved its own bookmark", len(own) == 1, json.dumps([m.__dict__ for m in marks]))
+        if own:
+            self.x3_mark = own[0]
+            items = self.wait_for_server(lambda xs: self.find(xs, kind="bookmark", device="crossink") is not None,
+                                         "server has the X3 bookmark")
+            mark = self.find(items, kind="bookmark", device="crossink")
+            if mark:
+                self.x3_bookmark = mark["uuid"]
+                self.report.check("X3 bookmark names its page's first words", same_text(mark.get("suffix"),
+                                  own[0].snippet), json.dumps(mark)[:400])
+                self.report.check("server placed the X3 bookmark in the book",
+                                  any((at or {}).get("start") for at in (mark.get("locations") or {}).values()), json.dumps(mark)[:400])
 
     def app_first(self) -> None:
         s, app = self.server, self.app
@@ -305,7 +329,8 @@ class Test:
         self.app_check_lists("app received", present=[
             ("highlight", self.ko_highlight),
             *[("highlight", self.uuid_of(c)) for c in self.x3_clips],
-            ("bookmark", self.ko_bookmark)])
+            ("bookmark", self.ko_bookmark),
+            ("bookmark", self.x3_bookmark)])
         # The menu can leave the page's text out of the view tree.
         self.app_page_text()
         # Taps go on the first word: a paragraph's box is wider than its text.
@@ -500,6 +525,14 @@ class Test:
         items = self.ko_items(r)
         for i, clip in enumerate(self.x3_clips):
             self.report.check(f"KOReader received X3 clipping {i + 1}", self.ko_has(items, clip) is not None, clip)
+        if self.x3_bookmark:
+            # The app's bookmark can share the X3's chapter, so count them.
+            live = [a for a in self.server_items() if a.get("kind") == "bookmark"]
+            ko_marks = [i for i in items if i["kind"] == "bookmark"]
+            self.report.check("KOReader received the X3 bookmark (its bookmarks match the server's)",
+                              len(ko_marks) == len(live) and any(i.get("chapter") == self.x3_mark.chapter
+                                                                 for i in ko_marks),
+                              json.dumps({"koreader": ko_marks, "server": live})[:600])
         self.server.stop()
         try:
             r = self.ko_session("offline-edits", [
@@ -562,6 +595,11 @@ class Test:
                 "key ENTER",
                 "sleep 8",
                 *self.x3_clip_steps(6),
+                # The reader reopens on the page it bookmarked: holding
+                # Confirm again removes that bookmark.
+                "key ENTER 1300",
+                "screen Bookmark removed 15",
+                "sleep 3",
                 "key BACK",
                 "sleep 10",
             ])
@@ -575,6 +613,8 @@ class Test:
             self.x3_clips.append(own)
             self.report.check("X3 keeps the offline clipping as not sent yet",
                               any(c.text == own and not c.uploaded for c in clips))
+        self.report.check("X3 removed its bookmark while offline",
+                          not any(m.snippet for m in self.x3.bookmarks()))
 
     def x3_back_online(self) -> None:
         self.x3.run("back-online", [
@@ -595,6 +635,17 @@ class Test:
                           not any(same_text(t, book.MARKER_WORD) for t in texts), json.dumps(texts))
         self.report.check("X3 received KOReader's offline highlight",
                           any(same_text(t, book.KOREADER_OFFLINE_QUOTE) for t in texts), json.dumps(texts))
+        marks = self.x3.bookmarks()
+        (self.out / "x3-bookmarks-3.json").write_text(json.dumps([m.__dict__ for m in marks], indent=2))
+        self.report.check("X3 removed the bookmark the app deleted",
+                          not any(m.chapter == CHAPTER_2_TITLE and not m.snippet for m in marks),
+                          json.dumps([m.__dict__ for m in marks]))
+        self.report.check("X3 received the app's bookmark",
+                          any(m.chapter == CHAPTER_1_TITLE and not m.snippet for m in marks), json.dumps([m.__dict__ for m in marks]))
+        if self.x3_bookmark:
+            self.wait_for_server(
+                lambda xs: self.find(xs, kind="bookmark", device="crossink") is None,
+                "server shows the X3 bookmark deleted")
         if len(self.x3_clips) > 1:
             self.report.check("X3 sent its offline clipping once back online",
                               any(c.text == self.x3_clips[1] and c.uploaded for c in clips))
@@ -611,7 +662,8 @@ class Test:
             # Deleted on the server by now, so use the ids seen earlier.
             ("highlight", getattr(self, "app_highlight", None)),
             ("highlight", getattr(self, "ko_highlight", None)),
-            ("bookmark", getattr(self, "ko_bookmark", None))])
+            ("bookmark", getattr(self, "ko_bookmark", None)),
+            ("bookmark", self.x3_bookmark)])
 
     def koreader_last(self) -> None:
         r = self.ko_session("last", [{"op": "sync"}, {"op": "dump"}])
@@ -623,6 +675,10 @@ class Test:
         if missing:
             self.print_server_items()
         self.report.check("KOReader no longer has the app's highlight", self.ko_has(items, book.MARKER_WORD) is None)
+        live = [a for a in self.server_items() if a.get("kind") == "bookmark"]
+        ko_marks = [i for i in items if i["kind"] == "bookmark"]
+        self.report.check("KOReader's bookmarks match the server's (the X3's deletion arrived)",
+                          len(ko_marks) == len(live), json.dumps({"koreader": ko_marks, "server": live})[:600])
 
     def final(self) -> None:
         items = self.server_items(include_deleted=True)

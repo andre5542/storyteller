@@ -325,6 +325,25 @@ describe("placeAnnotation", () => {
     })
   })
 
+  it("places a bookmark at the text it names", async () => {
+    const book = new BookText(ebook)
+    const after = "I said again."
+    // As the X3 sends it: the chapter, and the first words of the page
+    const placement = await placeAnnotation(
+      book,
+      annotation(null, { suffix: after }),
+      anchors(["#crengine(/body[1]/DocFragment[2]/body[1])"]),
+    )
+    const at = (await textOf(book, CHAPTER_2)).indexOf(after)
+    expect(at).toBeGreaterThan(0)
+    expect(placement).toEqual({
+      rootHref: CHAPTER_2,
+      start: at,
+      end: at,
+      status: "exact",
+    })
+  })
+
   it("finds a highlight near a Readium position", async () => {
     const book = new BookText(ebook)
     const { start, end } = await charRange(book, CHAPTER_1, quote)

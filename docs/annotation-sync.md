@@ -62,6 +62,9 @@ and keeps forever. A device sends the whole annotation each time it changes.
   `{ "href": "OEBPS/ch1.xhtml", "progression": 0.25, "cssSelector": "..." }`,
   where `progression` is how far into the chapter the annotation starts. The
   server finds highlighted text near that spot and puts bookmarks there.
+- A bookmark can name the text right after it as `suffix` (the X3 sends its
+  page's first words, since it only knows the chapter). The server puts the
+  bookmark where that text is, the copy closest to the device's position.
 
 ## Sending changes
 
@@ -148,8 +151,9 @@ These were picked as the easiest to change later and are open for review:
 2. **Colours:** stored exactly as each device names them; no shared palette yet.
    Mapping can be added later without losing anything, because the original
    names are kept.
-3. **X3 bookmarks:** the server and the other devices handle bookmarks now. The
-   X3 syncs its clippings first; its bookmark file gets IDs in a later step.
+3. **X3 bookmarks:** the X3 keeps the server's ID for each bookmark in a sync
+   record beside its bookmark file, which has no IDs. Clipping notes and
+   colours stay on the other devices.
 4. **Upstream:** this API stays in the fork. Its tables don't clash with
    upstream's proposed `highlight`, `bookmark` and `note` tables, so either can
    be adopted later.

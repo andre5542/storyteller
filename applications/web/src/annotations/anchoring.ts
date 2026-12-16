@@ -307,10 +307,18 @@ export async function placeAnnotation(
     nearHref = deviceStart.rootHref
     if (start !== null && doc) {
       if (!quote) {
+        // A bookmark can name the text right after it as `suffix` (the X3
+        // only knows the chapter, and sends its page's first words): the
+        // bookmark goes where that text is, the closest copy to the device's
+        // position
+        const after = annotation.suffix?.trim()
+          ? findQuote(doc.text, annotation.suffix, { near: start })
+          : null
+        const at = after ? after.start : start
         return {
           rootHref: doc.rootHref,
-          start,
-          end: start,
+          start: at,
+          end: at,
           status: "exact",
         }
       }

@@ -81,6 +81,39 @@ def read_clippings(sd: Path) -> list[Clip]:
 
 
 @dataclass
+class Mark:
+    spine: int
+    progress: float
+    chapter: str
+    snippet: str
+
+
+def read_bookmarks(sd: Path) -> list[Mark]:
+    """Every bookmark on the card, read the way BookmarkStore reads its v5
+    files (src/BookmarkStore.cpp)."""
+    marks: list[Mark] = []
+    folder = sd / ".crosspoint" / "bookmarks"
+    for path in sorted(folder.glob("*.bin")) if folder.exists() else []:
+        data = path.read_bytes()
+        version, count = struct.unpack_from("<BH", data, 0)
+        if version != 5:
+            raise AssertionError(f"{path.name}: bookmark file version {version}, expected 5")
+        pos = 3
+        for _ in range(3):  # title, author, path
+            (n,) = struct.unpack_from("<I", data, pos)
+            pos += 4 + n
+        for _ in range(count):
+            spine, progress, _stamp = struct.unpack_from("<HfI", data, pos)
+            pos += 10
+            chapter = data[pos:pos + 48].split(b"\0")[0].decode("utf-8", "replace")
+            pos += 48 + 2  # chapter title, paragraph
+            snippet = data[pos:pos + 64].split(b"\0")[0].decode("utf-8", "replace")
+            pos += 64
+            marks.append(Mark(spine, progress, chapter, snippet))
+    return marks
+
+
+@dataclass
 class X3:
     crossink: Path
     program: Path
@@ -105,8 +138,9 @@ class X3:
         (state / "koreader.json").write_text(json.dumps({
             "cfgVersion": 3, "username": self.username, "password": self.password, "serverUrl": self.server_url,
             "serverType": 3, "autoSyncTriggers": 3, "syncClippings": True}))
-        # A short press of Power starts a clipping (as clip-hold-line.scn).
-        runner.merge_settings(self.sd, {"shortPwrBtn": 21})
+        # A short press of Power starts a clipping (as clip-hold-line.scn),
+        # and holding Confirm adds or removes a bookmark on the page.
+        runner.merge_settings(self.sd, {"shortPwrBtn": 21, "longPressMenuAction": 5})
         (state / "wifi.json").write_text(json.dumps({
             "lastConnectedSsid": "regression-wifi",
             "credentials": [{"ssid": "regression-wifi", "password_obf": ""}]}))
@@ -194,3 +228,6 @@ class X3:
 
     def clippings(self) -> list[Clip]:
         return read_clippings(self.sd)
+
+    def bookmarks(self) -> list[Mark]:
+        return read_bookmarks(self.sd)
