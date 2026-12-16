@@ -72,8 +72,11 @@ flowchart LR
 Needs a jailbroken Kindle with KOReader ([guide](https://kindlemodding.org/)).
 
 1. Install the
-   [Storyteller plugin](https://github.com/xrishox/Storyteller-Koreader-Plugin)
-   in `koreader/plugins/`.
+   [Storyteller plugin](https://github.com/andre5542/storyteller-koreader-plugin)
+   in `koreader/plugins/` as `storyteller.koplugin`. This setup uses that fork
+   of [xrishox's plugin](https://github.com/xrishox/Storyteller-Koreader-Plugin):
+   it reads the positions newer KOReader builds write, and can update itself
+   from its GitHub releases.
 2. Copy [`koreader/2-mdns-local.lua`](../koreader/2-mdns-local.lua) to
    `koreader/patches/` and restart KOReader. It lets the Kindle find `.local`
    names.
@@ -129,6 +132,11 @@ Modeled on KOReader's progress sync.
 - **None reading status**, matching the server. Needs Storyteller 3 (upstream's
   current beta) or this fork's server; older servers refuse it, so it stays on
   the phone.
+- **Audio versions**: when the server has more than one audiobook for a book
+  (a narrated recording and a text to speech one, say), an **Audio version**
+  picker on the book page chooses which one this phone plays, and each version
+  keeps its own downloads. **Add audio version** uploads one, and **Make main**
+  makes a version the book's main audiobook. Needs this fork's server.
 - **Read-alouds keep their place** in the car: playback no longer jumps back to
   the start and pushes 0% to the server and e-readers.
 - **Library for big collections** (home > All books): sort by title, author,
@@ -159,8 +167,10 @@ These need the fork's server image, `ghcr.io/andre5542/storyteller`. See
 [ereader-setup's server notes](https://github.com/andre5542/ereader-setup/blob/main/docs/server.md#running-the-forks-server-image).
 
 The server follows upstream's `main` branch (the Storyteller 3 beta) and adds
-only one table to the database (the sync log), so you can switch between this
-image and upstream's Storyteller 3 image both ways. Don't switch to Storyteller
+three tables to the database (the sync log and two for audio versions), plus
+its own migrations `130` to `132`. Upstream's Storyteller 3 image ignores them,
+so you can switch between this image and upstream's both ways; on upstream, a
+book plays only its main audiobook. Don't switch to Storyteller
 2.14 or older: Storyteller 3 changes the database in ways 2.14 can't read back,
 such as encrypting saved passwords and API keys.
 
@@ -190,6 +200,14 @@ such as encrypting saved passwords and API keys.
 - **No stale positions**: when a newer position can't be converted to another
   format, that format's old position is dropped instead of being served as
   current.
+- **Audio versions**: a book can hold several audiobooks. The web book page
+  lists them, uploads another with **Add audio version**, and **Make main**
+  swaps one in as the main audiobook, keeping one read-aloud per version.
+  Merging two books that both have audio keeps the second as a version. Older
+  apps, OPDS, e-readers and upstream Storyteller see only the main audiobook.
+- **Diagnostics download** in Settings > Logs: one small text file with the
+  build, every device's position updates and the server log for the last 3
+  days (kept under 2 MiB), to attach to a message.
 - **Server version** in Settings > Server: the version, commit and build date of
   the running image.
 - **EPUB 2 import fix**: books that already have an item with the id `nav` are
@@ -203,12 +221,41 @@ repository to [Obtainium](https://github.com/ImranR98/Obtainium) to get updates.
 To use it in Android Auto, turn on "Unknown sources" in Android Auto's developer
 settings.
 
+Each app build of `main` is published as an untested **Nightly** pre-release.
+After testing, the `Promote release` workflow marks it Latest, which makes it
+**Stable**. Obtainium follows Stable by default; turn on _Include prereleases_
+on the app's page to get nightlies. Both are the same signed APK, so switching
+never needs a reinstall. See [release channels](../docs/release-channels.md).
+
+The server image is published to `ghcr.io/andre5542/storyteller` (`:latest`
+and `:<short-sha>`) when server files on `main` change. Update the server by
+hand with `docker compose pull && docker compose up -d`, after backing up
+`storyteller.db`.
+
 ## How it's built
 
 [GitHub Actions](workflows/build-android.yml) builds and signs the APK on every
-push to `main` that touches the app, and publishes it as a release. The
-Tailscale relay is a Go library ([`tsnet`](https://tailscale.com/kb/1244/tsnet))
+push to `main` that touches the app, and publishes it as a Nightly
+pre-release. [Another workflow](workflows/build-server.yml) builds the server
+image, and [Checks](workflows/checks.yml) runs type checks, lint, format and
+most tests on every pull request and push to `main`. The Tailscale relay is a Go library ([`tsnet`](https://tailscale.com/kb/1244/tsnet))
 in `applications/mobile/modules/tailscale/go`, bound with gomobile.
+
+## Build and test locally
+
+Use Node 24, the version CI uses, and Yarn 4 through Corepack:
+
+```sh
+corepack enable
+yarn install
+yarn check:types   # type checks
+yarn test:mobile   # phone app tests
+(cd applications/web && yarn vitest run)   # server tests
+```
+
+Some server and library tests read audio and EPUB fixtures stored in Git LFS,
+so they fail until you run `git lfs pull`; CI leaves those out (see
+[checks.yml](workflows/checks.yml)).
 
 ---
 
