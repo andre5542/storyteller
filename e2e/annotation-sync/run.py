@@ -322,8 +322,14 @@ class Test:
         app.log_picture(app.screenshot("after-highlight"))
         app.print_app_log(40)
         app.flow("highlight-edit-delete", [
-            # Edit: open the new highlight and make it blue.
+            # Edit: open the new highlight and make it blue. The text stays
+            # selected after the highlight is made, and the first tap only
+            # clears that selection.
             {"tapOn": {"point": marker}},
+            {"waitForAnimationToEnd": {"timeout": 3000}},
+            {"runFlow": {"when": {"notVisible": "Highlight color blue"},
+                         "commands": [{"tapOn": {"point": marker}},
+                                      {"waitForAnimationToEnd": {"timeout": 3000}}]}},
             {"extendedWaitUntil": {"visible": "Highlight color blue", "timeout": 15000}},
             {"tapOn": "Highlight color blue"},
             {"waitForAnimationToEnd": {"timeout": 3000}},
@@ -382,17 +388,15 @@ class Test:
         wait_for_text = [{"extendedWaitUntil": {"visible": book.MARKER_WORD, "timeout": 30000}}]
         for attempt in range(3):
             self.app.open_link(f"storyteller://read/{self.server.book_uuid}?format=ebook")
-            self.app.flow("open-reader", [
-                # Sync runs when the reader opens.
-                {"waitForAnimationToEnd": {"timeout": 15000}},
-                *self.show_toolbar_if_hidden(),
-                {"extendedWaitUntil": {"visible": "Open navigation menu", "timeout": 60000}},
-                {"tapOn": "Open navigation menu"},
-                {"tapOn": "Contents"},
-                {"tapOn": {"id": f"toc-{CHAPTER_1_TITLE}"}},
-                {"waitForAnimationToEnd": {"timeout": 5000}},
-                *self.close_navigation_menu(),
-            ])
+            try:
+                self.app.flow("open-reader", self.app_reader_to_chapter_1())
+            except AssertionError:
+                # The app was not on screen (it may have been stopped while
+                # in the background): open the book again.
+                if attempt == 2:
+                    raise
+                print("   the reader did not open; opening the book again", flush=True)
+                continue
             try:
                 self.app.flow("page-text", wait_for_text)
                 break
@@ -403,6 +407,19 @@ class Test:
                 self.app.flow("leave-reader", [*self.show_toolbar_if_hidden(), {"tapOn": "Go back"},
                                                {"waitForAnimationToEnd": {"timeout": 5000}}])
         time.sleep(10)
+
+    def app_reader_to_chapter_1(self) -> list[dict]:
+        return [
+            # Sync runs when the reader opens.
+            {"waitForAnimationToEnd": {"timeout": 15000}},
+            *self.show_toolbar_if_hidden(),
+            {"extendedWaitUntil": {"visible": "Open navigation menu", "timeout": 60000}},
+            {"tapOn": "Open navigation menu"},
+            {"tapOn": "Contents"},
+            {"tapOn": {"id": f"toc-{CHAPTER_1_TITLE}"}},
+            {"waitForAnimationToEnd": {"timeout": 5000}},
+            *self.close_navigation_menu(),
+        ]
 
     def app_page_text(self) -> None:
         """Makes sure the page's text is in the view tree, opening the reader

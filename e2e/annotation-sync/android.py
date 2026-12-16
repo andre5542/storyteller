@@ -122,6 +122,11 @@ class Android:
                 keep.append(line)
                 after -= 1
         print("\n".join("   log: " + l[:300] for l in keep[-last:]), flush=True)
+        # A crash of the app, if there was one (the app's own log ends with it).
+        crashes = [l for l in self.adb("logcat", "-d", "-b", "crash", check=False).splitlines()
+                   if l.strip() and not l.startswith("---------")]
+        if crashes:
+            print("\n".join("   crash: " + l[:300] for l in crashes[-40:]), flush=True)
 
     def flow(self, name: str, commands: list) -> None:
         """Run one Maestro flow; on failure keep a screenshot, the screen's
