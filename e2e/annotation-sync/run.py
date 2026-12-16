@@ -806,8 +806,8 @@ class Test:
                 # The web pages read the same session token the API hands out.
                 context.add_cookies([{"name": "st_token", "value": self.server.token, "url": base}])
                 page = context.new_page()
-                # The web reader does not show highlights; the Highlights
-                # page lists every book's highlights and bookmarks.
+                # The Highlights page lists every book's highlights and
+                # bookmarks.
                 for name, path, wait in (("web-highlights", "/v3/highlights", 3000),
                                          ("web-bookmarks", "/v3/highlights?kind=bookmark", 3000)):
                     page.goto(base + path, wait_until="networkidle", timeout=90000)
@@ -822,8 +822,46 @@ class Test:
                     page.screenshot(path=str(shot))
                     print(f"   {name}: {page.url}", flush=True)
                     self.show(shot)
+                self.web_reader(page, shots)
             finally:
                 browser.close()
+
+    # How many highlights the reader draws in one chapter's frame.
+    DRAWN_HIGHLIGHTS_JS = """() => (window.CSS && CSS.highlights ? CSS.highlights.size : 0)
+        + document.querySelectorAll('[id^="readium-decoration-"] > *').length"""
+
+    def web_reader(self, page, shots: Path) -> None:
+        """The web reader draws the highlights from every device: page
+        through the book until one shows."""
+        self.report.phase = "web reader"
+        base = self.server.base
+        with page.expect_response(lambda r: "/api/v3/annotations/changes" in r.url,
+                                  timeout=90000) as loaded:
+            page.goto(f"{base}/v3/books/{self.server.book_uuid}/read?mode=epub",
+                      wait_until="networkidle", timeout=90000)
+        live = [a for a in loaded.value.json().get("annotations", [])
+                if not a.get("deleted") and a.get("kind") != "bookmark" and a.get("quote")]
+        self.report.check("web reader: loaded the book's highlights", bool(live),
+                          f"{len(live)} highlights")
+        page.wait_for_timeout(5000)
+        drawn = 0
+        for turn in range(60):
+            for frame in page.frames[1:]:
+                try:
+                    if not frame.frame_element().is_visible():
+                        continue
+                    drawn = max(drawn, int(frame.evaluate(self.DRAWN_HIGHLIGHTS_JS)))
+                except Exception:
+                    continue
+            if drawn:
+                break
+            page.keyboard.press("ArrowRight")
+            page.wait_for_timeout(1500)
+        print(f"   web reader: {drawn} highlights drawn after {turn} page turns", flush=True)
+        shot = shots / "web-reader.png"
+        page.screenshot(path=str(shot))
+        self.show(shot)
+        self.report.check("web reader: draws synced highlights on the page", drawn > 0)
 
     def run(self) -> int:
         try:
