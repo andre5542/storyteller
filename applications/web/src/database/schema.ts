@@ -574,6 +574,25 @@ export interface Readaloud {
   uuid: Generated<import("@/uuid").UUID>
 }
 
+export interface ReadingSession {
+  bookUuid: import("@/uuid").UUID
+  createdAt: Generated<string>
+  deviceId: string
+  deviceName: string
+  endProgression: number | null
+  ended: Date
+  format: "ebook" | "audiobook" | "readaloud"
+  kind: "read" | "listen"
+  pages: number | null
+  seconds: number
+  startProgression: number | null
+  started: Date
+  updatedAt: Generated<string>
+  userId: import("@/uuid").UUID
+  utcOffset: number | null
+  uuid: import("@/uuid").UUID
+}
+
 export interface Series {
   createdAt: Generated<string>
   description: string | null
@@ -809,6 +828,7 @@ export interface DB {
   progressionHistory: ProgressionHistory
   progressionReference: ProgressionReference
   readaloud: Readaloud
+  readingSession: ReadingSession
   series: Series
   serverIdentity: ServerIdentity
   session: Session

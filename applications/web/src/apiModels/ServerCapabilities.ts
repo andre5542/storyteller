@@ -12,4 +12,11 @@ export type ServerCapabilities = {
   annotations?: {
     version: number
   }
+  /**
+   * Fork addition: present when the server takes reading and listening
+   * sessions through /api/v3/stats (docs/reading-stats-sync.md).
+   */
+  stats?: {
+    version: number
+  }
 }
