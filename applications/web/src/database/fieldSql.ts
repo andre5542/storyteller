@@ -8,7 +8,9 @@ import {
 } from "kysely"
 
 import {
+  AUDIOBOOK_KIND_VALUES,
   type AssetFormat,
+  type AudiobookKindValue,
   type BaseField,
   FORMAT_VALUES,
   type FormatValue,
@@ -36,6 +38,11 @@ export type FieldSqlCtx = {
 
 export type FieldSqlImpl = {
   isEmpty: (eb: EB, ctx: FieldSqlCtx) => FilterExpression
+  /**
+   * Only for a field whose "is empty" and "is not empty" are not opposites,
+   * like audiobookKind, where a book with no audiobook is neither.
+   */
+  isNotEmpty?: (eb: EB, ctx: FieldSqlCtx) => FilterExpression
   compare: (
     eb: EB,
     operator: ShelfFilterOperator,
@@ -968,6 +975,85 @@ const format: FieldSqlImpl = {
   },
 }
 
+/**
+ * Whether any audio version of the book (the main audiobook or another
+ * version) has the given kind. With null, whether any of them has no kind
+ * set, which is how versions added before kinds existed read. Books without
+ * an audiobook never match, so "not set" only lists books with audio.
+ */
+export function audiobookKindPredicate(
+  eb: EB,
+  kind: AudiobookKindValue | "unset" | "set",
+): FilterExpression {
+  const primary = eb
+    .selectFrom("audiobook")
+    .leftJoin(
+      "audiobookPrimaryInfo",
+      "audiobookPrimaryInfo.bookUuid",
+      "audiobook.bookUuid",
+    )
+    .select(sql.lit(1).as("one"))
+    .whereRef("audiobook.bookUuid", "=", "book.uuid")
+  const versions = eb
+    .selectFrom("audiobookVersion")
+    .innerJoin("audiobook", "audiobook.bookUuid", "audiobookVersion.bookUuid")
+    .select(sql.lit(1).as("one"))
+    .whereRef("audiobookVersion.bookUuid", "=", "book.uuid")
+
+  switch (kind) {
+    case "unset":
+      return eb.or([
+        eb.exists(primary.where("audiobookPrimaryInfo.kind", "is", null)),
+        eb.exists(versions.where("audiobookVersion.kind", "is", null)),
+      ])
+    case "set":
+      return eb.or([
+        eb.exists(primary.where("audiobookPrimaryInfo.kind", "is not", null)),
+        eb.exists(versions.where("audiobookVersion.kind", "is not", null)),
+      ])
+    default:
+      return eb.or([
+        eb.exists(primary.where("audiobookPrimaryInfo.kind", "=", kind)),
+        eb.exists(versions.where("audiobookVersion.kind", "=", kind)),
+      ])
+  }
+}
+
+function isAudiobookKindValue(value: unknown): value is AudiobookKindValue {
+  return (
+    typeof value === "string" &&
+    (AUDIOBOOK_KIND_VALUES as readonly string[]).includes(value)
+  )
+}
+
+const audiobookKind: FieldSqlImpl = {
+  isEmpty: (eb) => audiobookKindPredicate(eb, "unset"),
+  isNotEmpty: (eb) => audiobookKindPredicate(eb, "set"),
+  compare: (eb, operator, value) => {
+    const condition = (v: unknown): FilterExpression =>
+      isAudiobookKindValue(v) ? audiobookKindPredicate(eb, v) : eb.lit(false)
+
+    switch (operator) {
+      case "is":
+        return condition(value)
+
+      case "isNot":
+        return eb.not(condition(value))
+
+      case "isAnyOf":
+        if (!Array.isArray(value)) return eb.lit(true)
+        return eb.or(value.map(condition))
+
+      case "isNoneOf":
+        if (!Array.isArray(value)) return eb.lit(true)
+        return eb.and(value.map((v) => eb.not(condition(v))))
+
+      default:
+        return eb.lit(true)
+    }
+  },
+}
+
 export function buildBookSearchExpression(
   eb: EB,
   term: string,
@@ -1075,5 +1161,6 @@ export const FIELD_SQL = {
   identifiers,
 
   format,
+  audiobookKind,
   search,
 } as const satisfies Record<BaseField, FieldSqlImpl>

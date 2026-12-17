@@ -16,6 +16,7 @@ const BUILTIN_TO_SECTION: Partial<Record<string, FacetSection>> = {
   ratings: "ratings",
   statuses: "statuses",
   formats: "formats",
+  "audio-kinds": "audiobookKinds",
 }
 
 const HOVER_INTENT_MS = 75

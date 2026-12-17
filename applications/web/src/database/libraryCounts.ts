@@ -8,7 +8,12 @@ import {
   type FacetSectionDef,
   isFacetSection,
 } from "@/facet-sections"
-import { ALIGNMENT_GRADES, FORMAT_VALUES, resolveFieldAlias } from "@/fields"
+import {
+  ALIGNMENT_GRADES,
+  AUDIOBOOK_KIND_VALUES,
+  FORMAT_VALUES,
+  resolveFieldAlias,
+} from "@/fields"
 import { type Role } from "@/metadata/marcRelators"
 import {
   type ShelfFilter,
@@ -18,7 +23,7 @@ import {
 import { type UUID } from "@/uuid"
 
 import { db } from "./connection"
-import { FIELD_SQL, formatPredicate } from "./fieldSql"
+import { FIELD_SQL, audiobookKindPredicate, formatPredicate } from "./fieldSql"
 import { bookVisibleTo, buildFilterExpression } from "./shelfFilter"
 import { type Permission, type UserPermissionSet } from "./users"
 
@@ -564,6 +569,24 @@ async function formatFacets(userId: UUID): Promise<FacetValue[]> {
   }))
 }
 
+async function audiobookKindFacets(userId: UUID): Promise<FacetValue[]> {
+  const row = await visibleBooks(userId)
+    .select((eb) =>
+      AUDIOBOOK_KIND_VALUES.map((value) =>
+        sql<number>`count(distinct case when ${audiobookKindPredicate(eb, value)} then book.uuid end)`.as(
+          value,
+        ),
+      ),
+    )
+    .executeTakeFirst()
+
+  return AUDIOBOOK_KIND_VALUES.map((value) => ({
+    key: value,
+    name: value,
+    bookCount: row?.[value] ?? 0,
+  }))
+}
+
 const latestGradeExpr = sql<string>`(
   select grade from alignment_report
   where book_uuid = book.uuid
@@ -647,6 +670,7 @@ const FACET_IMPL = {
   publicationYears: publicationYearFacets,
   ratings: ratingFacets,
   formats: formatFacets,
+  audiobookKinds: audiobookKindFacets,
   grades: gradeFacets,
   shelves: shelfFacets,
   identifiers: identifierFacets,

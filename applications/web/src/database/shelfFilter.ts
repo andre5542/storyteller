@@ -335,7 +335,9 @@ function buildConditionExpression(
   }
 
   if (normalized.operator === "isNotEmpty") {
-    return eb.not(impl.isEmpty(eb, ctx))
+    return "isNotEmpty" in impl && impl.isNotEmpty
+      ? impl.isNotEmpty(eb, ctx)
+      : eb.not(impl.isEmpty(eb, ctx))
   }
 
   if (normalized.value === undefined || normalized.value === null) {

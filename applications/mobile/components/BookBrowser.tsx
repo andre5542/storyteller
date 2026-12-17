@@ -16,12 +16,15 @@ import { useSafeAreaInsets } from "react-native-safe-area-context"
 import { withUniwind } from "uniwind"
 
 import { type BookWithRelations } from "@/database/books"
+import { useAudiobookKinds } from "@/hooks/useAudiobookKinds"
 import { useLibraryPref } from "@/hooks/useLibraryPrefs"
 import { useListAllServerBooks } from "@/hooks/useListAllServerBooks"
 import {
+  BOOK_AUDIO_KIND_LABELS,
   BOOK_FILTER_LABELS,
   BOOK_FORMAT_LABELS,
   BOOK_SORT_LABELS,
+  type BookAudioKindFilter,
   type BookFilter,
   type BookFormatFilter,
   type BookSort,
@@ -55,6 +58,10 @@ const VIEWS = ["grid", "list"] as const
 const FILTERS = Object.keys(BOOK_FILTER_LABELS) as BookFilter[]
 const FORMATS = Object.keys(BOOK_FORMAT_LABELS) as Exclude<
   BookFormatFilter,
+  "all"
+>[]
+const AUDIO_KINDS = Object.keys(BOOK_AUDIO_KIND_LABELS) as Exclude<
+  BookAudioKindFilter,
   "all"
 >[]
 
@@ -151,10 +158,23 @@ export function BookBrowser({
   const [filter, setFilter] = useState<BookFilter>("all")
   const [downloadedOnly, setDownloadedOnly] = useState(false)
   const [format, setFormat] = useState<BookFormatFilter>("all")
+  const [audioKind, setAudioKind] = useState<BookAudioKindFilter>("all")
+  const audioKinds = useAudiobookKinds(audioKind !== "all")
 
   const shown = useMemo(
-    () => sortBooks(filterBooks(books, filter, downloadedOnly, format), sort),
-    [books, filter, downloadedOnly, format, sort],
+    () =>
+      sortBooks(
+        filterBooks(
+          books,
+          filter,
+          downloadedOnly,
+          format,
+          audioKind,
+          audioKinds,
+        ),
+        sort,
+      ),
+    [books, filter, downloadedOnly, format, audioKind, audioKinds, sort],
   )
 
   const offsets = useMemo(() => {
@@ -259,6 +279,16 @@ export function BookBrowser({
               onPress={() => {
                 // Tapping the selected format clears it, like "On device"
                 setFormat(format === option ? "all" : option)
+              }}
+            />
+          ))}
+          {AUDIO_KINDS.map((option) => (
+            <Chip
+              key={option}
+              label={BOOK_AUDIO_KIND_LABELS[option]}
+              selected={audioKind === option}
+              onPress={() => {
+                setAudioKind(audioKind === option ? "all" : option)
               }}
             />
           ))}

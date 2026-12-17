@@ -59,6 +59,71 @@ export function hasFormat(
   }
 }
 
+/**
+ * Narrated or text-to-speech filters, matching the server's "audiobookKind"
+ * rule (audiobookKindPredicate in applications/web/src/database/fieldSql.ts):
+ * a book matches when any of its audio versions has that kind, and "unset"
+ * matches a book with audio where a version has no kind yet.
+ */
+export type BookAudioKindFilter = "all" | "narrated" | "tts" | "unset"
+
+export const BOOK_AUDIO_KIND_LABELS: Record<
+  Exclude<BookAudioKindFilter, "all">,
+  string
+> = {
+  narrated: "Narrated",
+  tts: "Text to speech",
+  unset: "Audio type not set",
+}
+
+/** Kinds of each audio version of a book, by book uuid. */
+export type AudiobookKindsByBook = ReadonlyMap<
+  string,
+  readonly ("narrated" | "tts" | null)[]
+>
+
+/**
+ * Builds the kinds map from servers' book lists. A book listed by a server
+ * that doesn't send audio versions gets no entry.
+ */
+export function audiobookKindsByBook(
+  lists: readonly (
+    | readonly {
+        uuid: string
+        audiobooks?: readonly { kind: "narrated" | "tts" | null }[] | null
+      }[]
+    | null
+    | undefined
+  )[],
+): AudiobookKindsByBook {
+  const kinds = new Map<string, ("narrated" | "tts" | null)[]>()
+  for (const list of lists) {
+    for (const book of list ?? []) {
+      if (!book.audiobooks) continue
+      const entry = kinds.get(book.uuid) ?? []
+      for (const audiobook of book.audiobooks) entry.push(audiobook.kind)
+      kinds.set(book.uuid, entry)
+    }
+  }
+  return kinds
+}
+
+export function hasAudiobookKind(
+  book: BookWithRelations,
+  filter: BookAudioKindFilter,
+  kinds: AudiobookKindsByBook | undefined,
+): boolean {
+  if (filter === "all") return true
+  if (!book.audiobook) return false
+  // Kinds come from the server's book list; until it has loaded, don't hide
+  // anything
+  if (!kinds) return true
+  // A server that doesn't list audio versions only has the main audiobook,
+  // with no kind
+  const bookKinds = kinds?.get(book.uuid) ?? [null]
+  return bookKinds.includes(filter === "unset" ? null : filter)
+}
+
 const STATUS_FOR_FILTER: Record<Exclude<BookFilter, "all">, string> = {
   reading: "Reading",
   "to-read": "To read",
@@ -335,14 +400,23 @@ export function filterBooks(
   filter: BookFilter,
   downloadedOnly: boolean,
   format: BookFormatFilter = "all",
+  audioKind: BookAudioKindFilter = "all",
+  audioKinds?: AudiobookKindsByBook,
 ): readonly BookWithRelations[] {
-  if (filter === "all" && !downloadedOnly && format === "all") return books
+  if (
+    filter === "all" &&
+    !downloadedOnly &&
+    format === "all" &&
+    audioKind === "all"
+  )
+    return books
   const status = filter === "all" ? null : STATUS_FOR_FILTER[filter]
   return books.filter(
     (book) =>
       (status === null || book.status?.name === status) &&
       (!downloadedOnly || isDownloaded(book)) &&
-      hasFormat(book, format),
+      hasFormat(book, format) &&
+      hasAudiobookKind(book, audioKind, audioKinds),
   )
 }
 

@@ -410,6 +410,11 @@
       "plain": "Format",
       "by": "By Format"
     },
+    "AudiobookKinds": {
+      "plain": "Audio Type",
+      "by": "By Audio Type",
+      "none": "(not set)"
+    },
     "BookReports": {
       "title": "Book Reports",
       "by": "By Grade",
@@ -2319,6 +2324,7 @@
         "creators": "Other Creators",
         "identifiers": "Identifiers",
         "format": "Format",
+        "audiobookKind": "Audio Type",
         "review": "My Review",
         "search": "Search (any field)",
         "narrators": "Narrators",
@@ -2336,6 +2342,10 @@
           "missing-readaloud": "Missing readaloud",
           "missing-files": "Missing files",
           "no-media": "No media"
+        },
+        "audiobookKind": {
+          "narrated": "Narrated",
+          "tts": "Text to speech"
         },
         "alignmentGrade": {
           "S": "S",
