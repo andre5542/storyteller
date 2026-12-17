@@ -25,6 +25,10 @@ import {
 } from "./annotationSyncFormat"
 import { localApi } from "./localApi"
 import {
+  type SessionPayload,
+  type SessionResult,
+} from "./readingSessionTracker"
+import {
   connectionStatusFromResult,
   serverConnectionSlice,
 } from "./slices/serverConnectionSlice"
@@ -48,7 +52,10 @@ interface FetchArgs extends BaseFetchArgs {
 
 export type CatalogSummary = { id: string; title: string; rootUrl: string }
 
-export type ServerCapabilities = { annotations?: { version: number } }
+export type ServerCapabilities = {
+  annotations?: { version: number }
+  stats?: { version: number }
+}
 
 export type AnnotationResult = {
   uuid: UUID
@@ -337,6 +344,21 @@ export const serverApi = createApi({
         serverUuid,
         method: "PUT",
         body: { annotations },
+        timeout: SYNC_REQUEST_TIMEOUT_MS,
+      }),
+    }),
+    // Fork servers only: listening time for the reading stats
+    // (docs/reading-stats-sync.md on the server)
+    putReadingSessions: build.mutation<
+      { results: SessionResult[] },
+      { serverUuid: UUID; sessions: SessionPayload[] }
+    >({
+      query: ({ serverUuid, sessions }) => ({
+        url: "/stats/sessions",
+        apiVersion: "v3",
+        serverUuid,
+        method: "PUT",
+        body: { sessions },
         timeout: SYNC_REQUEST_TIMEOUT_MS,
       }),
     }),

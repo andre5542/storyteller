@@ -192,6 +192,15 @@ export interface AnnotationSyncDevice {
   createdAt: Generated<string>
 }
 
+/** Listening sessions waiting to go to the server's reading stats */
+export interface ReadingSessionOutbox {
+  uuid: UUID
+  serverUuid: UUID
+  payload: string
+  revision: Generated<number>
+  updatedAt: string
+}
+
 export interface Position {
   createdAt: Generated<string>
   locator: ReadiumLocator
@@ -294,6 +303,7 @@ export interface DB {
   positionHistory: PositionHistory
   preferences: Preferences
   readaloud: Readaloud
+  readingSessionOutbox: ReadingSessionOutbox
   series: Series
   server: Server
   status: Status
