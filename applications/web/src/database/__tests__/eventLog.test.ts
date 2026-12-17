@@ -180,6 +180,10 @@ const TABLES = {
     exclude:
       "materialized into progression documents; the parent progression is always updated alongside it",
   },
+  readingSession: {
+    exclude:
+      "fork table; sessions sync through PUT /api/v3/stats/sessions, not the event feed",
+  },
 
   book: {
     custom:
