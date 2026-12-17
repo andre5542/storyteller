@@ -2,13 +2,15 @@ import { getVisibleBookUuids } from "@/database/annotations.ts"
 import { db } from "@/database/connection.ts"
 import { getUserSettings } from "@/database/userSettings.ts"
 import {
-  DEFAULT_STREAK_MINIMUM_MINUTES,
   type ReadingSessionInput,
   type ReadingSessionUpsertResult,
   type SessionFormat,
   type SessionKind,
-  STREAK_MINIMUM_SETTING,
 } from "@/schemas/v3/readingSessions.ts"
+import {
+  DEFAULT_STREAK_MINIMUM_MINUTES,
+  STREAK_MINIMUM_SETTING,
+} from "@/stats/sessionStats.ts"
 import { type UUID } from "@/uuid.ts"
 
 // Fork addition: storage for reading and listening sessions sent by devices.

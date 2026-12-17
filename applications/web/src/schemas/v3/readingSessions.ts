@@ -21,13 +21,6 @@ export const MAX_SESSION_BATCH_SIZE = 500
 /** No single session can be longer than a day */
 export const MAX_SESSION_SECONDS = 24 * 60 * 60
 
-/**
- * The user setting that holds how many minutes of reading or listening a day
- * needs to count toward the streak.
- */
-export const STREAK_MINIMUM_SETTING = "statsStreakMinimumMinutes"
-export const DEFAULT_STREAK_MINIMUM_MINUTES = 5
-
 const SessionIdSchema = z
   .string()
   .regex(

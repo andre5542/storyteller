@@ -10,8 +10,8 @@ import { setUserSetting } from "@/database/userSettings"
 import {
   type ReadingSessionInput,
   ReadingSessionInputSchema,
-  STREAK_MINIMUM_SETTING,
 } from "@/schemas/v3/readingSessions"
+import { STREAK_MINIMUM_SETTING } from "@/stats/sessionStats"
 import { type UUID } from "@/uuid"
 
 let ctx!: TestDbContext

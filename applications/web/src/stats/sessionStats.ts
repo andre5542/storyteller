@@ -7,6 +7,13 @@ import {
   type SessionKind,
 } from "@/schemas/v3/readingSessions.ts"
 
+/**
+ * The user setting that holds how many minutes of reading or listening a day
+ * needs to count toward the streak.
+ */
+export const STREAK_MINIMUM_SETTING = "statsStreakMinimumMinutes"
+export const DEFAULT_STREAK_MINIMUM_MINUTES = 5
+
 export type StatsSession = {
   bookUuid: string
   kind: SessionKind
