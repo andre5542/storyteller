@@ -73,6 +73,10 @@ import {
   down as annotationSyncDown,
   up as annotationSyncUp,
 } from "./1796601600000_annotation_sync"
+import {
+  down as readingSessionOutboxDown,
+  up as readingSessionOutboxUp,
+} from "./1796688000000_reading_session_outbox"
 
 export const migrations = {
   "1757893743063_init": {
@@ -152,5 +156,9 @@ export const migrations = {
   "1796601600000_annotation_sync": {
     up: annotationSyncUp,
     down: annotationSyncDown,
+  },
+  "1796688000000_reading_session_outbox": {
+    up: readingSessionOutboxUp,
+    down: readingSessionOutboxDown,
   },
 }

@@ -1819,3 +1819,25 @@ CREATE TABLE annotation_anchor (
   PRIMARY KEY (annotation_uuid, format, edge, kind),
   FOREIGN KEY (annotation_uuid) REFERENCES annotation (uuid) ON DELETE CASCADE
 );
+CREATE TABLE reading_session (
+  uuid TEXT PRIMARY KEY NOT NULL,
+  user_id TEXT NOT NULL,
+  book_uuid TEXT NOT NULL,
+  kind TEXT NOT NULL CHECK (kind IN ('read', 'listen')),
+  format TEXT NOT NULL CHECK (format IN ('ebook', 'audiobook', 'readaloud')),
+  device_id TEXT NOT NULL,
+  device_name TEXT NOT NULL,
+  started TEXT NOT NULL,
+  ended TEXT NOT NULL,
+  seconds INTEGER NOT NULL,
+  utc_offset INTEGER,
+  start_progression REAL,
+  end_progression REAL,
+  pages INTEGER,
+  created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP,
+  updated_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP,
+  FOREIGN KEY (user_id) REFERENCES user (id) ON DELETE CASCADE,
+  FOREIGN KEY (book_uuid) REFERENCES book (uuid) ON DELETE CASCADE
+);
+CREATE INDEX idx_reading_session_user_started ON reading_session (user_id, started);
+CREATE INDEX idx_reading_session_user_book ON reading_session (user_id, book_uuid);

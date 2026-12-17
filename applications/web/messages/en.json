@@ -1799,6 +1799,7 @@
   },
   "ReadingStatsPage": {
     "title": "Reading stats",
+    "positionsTitle": "Active days from positions",
     "explainer": "Built from the reading positions your devices sync to Storyteller. Storyteller keeps at most one position per book every 5 minutes, so these stats show which days you read or listened, not exact reading time. Days follow this browser's time zone.",
     "empty": "No reading history yet. Stats appear once a device syncs a reading position.",
     "currentStreak": "Current streak (days)",
@@ -1818,6 +1819,33 @@
       "audiobook": "Audiobook",
       "readaloud": "Readaloud",
       "unknown": "Unknown"
+    },
+    "sessions": {
+      "title": "Reading and listening time",
+      "explainer": "Real time spent reading and listening, added up across every device that sends reading sessions. Listening counts in clock time, and read-along counts as listening. A minute with two devices open counts once. Days follow this browser's time zone.",
+      "empty": "No reading sessions yet. Time shows up here once a device starts sending sessions.",
+      "streakMinimumLabel": "A day counts toward the streak after",
+      "minutesUnit": "minutes",
+      "save": "Save",
+      "saveFailed": "Couldn't save. Try again.",
+      "today": "Today",
+      "thisWeek": "This week",
+      "currentStreak": "Current streak",
+      "longestStreak": "Longest streak",
+      "days": "{count, plural, one {# day} other {# days}}",
+      "todayCounts": "Today counts",
+      "todayNotYet": "Today needs {minutes} min",
+      "allTime": "{total} all time",
+      "split": "{read} read · {listened} listened",
+      "minutes": "{minutes} min",
+      "hoursMinutes": "{hours} h {minutes} min",
+      "lastYear": "Last 12 months",
+      "dayTitle": "{date}: {read} read, {listened} listened",
+      "books": "Books",
+      "bookDetail": "{read} read · {listened} listened · {count, plural, one {# session} other {# sessions}}, {average} average · {devices}",
+      "devices": "Devices",
+      "reading": "Reading",
+      "listening": "Listening"
     }
   },
   "HighlightsPage": {

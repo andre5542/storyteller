@@ -24,6 +24,9 @@ import {
   type GroupStats,
   type HistoryPoint,
 } from "@/readingStats"
+import { type StatsSession } from "@/stats/sessionStats"
+
+import { SessionStatsSection } from "./sessionStatsSection"
 
 const MAX_BOOKS = 20
 
@@ -114,9 +117,15 @@ function GroupList({
 export function StatsPage({
   points,
   titles,
+  sessions,
+  sessionTitles,
+  streakMinimumMinutes,
 }: {
   points: HistoryPoint[]
   titles: Record<string, string>
+  sessions: StatsSession[]
+  sessionTitles: Record<string, string>
+  streakMinimumMinutes: number
 }) {
   const t = useTranslation("ReadingStatsPage")
 
@@ -151,6 +160,13 @@ export function StatsPage({
         <SiteHeader breadcrumbs={[{ label: t("title") }]} />
         <PageContent>
           <div className="flex flex-col gap-6 p-6">
+            <SessionStatsSection
+              sessions={sessions}
+              titles={sessionTitles}
+              streakMinimumMinutes={streakMinimumMinutes}
+            />
+
+            <h2 className="text-lg font-semibold">{t("positionsTitle")}</h2>
             <p className="text-muted-foreground max-w-prose text-sm">
               {t("explainer")}{" "}
               <V3Link href="/stats/sync-log" className="underline">
