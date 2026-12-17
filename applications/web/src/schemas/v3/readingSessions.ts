@@ -80,8 +80,7 @@ export const ReadingSessionInputSchema = z
     ...value,
     // Without a format, reading is in the ebook and listening in the
     // audiobook. Read-along sends "readaloud" and counts as listening.
-    format: (value.format ??
-      (value.kind === "read" ? "ebook" : "audiobook")) as SessionFormat,
+    format: value.format ?? (value.kind === "read" ? "ebook" : "audiobook"),
   }))
 
 export type ReadingSessionInput = z.infer<typeof ReadingSessionInputSchema>
