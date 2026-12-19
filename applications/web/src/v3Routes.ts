@@ -25,6 +25,7 @@ export const V3_ROOTS = [
   "audio-kinds",
   "quality",
   "stats",
+  "highlights",
   "identifiers",
   "not-found",
   "test",
