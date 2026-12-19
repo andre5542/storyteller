@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest"
 
-import { hasV3Route } from "../v3Routes"
+import { hasV3Route } from "@/v3Routes"
 
 describe("hasV3Route", () => {
   // The sidebar links these without the /v3 prefix.
