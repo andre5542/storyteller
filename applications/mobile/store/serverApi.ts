@@ -10,6 +10,7 @@ import { type CatalogFeed } from "@storyteller/web/src/catalogs/opdsAtom"
 import { type BookWithRelations } from "@storyteller/web/src/database/books"
 import { type Position } from "@storyteller/web/src/database/positions"
 import { type Status } from "@storyteller/web/src/database/statuses"
+import { type StatsSummary } from "@storyteller/web/src/stats/sessionStats"
 
 import { getServerBookUuids } from "@/database/books"
 import { upsertServerBooks } from "@/database/serverBooks"
@@ -362,6 +363,20 @@ export const serverApi = createApi({
         timeout: SYNC_REQUEST_TIMEOUT_MS,
       }),
     }),
+    // Fork servers only: reading and listening time from every device, worked
+    // out in the phone's time zone
+    getStatsSummary: build.query<
+      StatsSummary,
+      { serverUuid: UUID; timeZone: string }
+    >({
+      query: ({ serverUuid, timeZone }) => ({
+        url: "/stats/summary",
+        apiVersion: "v3",
+        serverUuid,
+        params: { timeZone },
+        timeout: SYNC_REQUEST_TIMEOUT_MS,
+      }),
+    }),
     getAnnotationChanges: build.query<
       { annotations: ServerAnnotation[]; cursor: string; more: boolean },
       { serverUuid: UUID; bookUuid: UUID; since: string; limit: number }
@@ -411,6 +426,7 @@ export const {
   useGetCatalogFeedQuery,
   useImportFromCatalogMutation,
   useListAnnotationsQuery,
+  useGetStatsSummaryQuery,
 } = serverApi
 
 export const COVER_SIZES = {

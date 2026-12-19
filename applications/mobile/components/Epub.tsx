@@ -26,6 +26,7 @@ import {
 } from "@/modules/readium/src/Readium.types"
 import { bookDoubleTapped, bookLocatorChanged } from "@/store/actions"
 import { useAppDispatch, useAppSelector } from "@/store/appState"
+import { readingTimeReaderOpened } from "@/store/listeners/readingSessionListener"
 import {
   useGetBookBookmarksQuery,
   useGetBookHighlightsQuery,
@@ -67,6 +68,12 @@ function EpubKeepAwake() {
 export function Epub({ book, format, locator }: Props) {
   const shouldKeepAwake = useAppSelector(getShouldKeepReaderAwake)
   useReaderOpenForSync(book.uuid)
+  // Fork addition: reading time for the server's reading stats
+  const readingDispatch = useAppDispatch()
+  useEffect(
+    () => readingTimeReaderOpened(readingDispatch, book.uuid, format),
+    [book.uuid, format, readingDispatch],
+  )
 
   const { foreground, background } = useColorTheme()
   const insets = useSafeAreaInsets()

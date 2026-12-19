@@ -12,17 +12,22 @@ import {
   saveOutboxSession,
 } from "@/database/readingSessionOutbox"
 import { logger } from "@/logger"
-import { backgroundPlaybackTick } from "@/store/actions"
+import { backgroundPlaybackTick, bookLocatorChanged } from "@/store/actions"
 import { type AppDispatch, type RootState } from "@/store/appState"
 import {
   MAX_SESSION_BATCH,
   type OpenSession,
+  type ReadingFormat,
   SNAPSHOT_INTERVAL_MS,
+  finishReading,
   listeningFormat,
+  locatorProgression,
+  openReadingSession,
   openSession,
   sessionPayload,
   settledUuids,
   tickSession,
+  turnPage,
 } from "@/store/readingSessionTracker"
 import { serverApi } from "@/store/serverApi"
 import { bookshelfSlice } from "@/store/slices/bookshelfSlice"
@@ -30,17 +35,29 @@ import { type UUID, randomUUID } from "@/uuid"
 
 import { startAppListening } from "./listenerMiddleware"
 
-// Fork addition: listening time for the server's reading stats
-// (docs/reading-stats-sync.md on the server). A session runs from play to
-// pause. It's saved every minute while it plays, so a killed app loses
-// little, and sent a few seconds after it ends, when the app comes back, and
-// at start-up. Servers without reading stats get nothing.
+// Fork addition: reading and listening time for the server's reading stats
+// (docs/reading-stats-sync.md on the server). A listening session runs from
+// play to pause; a reading session runs while the reader is open, from page
+// turn to page turn (store/readingSessionTracker.ts has the rules). Sessions
+// are saved every minute while they run, so a killed app loses little, and
+// sent a few seconds after they end, when the app comes back, and at
+// start-up. Servers without reading stats get nothing.
 
 const CAPABILITIES_TTL_MS = 10 * 60_000
 const SEND_DEBOUNCE_MS = 5_000
 
 let current: OpenSession | null = null
 let lastSnapshotAt = 0
+
+// The reader on screen, if any, and its reading session
+type OpenReader = {
+  bookUuid: UUID
+  format: ReadingFormat
+  session: OpenSession | null
+  lastLocation: string | null
+  lastSnapshotAt: number
+}
+let reader: OpenReader | null = null
 let sendTimer: ReturnType<typeof setTimeout> | null = null
 let sending: Promise<void> | null = null
 let saving: Promise<void> = Promise.resolve()
@@ -211,6 +228,98 @@ async function followPlayer(
   }
 }
 
+/** Ends the reader's session, counting its last page */
+function endReading(dispatch: AppDispatch, now: number) {
+  if (!reader?.session) return
+  const ended = finishReading(reader.session, now)
+  reader.session = null
+  void saveSession(ended)
+  sendSoon(dispatch)
+}
+
+/**
+ * Starts reading time for a book's reader. Returns the cleanup for its
+ * screen, which ends the session.
+ */
+export function readingTimeReaderOpened(
+  dispatch: AppDispatch,
+  bookUuid: UUID,
+  format: ReadingFormat,
+) {
+  if (reader) endReading(dispatch, Date.now())
+  const opened: OpenReader = {
+    bookUuid,
+    format,
+    session: null,
+    lastLocation: null,
+    lastSnapshotAt: 0,
+  }
+  reader = opened
+  return () => {
+    if (reader !== opened) return
+    endReading(dispatch, Date.now())
+    reader = null
+  }
+}
+
+/** A page turn in the open reader */
+function readerPageTurned(
+  dispatch: AppDispatch,
+  state: RootState,
+  bookUuid: UUID,
+  locator: {
+    href: string
+    locations?: { totalProgression?: number; progression?: number }
+  },
+  now: number,
+) {
+  if (!reader || reader.bookUuid !== bookUuid) return
+  const progression = locatorProgression(locator)
+  // The same spot again (the reader reporting where it opened, a re-layout)
+  // isn't a page turn
+  const location = `${locator.href}#${String(locator.locations?.progression ?? "")}`
+  if (location === reader.lastLocation) return
+  reader.lastLocation = location
+
+  // While this book's read-along plays, its time counts as listening
+  const { isPlaying, currentlyPlayingBookUuid } = state.bookshelf
+  if (isPlaying && currentlyPlayingBookUuid === bookUuid) {
+    if (reader.session) reader.session = { ...reader.session, lastTickAt: now }
+    return
+  }
+
+  if (!reader.session) {
+    reader.session = openReadingSession(
+      bookUuid,
+      reader.format,
+      now,
+      randomUUID(),
+      progression,
+    )
+    reader.lastSnapshotAt = now
+    return
+  }
+  const turned = turnPage(reader.session, now, progression)
+  if (!turned) {
+    // A long pause: the old session ends where it stopped
+    endReading(dispatch, now)
+    reader.session = openReadingSession(
+      bookUuid,
+      reader.format,
+      now,
+      randomUUID(),
+      progression,
+    )
+    reader.lastSnapshotAt = now
+    return
+  }
+  reader.session = turned
+  if (now - reader.lastSnapshotAt >= SNAPSHOT_INTERVAL_MS) {
+    reader.lastSnapshotAt = now
+    void saveSession(turned)
+  }
+}
+
 startAppListening({
   actionCreator: bookshelfSlice.actions.isPlayingChanged,
   effect: async (_action, listenerApi) => {
@@ -231,6 +340,19 @@ startAppListening({
   actionCreator: backgroundPlaybackTick,
   effect: async (_action, listenerApi) => {
     await followPlayer(listenerApi.dispatch, listenerApi.getState(), Date.now())
+  },
+})
+
+startAppListening({
+  actionCreator: bookLocatorChanged,
+  effect: (action, listenerApi) => {
+    readerPageTurned(
+      listenerApi.dispatch,
+      listenerApi.getState(),
+      action.payload.bookUuid,
+      action.payload.locator,
+      Date.now(),
+    )
   },
 })
 
@@ -261,6 +383,9 @@ startAppListening({
       }
       // Save what's been played so far before the app may be killed
       if (current) void saveSession(current)
+      // Time away from the app isn't reading; the next page turn starts a
+      // new session
+      if (appState === "background") endReading(dispatch, Date.now())
     })
 
     void sendSessions(dispatch)
