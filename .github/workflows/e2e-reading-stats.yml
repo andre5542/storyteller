@@ -1,0 +1,308 @@
+# End-to-end test of the unified reading stats: each device reads the test
+# book for a couple of minutes and sends the time to one Storyteller server
+# built from this branch, then the web Stats page and the app's Stats screen
+# are photographed. All in emulators:
+#   * KOReader's Linux build (under Xvfb) with the Storyteller plugin
+#   * the X3 firmware in the CrossInk simulator
+#   * the Storyteller app (an x86_64 build with EXPO_PUBLIC_E2E=1) in an
+#     Android emulator, driven by Maestro
+# See e2e/reading-stats/README.md. The report is the run's summary; every
+# screenshot and log is in the e2e-reading-stats artifact (screens/ holds the
+# pictures of each device).
+
+name: E2E reading stats
+
+on:
+  workflow_dispatch:
+    inputs:
+      crossink_ref:
+        description: CrossInk branch for the X3 firmware
+        default: claude/project-thread-e4afax
+      plugin_ref:
+        description: Branch of andre5542/storyteller-koreader-plugin
+        default: main
+  pull_request:
+    paths:
+      - "e2e/reading-stats/**"
+      - "e2e/annotation-sync/**"
+      - ".github/workflows/e2e-reading-stats.yml"
+      - "applications/mobile/**"
+      - "applications/web/src/**"
+
+concurrency:
+  group: e2e-reading-stats-${{ github.ref }}
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+
+env:
+  CROSSINK_REF: ${{ inputs.crossink_ref || 'claude/project-thread-e4afax' }}
+  PLUGIN_REF: ${{ inputs.plugin_ref || 'main' }}
+  CUSTOM_ANDROID_PACKAGE: io.github.andre5542.storyteller
+
+jobs:
+  x3-simulator:
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          repository: andre5542/crossInk-storyteller
+          ref: ${{ env.CROSSINK_REF }}
+          submodules: recursive
+
+      - uses: ./.github/actions/setup-platformio
+        with:
+          cache-scope: simulator
+
+      - name: Install simulator libraries
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y libsdl2-dev libwolfssl-dev libssl-dev pkg-config binutils
+
+      - name: Build simulator
+        env:
+          PLATFORMIO_BUILD_FLAGS: -Wno-narrowing -D__LINUX__ -std=gnu17
+        run: pio run -j2 -e simulator
+
+      - uses: actions/upload-artifact@v7
+        with:
+          name: x3-simulator
+          path: .pio/build/simulator/program
+          retention-days: 3
+
+  apk:
+    runs-on: ubuntu-latest
+    timeout-minutes: 120
+    defaults:
+      run:
+        working-directory: applications/mobile
+    env:
+      EXPO_PUBLIC_E2E: "1"
+      CUSTOM_APP_NAME: Storyteller E2E
+    steps:
+      - name: Free disk space
+        working-directory: /
+        run: |
+          sudo rm -rf /usr/share/dotnet /opt/ghc /usr/local/.ghcup \
+            /opt/hostedtoolcache/CodeQL /usr/share/swift
+          df -h /
+
+      - uses: actions/checkout@v6
+        with:
+          lfs: false
+
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 24
+
+      - uses: actions/setup-java@v6
+        with:
+          distribution: temurin
+          java-version: 17
+
+      - uses: gradle/actions/setup-gradle@v6
+
+      - uses: actions/setup-go@v7
+        with:
+          go-version-file: applications/mobile/modules/tailscale/go/go.mod
+          cache: false
+
+      - uses: actions/cache@v6
+        with:
+          path: |
+            ~/go/pkg/mod
+            ~/.cache/go-build
+          key:
+            go-${{ runner.os }}-${{
+            hashFiles('applications/mobile/modules/tailscale/go/go.mod',
+            'applications/mobile/modules/tailscale/go/*.go') }}
+          restore-keys: go-${{ runner.os }}-
+
+      - name: Enable Corepack (pins Yarn 4)
+        run: |
+          npm install -g corepack
+          corepack enable
+
+      - uses: actions/cache@v6
+        with:
+          path: ~/.yarn/berry/cache
+          key: yarn-${{ runner.os }}-${{ hashFiles('yarn.lock') }}
+          restore-keys: yarn-${{ runner.os }}-
+
+      - name: Install mobile app dependencies
+        env:
+          YARN_ENABLE_IMMUTABLE_INSTALLS: "false"
+        run: |
+          node scripts/pre-install.mjs
+          yarn workspaces focus @storyteller/mobile
+
+      - name: Set app ID and name
+        run: bash ../../.github/scripts/override-app-config.sh .
+
+      - name: Generate Android project
+        run: yarn expo prebuild -p android --clean --no-install
+
+      - name: Build Tailscale relay library
+        run: |
+          bash ../../.github/scripts/run-logged.sh "Tailscale library" \
+            bash ../../.github/scripts/build-tsrelay.sh "$PWD"
+
+      - name: Build APK (x86_64, for the emulator)
+        working-directory: applications/mobile/android
+        run: |
+          sed -i 's/^org.gradle.jvmargs=.*/org.gradle.jvmargs=-Xmx6g -XX:MaxMetaspaceSize=1g/' gradle.properties
+          # Fetch Maven Central's files from Google's copy of it, which does not
+          # rate-limit GitHub's runners the way Maven Central can.
+          mkdir -p ~/.gradle/init.d
+          cat > ~/.gradle/init.d/maven-central-mirror.gradle <<'GRADLE'
+          def mirror = "https://maven-central.storage-download.googleapis.com/maven2/"
+          def useMirror = { repos ->
+            repos.withType(MavenArtifactRepository).configureEach { repo ->
+              if (repo.url.toString().startsWith("https://repo.maven.apache.org/maven2")) {
+                repo.url = mirror
+              }
+            }
+          }
+          beforeSettings { settings ->
+            useMirror(settings.pluginManagement.repositories)
+            useMirror(settings.dependencyResolutionManagement.repositories)
+            useMirror(settings.buildscript.repositories)
+          }
+          beforeProject { project ->
+            useMirror(project.buildscript.repositories)
+            useMirror(project.repositories)
+          }
+          GRADLE
+          # Maven Central sometimes answers 429 (too many requests) while
+          # Gradle fetches plugins; wait and try again rather than fail the run.
+          for attempt in 1 2 3; do
+            if bash ../../../.github/scripts/run-logged.sh "Gradle build" \
+              ./gradlew assembleRelease --no-daemon "-PreactNativeArchitectures=x86_64"; then
+              exit 0
+            fi
+            echo "Gradle build failed (attempt $attempt); trying again in 90 s"
+            sleep 90
+          done
+          exit 1
+
+      - uses: actions/upload-artifact@v7
+        with:
+          name: e2e-apk
+          path: applications/mobile/android/app/build/outputs/apk/release/app-release.apk
+          retention-days: 3
+
+  e2e:
+    needs: [x3-simulator, apk]
+    runs-on: ubuntu-latest
+    timeout-minutes: 120
+    steps:
+      - name: Free disk space
+        run: |
+          sudo rm -rf /usr/share/dotnet /opt/ghc /usr/local/.ghcup \
+            /opt/hostedtoolcache/CodeQL /usr/share/swift
+          df -h /
+
+      - uses: actions/checkout@v6
+        with:
+          lfs: false
+
+      - name: Fetch the LFS files the server image needs
+        run: |
+          git lfs install --local
+          git lfs pull --include="libraries/align/prebuilds/linux-x64/**"
+
+      - uses: docker/setup-buildx-action@v3
+
+      - name: Build the server image
+        uses: docker/build-push-action@v6
+        with:
+          context: .
+          file: Dockerfile
+          platforms: linux/amd64
+          build-args: |
+            BASE_TAG=main
+            CI_COMMIT_TAG=e2e-${{ github.sha }}
+          load: true
+          push: false
+          tags: storyteller-e2e:local
+          cache-from: type=gha
+          provenance: false
+
+      - uses: actions/checkout@v6
+        with:
+          repository: andre5542/crossInk-storyteller
+          ref: ${{ env.CROSSINK_REF }}
+          path: crossink
+          sparse-checkout: |
+            tools/regression
+            scripts
+
+      - uses: actions/checkout@v6
+        with:
+          repository: andre5542/storyteller-koreader-plugin
+          ref: ${{ env.PLUGIN_REF }}
+          path: storyteller.koplugin
+
+      - uses: actions/download-artifact@v7
+        with:
+          name: x3-simulator
+          path: x3
+
+      - uses: actions/download-artifact@v7
+        with:
+          name: e2e-apk
+          path: apk
+
+      - uses: actions/setup-python@v6
+        with:
+          python-version: "3.12"
+
+      - name: Install test tools
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y xvfb xauth libsdl2-2.0-0 libwolfssl-dev libssl-dev \
+            libfuse2 sqlite3
+          python3 -m pip install argon2-cffi pyyaml pillow playwright
+          chmod +x x3/program
+          # KOReader's Linux build, unpacked (no FUSE on the runner).
+          url=$(gh api repos/koreader/koreader/releases/latest \
+            --jq '.assets[] | select(.name | test("appimage-x86_64.*\\.AppImage$|x86_64.*\\.AppImage$")) | .browser_download_url' \
+            | head -1)
+          echo "KOReader: $url"
+          mkdir -p "$RUNNER_TEMP/koreader" && cd "$RUNNER_TEMP/koreader"
+          curl -fsSL -o koreader.AppImage "$url"
+          chmod +x koreader.AppImage
+          ./koreader.AppImage --appimage-extract >/dev/null
+          echo "KOREADER_DIR=$RUNNER_TEMP/koreader/squashfs-root" >> "$GITHUB_ENV"
+          # Maestro, for the app's taps and checks.
+          curl -fsSL https://get.maestro.mobile.dev | bash
+          echo "$HOME/.maestro/bin" >> "$GITHUB_PATH"
+
+      - name: Enable KVM
+        run: |
+          echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' \
+            | sudo tee /etc/udev/rules.d/99-kvm4all.rules
+          sudo udevadm control --reload-rules
+          sudo udevadm trigger --name-match=kvm
+
+      - name: Run the test
+        uses: reactivecircus/android-emulator-runner@v2
+        env:
+          SDL_VIDEODRIVER: dummy
+        with:
+          api-level: 34
+          arch: x86_64
+          target: google_apis
+          disable-animations: true
+          script: bash e2e/reading-stats/ci-run.sh
+
+      - uses: actions/upload-artifact@v7
+        if: always()
+        with:
+          name: e2e-reading-stats
+          path: e2e-out/
+          retention-days: 14

@@ -192,6 +192,11 @@ export default function Home() {
               onPress: () => router.push("/highlights"),
             },
             {
+              id: "stats",
+              title: "Reading stats",
+              onPress: () => router.push("/stats"),
+            },
+            {
               id: "settings",
               title: "Settings",
               onPress: () => router.push("/settings"),

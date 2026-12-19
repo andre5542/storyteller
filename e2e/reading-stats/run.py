@@ -1,0 +1,345 @@
+#!/usr/bin/env python3
+"""End-to-end test of the unified reading stats: KOReader (desktop emulator
+with the Storyteller plugin), the X3 (CrossInk simulator) and the Storyteller
+app (Android emulator) each read the test book for a minute or so and send
+the time to one Storyteller server built from this branch. Then the web Stats
+page and the app's Stats screen should show all three. Every step keeps
+screenshots, for people to see what each device shows.
+
+It reuses the highlight sync test's server, devices and helpers
+(e2e/annotation-sync). See README.md for the steps and how to run it.
+"""
+
+from __future__ import annotations
+
+import argparse
+import importlib.util
+import json
+import sqlite3
+import sys
+import time
+import urllib.parse
+from pathlib import Path
+
+HERE = Path(__file__).resolve().parent
+SHARED = HERE.parent / "annotation-sync"
+sys.path.insert(0, str(SHARED))
+
+_spec = importlib.util.spec_from_file_location("annotation_run", SHARED / "run.py")
+annotation_run = importlib.util.module_from_spec(_spec)
+_spec.loader.exec_module(annotation_run)
+
+import book  # noqa: E402
+
+# Seconds on each page. Every device drops sessions shorter than 30 seconds,
+# and KOReader and the app count at most two minutes per page. Three devices
+# reading four pages each make a little over the 5-minute streak minimum.
+PAGE_SECONDS = 30
+PAGES = 4
+
+
+class Report(annotation_run.Report):
+    title = "# Reading stats across devices"
+
+
+class StatsTest(annotation_run.Test):
+    def __init__(self, args):
+        super().__init__(args)
+        self.report = Report(self.out)
+        self.shots = self.out / "screens"
+        self.shots.mkdir(parents=True, exist_ok=True)
+
+    # -- helpers -------------------------------------------------------------
+    def sessions(self) -> list[dict]:
+        """Every reading session the server holds, from its database."""
+        with self.server.db() as conn:
+            conn.row_factory = sqlite3.Row
+            rows = conn.execute(
+                "SELECT uuid, book_uuid, kind, format, device_name, started, ended, seconds, pages "
+                "FROM reading_session ORDER BY started").fetchall()
+        sessions = [dict(r) for r in rows]
+        (self.out / "server-sessions.json").write_text(json.dumps(sessions, indent=2))
+        return sessions
+
+    def device_sessions(self, word: str) -> list[dict]:
+        return [s for s in self.sessions() if word.lower() in (s.get("device_name") or "").lower()]
+
+    def wait_for_sessions(self, word: str, what: str, timeout: float = 90) -> list[dict]:
+        deadline = time.monotonic() + timeout
+        found = self.device_sessions(word)
+        while not found and time.monotonic() < deadline:
+            time.sleep(3)
+            found = self.device_sessions(word)
+        self.report.check(what, bool(found), json.dumps(self.sessions())[:600])
+        return found
+
+    def check_session(self, session: dict, device: str, low: int, high: int) -> None:
+        self.report.check(f"{device}: the session is reading the test book",
+                          session.get("kind") == "read" and session.get("book_uuid") == self.server.book_uuid,
+                          json.dumps(session))
+        seconds = session.get("seconds") or 0
+        self.report.check(f"{device}: the session's time is about what was read ({low}-{high} s)",
+                          low <= seconds <= high, f"{seconds} s")
+
+    # -- setup -----------------------------------------------------------------
+    def setup(self) -> None:
+        super().setup()
+        caps = self.server.request("GET", "/api/v2/server/capabilities")
+        self.report.check("server offers reading stats", (caps.get("stats") or {}).get("version", 0) >= 1,
+                          json.dumps(caps))
+        if self.x3:
+            # Reading time on: the X3 sends its sessions with every sync.
+            path = self.x3.sd / ".crosspoint" / "koreader.json"
+            config = json.loads(path.read_text())
+            config["syncStats"] = True
+            path.write_text(json.dumps(config))
+
+    # -- phases ------------------------------------------------------------------
+    def koreader_read(self) -> None:
+        r = self.ko_session("download", [{"op": "sync", "label": "first sync"}], open_book=False)
+        self.report.check("KOReader downloaded the book through the plugin", r.get("downloaded"))
+        menu = self.shots / "koreader-menu.png"
+        steps = [{"op": "dismiss"}, {"op": "wait", "seconds": 1}]
+        for _ in range(PAGES):
+            steps.append({"op": "turn", "after": PAGE_SECONDS})
+        steps += [{"op": "statssend"},
+                  {"op": "menu", "text": "Storyteller"},
+                  {"op": "shot", "path": str(menu)},
+                  {"op": "dismiss"}]
+        r = self.ko_session("read", steps)
+        sent = next((s for s in r.get("steps", []) if s.get("op") == "statssend"), {})
+        self.report.check("KOReader sent its reading session", sent.get("kind") == "ok" and sent.get("sent", 0) >= 1,
+                          json.dumps(sent))
+        found = self.wait_for_sessions("koreader", "server has KOReader's reading session")
+        if found:
+            self.check_session(found[-1], "KOReader", PAGES * PAGE_SECONDS - 20, PAGES * PAGE_SECONDS + 40)
+            self.report.check("KOReader: the session counts its pages", (found[-1].get("pages") or 0) >= PAGES - 1,
+                              json.dumps(found[-1]))
+        if menu.exists():
+            self.show(menu)
+
+    def x3_read(self) -> None:
+        # First power-on: a picture of Sync Server, where Include Stats is on.
+        self.x3.run("sync-server-settings", [
+            "screen What's New 40",
+            "key BACK",
+            "screen Browse Files",
+            "key DOWN", "key DOWN", "key DOWN", "key ENTER",
+            "screen Settings.*Sleep Screen 20",
+            "key RIGHT", "key RIGHT", "key RIGHT",
+            "screen Check for Updates 20",
+            *["key DOWN"] * 6,
+            "key ENTER",
+            "sleep 4",
+            "picture x3-sync-server",
+            *["key DOWN"] * 9,
+            "sleep 2",
+            "picture x3-sync-server-stats",
+        ])
+        # Download the book, read four pages, close it: closing syncs, which
+        # sends the reading session.
+        page_steps = []
+        for _ in range(PAGES):
+            page_steps += [f"sleep {PAGE_SECONDS}", "key RIGHT"]
+        self.x3.run("download-and-read", [
+            "screen Browse Files 40",
+            "key DOWN", "key DOWN", "key ENTER",
+            "screen File Transfer.*Storyteller",
+            "key ENTER",
+            "screen Currently Reading.*All books 30",
+            "key DOWN", "key DOWN", "key DOWN", "key ENTER",
+            "screen Download all.*Harbor Lights E2E 30",
+            "sleep 2",
+            "key DOWN", "key ENTER",
+            "screen « Back \\| Download \\|.*Harbor Lights E2E 20",
+            "key ENTER",
+            "screen Open the book now\\?.*Stay here.*Open 90",
+            "key DOWN", "key ENTER",
+            # KOReader read further, so the open sync may ask which position to keep.
+            "sync-prompt 60",
+            "log Clippings sync finished 120",
+            *page_steps,
+            "sleep 3",
+            "picture x3-reading",
+            "key BACK",
+            "wait Clippings sync finished 120",
+            "sleep 3",
+            "picture x3-after-sync",
+        ])
+        log = self.out.glob("x3-*-download-and-read/serial.log")
+        lines = [l for p in log for l in p.read_text(errors="replace").splitlines()
+                 if "StorytellerStats" in l or "SessionStats" in l]
+        print("\n".join("   " + l[:220] for l in lines[-20:]), flush=True)
+        self.report.check("X3 says it sent its sessions", any("sent" in l and "StorytellerStats" in l for l in lines),
+                          " / ".join(lines[-5:])[:600])
+        found = self.wait_for_sessions("crossink", "server has the X3's reading session")
+        if found:
+            self.check_session(found[-1], "X3", PAGES * PAGE_SECONDS - 25, PAGES * PAGE_SECONDS + 60)
+
+    def app_read(self) -> None:
+        s, app = self.server, self.app
+        code = s.device_code()
+        s.approve_device(code)
+        server = urllib.parse.quote(f"http://10.0.2.2:{s.port}/", safe="")
+        app.open_link(f"storyteller://e2e-login?server={server}&device_code={code}")
+        app.flow("sign-in", [{"extendedWaitUntil": {"visible": "E2E signed in as e2e", "timeout": 60000}}])
+        app.open_link("storyteller:///")
+        app.flow("download", [
+            {"extendedWaitUntil": {"visible": f"Open details for {book.TITLE}", "timeout": 90000}},
+            {"tapOn": f"Open details for {book.TITLE}"},
+            {"extendedWaitUntil": {"visible": "Download ebook", "timeout": 30000}},
+            {"tapOn": "Download ebook"},
+            {"extendedWaitUntil": {"visible": "Remove ebook", "timeout": 120000}},
+        ])
+        self.app_open_reader()
+        # Page turns, a swipe from the right edge each, with time on each page.
+        for turn in range(PAGES):
+            app.flow(f"turn-{turn + 1}", [
+                {"swipe": {"start": "85%, 50%", "end": "15%, 50%", "duration": 300}},
+                {"waitForAnimationToEnd": {"timeout": 3000}},
+            ])
+            time.sleep(PAGE_SECONDS)
+        self.show(app.screenshot("app-reading"))
+        # Closing the reader ends the session; the app sends it a few seconds later.
+        app.flow("close-reader", [*self.show_toolbar_if_hidden(), {"tapOn": "Go back"},
+                                  {"waitForAnimationToEnd": {"timeout": 5000}}])
+        found = self.wait_for_sessions("storyteller app", "server has the app's reading session", timeout=120)
+        if not found:
+            app.print_app_log(60)
+        if found:
+            # Each swipe is a Maestro run of its own, which adds time to every page.
+            self.check_session(found[-1], "app", PAGES * PAGE_SECONDS - 25, PAGES * PAGE_SECONDS + 180)
+
+    def final(self) -> None:
+        summary = self.server.request("GET", "/api/v3/stats/summary?timeZone=America%2FToronto")
+        (self.out / "server-summary.json").write_text(json.dumps(summary, indent=2))
+        devices = [d.get("deviceName", "") for d in summary.get("devices", [])]
+        print("   devices:", devices, flush=True)
+        for word, device in (("koreader", self.ko), ("crossink", self.x3), ("storyteller app", self.app)):
+            if device:
+                self.report.check(f"summary lists the {word} device",
+                                  any(word in name.lower() for name in devices), json.dumps(devices))
+        self.report.check("summary has today's reading time", (summary.get("today") or {}).get("readSeconds", 0) > 0,
+                          json.dumps(summary.get("today")))
+        books = summary.get("books") or []
+        self.report.check("summary has the book's time from every device that read it",
+                          bool(books) and books[0].get("bookUuid") == self.server.book_uuid
+                          and len(books[0].get("devices") or []) == sum(1 for d in (self.ko, self.x3, self.app) if d),
+                          json.dumps(books)[:600])
+        if all((self.ko, self.x3, self.app)) and len(books[0].get("devices") or []) == 3 if books else False:
+            self.report.check("today counts toward the streak (over the 5-minute minimum)",
+                              (summary.get("streak") or {}).get("todayCounts") is True,
+                              json.dumps(summary.get("streak")))
+
+    # -- pictures ------------------------------------------------------------------
+    def pictures(self) -> None:
+        """The Stats page on the web and the Stats screen in the app. Best
+        effort: a picture that fails is reported and the checks stand."""
+        for name, device, fn in (("web", True, self.pictures_web), ("app", self.app, self.pictures_app)):
+            if not device:
+                continue
+            print(f"== pictures: {name}", flush=True)
+            try:
+                fn()
+            except Exception as exc:  # noqa: BLE001 - pictures only
+                print(f"   no {name} pictures: {exc!r}", flush=True)
+
+    def pictures_web(self) -> None:
+        from playwright.sync_api import sync_playwright
+
+        base = self.server.base
+        with sync_playwright() as p:
+            browser = p.chromium.launch(channel="chrome")
+            try:
+                context = browser.new_context(viewport={"width": 1280, "height": 1000}, timezone_id="America/Toronto")
+                context.add_init_script(
+                    "localStorage.setItem('storyteller_dismissed_changelog_version', '9999.0.0')")
+                context.add_cookies([{"name": "st_token", "value": self.server.token, "url": base}])
+                page = context.new_page()
+                page.goto(base + "/v3/stats", wait_until="networkidle", timeout=90000)
+                page.wait_for_timeout(3000)
+                for _ in range(4):
+                    if not page.locator("[role=dialog]").count():
+                        break
+                    page.keyboard.press("Escape")
+                    page.wait_for_timeout(1000)
+                shot = self.shots / "web-stats.png"
+                page.screenshot(path=str(shot), full_page=True)
+                body = page.inner_text("body")
+                self.report.check("web Stats page shows the reading time", "Current streak" in body, body[:300])
+                self.show(shot)
+            finally:
+                browser.close()
+
+    def pictures_app(self) -> None:
+        app = self.app
+        app.open_link("storyteller://stats")
+        app.flow("stats-screen", [{"extendedWaitUntil": {"visible": "Current streak.*", "timeout": 30000}}])
+        time.sleep(2)
+        top = app.screenshot("app-stats")
+        self.show(top)
+        app.flow("stats-scroll", [{"scroll": {}}, {"waitForAnimationToEnd": {"timeout": 3000}}])
+        time.sleep(1)
+        self.show(app.screenshot("app-stats-books"))
+        # Also reachable from the home menu.
+        app.open_link("storyteller:///")
+        app.flow("home-menu", [
+            {"extendedWaitUntil": {"visible": "Open home menu", "timeout": 30000}},
+            {"tapOn": "Open home menu"},
+            {"extendedWaitUntil": {"visible": "Reading stats", "timeout": 10000}},
+        ])
+        self.show(app.screenshot("app-home-menu"))
+
+    def collect(self) -> None:
+        """Copies every picture into screens/, so the artifact has one folder."""
+        import shutil
+
+        for pattern in ("app-stats*.png", "app-reading.png", "app-home-menu.png", "x3-*/x3-*.png"):
+            for path in self.out.glob(pattern):
+                shutil.copy(path, self.shots / path.name)
+
+    def run(self) -> int:
+        try:
+            self.phase("setup", self.setup)
+            if self.report.failed:
+                return 1
+            plan = [("1 KOReader: read four pages, send", self.ko, self.koreader_read),
+                    ("2 X3: settings, download, read four pages, sync", self.x3, self.x3_read),
+                    ("3 App: download, read four pages", self.app, self.app_read),
+                    ("4 Server: the summary adds them up", True, self.final)]
+            for name, device, fn in plan:
+                if device:
+                    self.phase(name, fn)
+                else:
+                    print(f"\n######## {name}: skipped (device not set up)", flush=True)
+            print("\n######## 5 Pictures", flush=True)
+            self.report.phase = "5 Pictures"
+            self.pictures()
+            self.collect()
+        finally:
+            try:
+                self.server.dump_logs(self.out / "server.log")
+            except Exception:  # noqa: BLE001
+                pass
+            print("\n" + self.report.write(), flush=True)
+            if not self.args.keep_server:
+                self.server.stop()
+        return 1 if self.report.failed else 0
+
+
+def main() -> int:
+    p = argparse.ArgumentParser(description=__doc__)
+    p.add_argument("--image", required=True, help="Storyteller server Docker image")
+    p.add_argument("--out", default="e2e-out")
+    p.add_argument("--koreader", help="extracted KOReader AppImage folder (squashfs-root)")
+    p.add_argument("--plugin", help="storyteller.koplugin folder")
+    p.add_argument("--crossink", help="CrossInk checkout (for tools/regression/run.py)")
+    p.add_argument("--x3-program", help="built CrossInk simulator (.pio/build/simulator/program)")
+    p.add_argument("--apk", help="Storyteller APK built with EXPO_PUBLIC_E2E=1")
+    p.add_argument("--package", default="io.github.andre5542.storyteller")
+    p.add_argument("--keep-server", action="store_true")
+    return StatsTest(p.parse_args()).run()
+
+
+if __name__ == "__main__":
+    sys.exit(main())

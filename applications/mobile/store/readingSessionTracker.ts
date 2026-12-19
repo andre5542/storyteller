@@ -1,10 +1,16 @@
 import { type UUID } from "@/uuid"
 
-// Fork addition: listening time for the server's reading stats
-// (docs/reading-stats-sync.md on the server). A session runs from play to
-// pause, and counts the real clock time in between. The player sends ticks
-// while it plays; a long gap between two ticks means the app wasn't running,
-// so only part of it is counted.
+// Fork addition: reading and listening time for the server's reading stats
+// (docs/reading-stats-sync.md on the server).
+//
+// Listening: a session runs from play to pause, and counts the real clock
+// time in between. The player sends ticks while it plays; a long gap between
+// two ticks means the app wasn't running, so only part of it is counted.
+//
+// Reading: a session runs while the reader is open, from page turn to page
+// turn. Each page counts the time spent on it, up to two minutes, so a book
+// left open on the table adds little. A pause of ten minutes or more ends the
+// session; the next page turn starts a new one.
 
 /** The most one gap between ticks can add */
 export const MAX_TICK_GAP_MS = 5 * 60_000
@@ -16,16 +22,27 @@ export const SNAPSHOT_INTERVAL_MS = 60_000
 export const MAX_OUTBOX = 1000
 /** Sessions in one request; the server takes up to 500 */
 export const MAX_SESSION_BATCH = 200
+/** The most one page can add to a reading session */
+export const MAX_PAGE_MS = 2 * 60_000
+/** A pause this long between page turns ends a reading session */
+export const READING_BREAK_MS = 10 * 60_000
 
 export type ListeningFormat = "audiobook" | "readaloud"
+export type ReadingFormat = "ebook" | "readaloud"
+export type SessionKind = "read" | "listen"
+export type SessionFormat = ListeningFormat | ReadingFormat
 
 export type OpenSession = {
   uuid: UUID
   bookUuid: UUID
-  format: ListeningFormat
+  kind: SessionKind
+  format: SessionFormat
   startedAt: number
   lastTickAt: number
   activeMs: number
+  pages: number
+  startProgression: number | null
+  endProgression: number | null
 }
 
 export type SessionDevice = { id: string; name: string }
@@ -34,13 +51,16 @@ export type SessionDevice = { id: string; name: string }
 export type SessionPayload = {
   uuid: UUID
   book: UUID
-  kind: "listen"
-  format: ListeningFormat
+  kind: SessionKind
+  format: SessionFormat
   device: SessionDevice
   started: string
   ended: string
   seconds: number
   utcOffset: number
+  pages?: number
+  startProgression?: number
+  endProgression?: number
 }
 
 export type SessionResult = {
@@ -64,10 +84,76 @@ export function openSession(
   return {
     uuid,
     bookUuid,
+    kind: "listen",
     format,
     startedAt: now,
     lastTickAt: now,
     activeMs: 0,
+    pages: 0,
+    startProgression: null,
+    endProgression: null,
+  }
+}
+
+/** A reading session that starts on the page now on screen */
+export function openReadingSession(
+  bookUuid: UUID,
+  format: ReadingFormat,
+  now: number,
+  uuid: UUID,
+  progression: number | null,
+): OpenSession {
+  return {
+    uuid,
+    bookUuid,
+    kind: "read",
+    format,
+    startedAt: now,
+    lastTickAt: now,
+    activeMs: 0,
+    pages: 0,
+    startProgression: progression,
+    endProgression: progression,
+  }
+}
+
+/** The book's progress from 0 to 1, when the locator has it */
+export function locatorProgression(locator: {
+  locations?: { totalProgression?: number }
+}): number | null {
+  const value = locator.locations?.totalProgression
+  return typeof value === "number" && value >= 0 && value <= 1 ? value : null
+}
+
+/**
+ * A page turn. Counts the time on the page that was left, up to MAX_PAGE_MS.
+ * Returns null when the pause was long enough to end the session: the caller
+ * finishes it and starts a new one.
+ */
+export function turnPage(
+  session: OpenSession,
+  now: number,
+  progression: number | null,
+): OpenSession | null {
+  const gap = now - session.lastTickAt
+  if (gap >= READING_BREAK_MS) return null
+  return {
+    ...session,
+    lastTickAt: Math.max(now, session.lastTickAt),
+    activeMs: session.activeMs + Math.min(Math.max(gap, 0), MAX_PAGE_MS),
+    pages: session.pages + 1,
+    endProgression: progression ?? session.endProgression,
+  }
+}
+
+/** Closes a reading session, counting the last page like any other */
+export function finishReading(session: OpenSession, now: number): OpenSession {
+  const gap = now - session.lastTickAt
+  if (gap <= 0 || gap >= READING_BREAK_MS) return session
+  return {
+    ...session,
+    lastTickAt: now,
+    activeMs: session.activeMs + Math.min(gap, MAX_PAGE_MS),
   }
 }
 
@@ -99,13 +185,20 @@ export function sessionPayload(
   return {
     uuid: session.uuid,
     book: session.bookUuid,
-    kind: "listen",
+    kind: session.kind,
     format: session.format,
     device,
     started: new Date(session.startedAt).toISOString(),
     ended: new Date(session.lastTickAt).toISOString(),
     seconds,
     utcOffset: utcOffsetMinutes(session.startedAt),
+    ...(session.kind === "read" && { pages: session.pages }),
+    ...(session.startProgression !== null && {
+      startProgression: session.startProgression,
+    }),
+    ...(session.endProgression !== null && {
+      endProgression: session.endProgression,
+    }),
   }
 }
 

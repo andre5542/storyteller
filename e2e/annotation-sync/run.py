@@ -49,6 +49,8 @@ def maestro_pattern(text: str) -> str:
 
 
 class Report:
+    title = "# Highlight and bookmark sync across devices"
+
     def __init__(self, out: Path):
         self.out = out
         self.rows: list[tuple[str, str, bool, str]] = []
@@ -69,7 +71,7 @@ class Report:
         return sum(1 for r in self.rows if not r[2])
 
     def write(self) -> str:
-        lines = ["# Highlight and bookmark sync across devices", "",
+        lines = [self.title, "",
                  f"{len(self.rows) - self.failed} of {len(self.rows)} checks passed.", "",
                  "| Phase | Check | Result |", "| --- | --- | --- |"]
         for phase, name, ok, detail in self.rows:

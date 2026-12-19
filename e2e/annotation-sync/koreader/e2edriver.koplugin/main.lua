@@ -274,6 +274,57 @@ function Driver:runStep(step, done)
         return done({ path = step.path })
     elseif op == "dump" then
         return done({ items = self:listItems() })
+    elseif op == "turn" then
+        -- One page forward, as a reader's tap or key would (reading stats).
+        ui:handleEvent(Event:new("GotoViewRel", step.count or 1))
+        UIManager:scheduleIn(0.5, function() done({}) end)
+        return
+    elseif op == "statssend" then
+        -- End the plugin's reading session and send the outbox now, waiting
+        -- for the answer (closing the book sends too, but KOReader quits
+        -- before that request would finish).
+        local stats = self:plugin().stats
+        if not stats then return fail("the plugin has no reading stats") end
+        stats:stop()
+        local queued = #stats:outbox()
+        local summary
+        local started = stats.plugin.api:run(function() summary = stats:run() end, {
+            owner = stats,
+            key = "stats",
+            finished = function()
+                say("stats send finished", summary and summary.kind, "sent", summary and summary.sent)
+                done({ queued = queued, kind = summary and summary.kind, sent = summary and summary.sent,
+                       left = #stats:outbox() })
+            end,
+        })
+        if not started then UIManager:scheduleIn(0.5, function() self:runStep(step, done) end) end
+        return
+    elseif op == "menu" then
+        -- Open the reader menu at the entry named `text` (best effort, for a
+        -- picture of the plugin's menu).
+        ui.menu:onShowMenu()
+        UIManager:scheduleIn(1, function()
+            local found = false
+            local container = ui.menu.menu_container
+            local touch = container and container[1]
+            if touch and touch.tab_item_table then
+                for tab_index, tab in ipairs(touch.tab_item_table) do
+                    for _, item in ipairs(tab) do
+                        if item.text == step.text then
+                            pcall(function()
+                                touch:switchMenuTab(tab_index)
+                                touch:onMenuSelect(item)
+                            end)
+                            found = true
+                            break
+                        end
+                    end
+                    if found then break end
+                end
+            end
+            UIManager:scheduleIn(1, function() done({ found = found }) end)
+        end)
+        return
     end
     fail("unknown step " .. tostring(op))
 end
