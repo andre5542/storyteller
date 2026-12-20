@@ -9,6 +9,7 @@ import { afterAll, beforeAll, describe, it } from "vitest"
 
 import { setupTestDb } from "@/__tests__/harness/testDb"
 import { GET, POST } from "@/app/api/watch/[...path]/route"
+import { getTrackInfo } from "@/audio"
 import { createSessionTokenForUserId, hashPassword } from "@/auth/auth"
 import { createAdminUser, getUserByUsernameOrEmail } from "@/database/users"
 
@@ -118,23 +119,17 @@ function post(path: string, body: unknown, query: Record<string, string> = {}) {
   )
 }
 
-function probeDuration(buf: Buffer) {
-  const out = execFileSync(
-    "ffprobe",
-    [
-      "-v",
-      "error",
-      "-show_entries",
-      "format=duration,format_name",
-      "-of",
-      "json",
-      "-i",
-      "pipe:0",
-    ],
-    { input: buf },
-  )
-  return JSON.parse(out.toString()) as {
-    format: { duration: string; format_name: string }
+let probeCount = 0
+
+/** Duration and container of a chunk, read with Storyteller's own ffprobe helper. */
+async function probeChunk(buf: Buffer) {
+  probeCount += 1
+  const path = join(audioDir, `probe-${probeCount}.m4a`)
+  await writeFile(path, buf)
+  try {
+    return await getTrackInfo(path)
+  } finally {
+    await rm(path, { force: true })
   }
 }
 
@@ -216,13 +211,10 @@ describe("watch API", () => {
       Number(response.headers.get("Content-Length")),
       buf.length,
     )
-    const probe = probeDuration(buf)
-    assert.match(probe.format.format_name, /mp4|m4a/)
+    const probe = await probeChunk(buf)
+    assert.match(probe.formatName, /mp4|m4a/)
     // 12 seconds of source at 1.5x is about 8 seconds.
-    assert.ok(
-      Math.abs(Number(probe.format.duration) - 8) < 0.5,
-      probe.format.duration,
-    )
+    assert.ok(Math.abs(probe.duration - 8) < 0.5, String(probe.duration))
 
     const bad = await get("transcode", {
       item: bookId,
@@ -300,11 +292,8 @@ describe("watch API", () => {
       token,
     })
     assert.strictEqual(chunk.status, 200)
-    const probe = probeDuration(Buffer.from(await chunk.arrayBuffer()))
-    assert.ok(
-      Math.abs(Number(probe.format.duration) - 8) < 0.5,
-      probe.format.duration,
-    )
+    const probe = await probeChunk(Buffer.from(await chunk.arrayBuffer()))
+    assert.ok(Math.abs(probe.duration - 8) < 0.5, String(probe.duration))
 
     const saved = await post(
       "progress",
