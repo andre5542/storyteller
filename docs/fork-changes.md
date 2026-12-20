@@ -144,6 +144,18 @@ encrypting saved passwords and API keys.
   the running image.
 - **EPUB 2 import fix**: books that already have an item with the id `nav` are
   no longer skipped when the server upgrades them to EPUB 3.
+- **Garmin watch API** (`/api/watch`): the routes the WatchShelf watch app
+  (github.com/andre5542/WatchShelf) talks to, served by Storyteller itself, so a
+  Garmin music watch needs no separate helper container. On the watch, enter
+  this server's HTTPS address followed by `/api/watch`, then your Storyteller
+  username and password. It lists audiobooks (all, continue listening, by
+  author, series or collection), cuts small AAC chunks with ffmpeg (speed baked
+  in, since Garmin's player has no speed control), and saves positions through
+  the standard v3 progress, so every other device follows. Books that are one
+  `.m4b` save positions too. Optional settings: `WATCH_AUDIO_BITRATE_KBPS`
+  (default 96), `WATCH_AUDIO_CHANNELS` (1), `WATCH_TRANSCODE_CONCURRENCY` (2),
+  `WATCH_TRANSCODE_TIMEOUT_MS` (90000). All of it is new files under `src/watch`
+  and `src/app/api/watch`; nothing upstream changes.
 
 ## How it's built
 

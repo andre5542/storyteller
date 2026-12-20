@@ -127,6 +127,8 @@ it and upstream's Storyteller 3 image both ways, but not back to 2.14 or older.
   position" instead of a server error, no stale positions, and EPUB 2 imports.
 - **Diagnostics download** in Settings > Logs, and the server version in
   Settings > Server.
+- **Garmin watch API** for the WatchShelf watch app, at `/api/watch`, so a
+  Garmin music watch can download and play audiobooks with no extra container.
 
 [Changes in detail](../docs/fork-changes.md), including what the fork adds to
 the database.
