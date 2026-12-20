@@ -700,6 +700,42 @@ export async function deleteCachedCoverImages(uuid: UUID) {
   await rm(dir, { recursive: true, force: true })
 }
 
+// Fork addition: the files route sends X-Storyteller-Hash with every
+// response, including the one-byte probe KOReader uses to check a download,
+// and every range request of a resumed download. Hashing a read-aloud EPUB
+// with its audio means reading the whole file, which is slow for a big book
+// on a cold disk. Keep the last hash per path, keyed by mtime and size, so
+// only the first request after the file changes pays for it. The promise is
+// cached, so concurrent requests share one read.
+const FILE_HASH_CACHE_LIMIT = 256
+const fileHashCache = new Map<string, { key: string; hash: Promise<string> }>()
+
+export function computeFileHashCached(
+  filePath: string,
+  stats: { mtimeMs: number; size: number },
+): Promise<string> {
+  const key = `${stats.mtimeMs}:${stats.size}`
+  const cached = fileHashCache.get(filePath)
+  fileHashCache.delete(filePath)
+  if (cached?.key === key) {
+    fileHashCache.set(filePath, cached)
+    return cached.hash
+  }
+
+  const hash = computeFileHash(filePath)
+  const entry = { key, hash }
+  fileHashCache.set(filePath, entry)
+  hash.catch(() => {
+    if (fileHashCache.get(filePath) === entry) fileHashCache.delete(filePath)
+  })
+  while (fileHashCache.size > FILE_HASH_CACHE_LIMIT) {
+    const oldest = fileHashCache.keys().next().value
+    if (oldest === undefined) break
+    fileHashCache.delete(oldest)
+  }
+  return hash
+}
+
 export async function computeFileHash(filePath: string): Promise<string> {
   const hash = createHash("sha256")
 
