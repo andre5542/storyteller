@@ -163,16 +163,16 @@ encrypting saved passwords and API keys.
   Garmin music watch needs no separate helper container. On the watch, enter
   this server's HTTPS address followed by `/api/watch`, then either your
   Storyteller username and password or, with no typing, the device code the
-  watch shows, approved on Storyteller's own `/device` page (the standard
-  device sign-in, wrapped at `/api/watch/device/start` and `/device/token`).
-  It lists audiobooks (all, continue listening, by
-  author, series or collection), cuts small AAC chunks with ffmpeg (speed baked
-  in, since Garmin's player has no speed control), and saves positions through
-  the standard v3 progress, so every other device follows. Books that are one
-  `.m4b` save positions too. Optional settings: `WATCH_AUDIO_BITRATE_KBPS`
-  (default 96), `WATCH_AUDIO_CHANNELS` (1), `WATCH_TRANSCODE_CONCURRENCY` (2),
-  `WATCH_TRANSCODE_TIMEOUT_MS` (90000). All of it is new files under `src/watch`
-  and `src/app/api/watch`; nothing upstream changes.
+  watch shows, approved on Storyteller's own `/device` page (the standard device
+  sign-in, wrapped at `/api/watch/device/start` and `/device/token`). It lists
+  audiobooks (all, continue listening, by author, series or collection), cuts
+  small AAC chunks with ffmpeg (speed baked in, since Garmin's player has no
+  speed control), and saves positions through the standard v3 progress, so every
+  other device follows. Books that are one `.m4b` save positions too. Optional
+  settings: `WATCH_AUDIO_BITRATE_KBPS` (default 96), `WATCH_AUDIO_CHANNELS` (1),
+  `WATCH_TRANSCODE_CONCURRENCY` (2), `WATCH_TRANSCODE_TIMEOUT_MS` (90000). All
+  of it is new files under `src/watch` and `src/app/api/watch`; nothing upstream
+  changes.
 
 ## How it's built
 
