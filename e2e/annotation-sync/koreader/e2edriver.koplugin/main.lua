@@ -299,6 +299,21 @@ function Driver:runStep(step, done)
         })
         if not started then UIManager:scheduleIn(0.5, function() self:runStep(step, done) end) end
         return
+    elseif op == "library" then
+        -- The plugin's Library view (books on the device; works offline).
+        local st = self:plugin()
+        if not (st and st.getLibrary) then return fail("this plugin has no Library view") end
+        local lib = st:getLibrary()
+        local ok, err = pcall(function() lib:open() end)
+        if not ok then return fail("Library view: " .. tostring(err)) end
+        UIManager:scheduleIn(2, function()
+            local titles = {}
+            for _, e in ipairs(lib.entries or {}) do
+                titles[#titles + 1] = e.title or e.display_title or e.path or "?"
+            end
+            done({ entries = #(lib.entries or {}), titles = titles })
+        end)
+        return
     elseif op == "menu" then
         -- Open the reader menu at the entry named `text` (best effort, for a
         -- picture of the plugin's menu).

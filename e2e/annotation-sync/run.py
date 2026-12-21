@@ -559,10 +559,17 @@ class Test:
                 *([{"op": "edit", "text": self.x3_clips[0][:20], "note": "from koreader"}] if self.x3_clips else []),
                 {"op": "sync", "allow_fail": True},
                 {"op": "dump"},
+                {"op": "library"},
+                {"op": "shot", "path": str(self.out / "koreader-library-offline.png")},
+                {"op": "dismiss"},
             ])
             syncs = [s for s in r["steps"] if s["op"] == "sync"]
             self.report.check("KOReader sync fails cleanly with the server down",
                               all(s.get("kind") != "ok" for s in syncs), json.dumps(syncs))
+            lib = next((s for s in r["steps"] if s["op"] == "library"), {})
+            self.report.check("KOReader's Library view lists the downloaded book with the server down",
+                              lib.get("entries", 0) >= 1 and any(book.TITLE in str(t) for t in lib.get("titles", [])),
+                              json.dumps(lib)[:400])
         finally:
             self.server.start()
             self.server.login()
@@ -749,8 +756,9 @@ class Test:
             {"op": "wait", "seconds": 2},
             {"op": "shot", "path": str(listing)},
         ])
-        for path in (page, listing):
-            self.show(path)
+        for path in (page, listing, self.out / "koreader-library-offline.png"):
+            if path.exists():
+                self.show(path)
 
     def screens_x3(self, shots: Path) -> None:
         # Home lists the book, then Browse Files, Library, Clippings: the
