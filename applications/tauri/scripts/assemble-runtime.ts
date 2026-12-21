@@ -121,7 +121,7 @@ function stagePrebuild(library: string, prebuild: string, what: string) {
     join(
       webStaging,
       "work-dist",
-      "@storyteller-platform",
+      "@storyteller",
       library,
       "prebuilds",
       prebuild,
@@ -138,7 +138,6 @@ function stagePrebuild(library: string, prebuild: string, what: string) {
   }
 }
 
-stagePrebuild("align", target.alignPrebuild, "align native addon prebuild")
 if (target.platform === "darwin" && target.arch === "arm64") {
   stagePrebuild(
     "mlx-audio",

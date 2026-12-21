@@ -3,23 +3,32 @@
 import { useCallback, useState } from "react"
 import { toast } from "sonner"
 
-import { Button } from "@v3/_/components/ui/button"
+import { useTranslation } from "@storyteller/intl"
+import { Button } from "@storyteller/web-ui/button"
 import {
   Card,
   CardContent,
   CardDescription,
   CardHeader,
   CardTitle,
-} from "@v3/_/components/ui/card"
+} from "@storyteller/web-ui/card"
 import {
   ConfirmDialog,
   useConfirmAction,
-} from "@v3/_/components/ui/confirm-dialog"
-import { Input } from "@v3/_/components/ui/input"
-import { Label } from "@v3/_/components/ui/label"
-import { Switch } from "@v3/_/components/ui/switch"
-import { useTranslation } from "@v3/_/hooks/use-translation"
+} from "@storyteller/web-ui/confirm-dialog"
+import {
+  Dialog,
+  DialogContent,
+  DialogDescription,
+  DialogFooter,
+  DialogHeader,
+  DialogTitle,
+} from "@storyteller/web-ui/dialog"
+import { Input } from "@storyteller/web-ui/input"
+import { Label } from "@storyteller/web-ui/label"
+import { Switch } from "@storyteller/web-ui/switch"
 
+import { usePostDownload } from "@/app/(v3)/v3/_/hooks/use-post-download"
 import {
   cronExpressionToMinutes,
   minutesToCronExpression,
@@ -305,11 +314,102 @@ function ScheduleSection() {
   )
 }
 
+const DEFAULT_DEV_DUMP_BOOK_COUNT = 10
+
+function DevelopmentSection() {
+  const t = useTranslation("SettingsPage.tabs.backups")
+  const [dialogOpen, setDialogOpen] = useState(false)
+  const [bookCount, setBookCount] = useState(
+    String(DEFAULT_DEV_DUMP_BOOK_COUNT),
+  )
+  const postDownload = usePostDownload()
+
+  const parsedBookCount = Number(bookCount)
+  const isValidBookCount =
+    Number.isInteger(parsedBookCount) && parsedBookCount >= 1
+
+  return (
+    <Card>
+      <CardHeader>
+        <CardTitle>{t("developmentTitle")}</CardTitle>
+        <CardDescription>{t("developmentDescription")}</CardDescription>
+      </CardHeader>
+      <CardContent className="space-y-4">
+        <Button
+          variant="outline"
+          size="sm"
+          onClick={() => {
+            setDialogOpen(true)
+          }}
+        >
+          <icon.Flask aria-hidden />
+          {t("downloadDevDump")}
+        </Button>
+
+        <Dialog open={dialogOpen} onOpenChange={setDialogOpen}>
+          <DialogContent>
+            <DialogHeader>
+              <DialogTitle>{t("devDumpDialogTitle")}</DialogTitle>
+              <DialogDescription>
+                {t("devDumpDialogDescription")}
+              </DialogDescription>
+            </DialogHeader>
+
+            <div className="space-y-1.5">
+              <Label htmlFor="devDumpBookCount">
+                {t("devDumpBookCountLabel")}
+              </Label>
+              <Input
+                id="devDumpBookCount"
+                type="number"
+                min={1}
+                step={1}
+                className="max-w-40"
+                value={bookCount}
+                onChange={(e) => {
+                  setBookCount(e.target.value)
+                }}
+              />
+              <p className="text-muted-foreground text-xs">
+                {t("devDumpBookCountHint")}
+              </p>
+            </div>
+
+            <DialogFooter>
+              <Button
+                variant="ghost"
+                onClick={() => {
+                  setDialogOpen(false)
+                }}
+              >
+                {t("cancel")}
+              </Button>
+              <Button
+                disabled={!isValidBookCount}
+                onClick={() => {
+                  postDownload.download("/api/v2/backups/dev-dump", {
+                    bookCount: parsedBookCount,
+                  })
+                  setDialogOpen(false)
+                }}
+              >
+                {t("devDumpDownload")}
+              </Button>
+            </DialogFooter>
+          </DialogContent>
+        </Dialog>
+        {postDownload.form}
+      </CardContent>
+    </Card>
+  )
+}
+
 export function BackupsTab() {
   return (
     <div className="space-y-6">
       <BackupsSection />
       <ScheduleSection />
+      <DevelopmentSection />
     </div>
   )
 }

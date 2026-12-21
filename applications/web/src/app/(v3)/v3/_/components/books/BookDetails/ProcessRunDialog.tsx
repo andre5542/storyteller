@@ -6,12 +6,12 @@ import { type FieldErrors, useForm, useWatch } from "react-hook-form"
 import { toast } from "sonner"
 
 import { LANGUAGES } from "@storyteller/ghost-story/constants"
-
-import { Button } from "@v3/_/components/ui/button"
+import { useTranslation } from "@storyteller/intl"
+import { Button } from "@storyteller/web-ui/button"
 import {
   ButtonGroup,
   ButtonGroupSeparator,
-} from "@v3/_/components/ui/button-group"
+} from "@storyteller/web-ui/button-group"
 import {
   Dialog,
   DialogContent,
@@ -19,23 +19,22 @@ import {
   DialogFooter,
   DialogHeader,
   DialogTitle,
-} from "@v3/_/components/ui/dialog"
+} from "@storyteller/web-ui/dialog"
 import {
   DropdownMenu,
   DropdownMenuContent,
   DropdownMenuItem,
   DropdownMenuTrigger,
-} from "@v3/_/components/ui/dropdown-menu"
-import { Field, FieldLabel } from "@v3/_/components/ui/field"
+} from "@storyteller/web-ui/dropdown-menu"
+import { Field, FieldLabel } from "@storyteller/web-ui/field"
 import {
   Select,
   SelectContent,
   SelectItem,
   SelectTrigger,
   SelectValue,
-} from "@v3/_/components/ui/select"
-import { Spinner } from "@v3/_/components/ui/spinner"
-import { useTranslation } from "@v3/_/hooks/use-translation"
+} from "@storyteller/web-ui/select"
+import { Spinner } from "@storyteller/web-ui/spinner"
 
 import { type Settings } from "@/apiModels"
 import {
@@ -123,31 +122,15 @@ function RunConfigForm({
   const t = useTranslation("Processing")
   const formatDuration = useFormatDuration()
 
-  const watchedAligner = useWatch({ control: form.control, name: "aligner" })
-  const watchedEngine = useWatch({
-    control: form.control,
-    name: "transcriptionEngine",
-  })
-  const watchedModel = useWatch({
-    control: form.control,
-    name: "whisperModel",
-  })
   const watchedCtcEngine = useWatch({
     control: form.control,
     name: "ctcEngine",
   })
 
-  const isCtc = (watchedAligner ?? settings.aligner) === "ctc"
-
   const { data: estimate } = useGetAlignmentEstimateQuery(
     {
       bookUuid: book.uuid,
-      engine: isCtc
-        ? (watchedCtcEngine ?? settings.ctcEngine ?? "ctc-local")
-        : (watchedEngine ?? settings.transcriptionEngine ?? "whisper.cpp"),
-      whisperModel: isCtc
-        ? null
-        : (watchedModel ?? settings.whisperModel ?? null),
+      engine: watchedCtcEngine ?? settings.ctcEngine ?? "ctc-local",
       restart: restart || false,
     },
     { skip: !book.uuid },
@@ -168,9 +151,12 @@ function RunConfigForm({
     }
 
     try {
-      await processBook({ uuid: book.uuid, restart, config }).unwrap()
       if (saveAsDefaults) {
         await updateSettings(values).unwrap()
+      }
+
+      await processBook({ uuid: book.uuid, restart, config }).unwrap()
+      if (saveAsDefaults) {
         toast.success(t("toastSavedAndStarted"), { dismissible: true })
       } else {
         toast.success(t("toastStarted"), { dismissible: true })

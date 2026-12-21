@@ -4,8 +4,10 @@ import { useRouter } from "next/navigation"
 import { useEffect, useRef } from "react"
 import { toast } from "sonner"
 
+import { useTranslation } from "@storyteller/intl"
+
+import { useJobError } from "@v3/_/components/processing/JobErrorMessage"
 import { useVersionBasePath } from "@v3/_/components/version-context"
-import { useTranslation } from "@v3/_/hooks/use-translation"
 
 import { useGetJobsQuery } from "@/store/api"
 import { getCoverUrl } from "@/store/urls"
@@ -20,6 +22,7 @@ export function useFinishedNotifications() {
   const basePath = useVersionBasePath()
   const router = useRouter()
   const t = useTranslation("SettingsPage.tabs.queue")
+  const resolveJobError = useJobError()
   const seen = useRef<Set<string>>(new Set())
   const seeded = useRef(false)
 
@@ -95,12 +98,26 @@ export function useFinishedNotifications() {
           }
         }
       } else if (job.status === "ERROR") {
+        const { message, fixLabel, fixHref } = resolveJobError(
+          job.error,
+          job.bookUuid,
+        )
         toast.error(t("toast.failed", { title }), {
-          description: job.error ?? undefined,
+          description: message ?? undefined,
+          ...(fixHref &&
+            fixLabel && {
+              duration: 15000,
+              action: {
+                label: fixLabel,
+                onClick: () => {
+                  router.push(`${basePath}${fixHref}`)
+                },
+              },
+            }),
         })
       }
     }
-  }, [finishedJobs, basePath, router, t])
+  }, [finishedJobs, basePath, router, t, resolveJobError])
 }
 
 export function useNotificationPermissionPrompt(shouldAsk: boolean) {

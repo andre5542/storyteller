@@ -33,7 +33,13 @@ import {
 } from "../mdx/plugins/sourceLines"
 import { resolveCodeImports } from "../mdx/resolveImports"
 
-import { ASSET_SCHEME, withAssetResolution } from "./assets"
+import {
+  ASSET_SCHEME,
+  StudioSource,
+  StudioVideo,
+  withAssetResolution,
+} from "./assets"
+import { hint } from "./classes"
 import { useDebounced } from "./hooks"
 
 export interface StudioAdapter {
@@ -49,6 +55,7 @@ interface PreviewProps {
   config: StudioConfig
   adapter: StudioAdapter
   location: StudioLocation
+  trusted: boolean
   onNavigate: (file: string) => void
   loadFile?: (file: string) => Promise<string | null>
   highlight?: LineRange[]
@@ -89,6 +96,8 @@ export function useStudioComponents(adapter: StudioAdapter) {
     () => ({
       ...adapter.components,
       img: withAssetResolution(adapter.components.img ?? "img"),
+      video: StudioVideo,
+      source: StudioSource,
     }),
     [adapter],
   )
@@ -100,6 +109,7 @@ export function Preview({
   config,
   adapter,
   location,
+  trusted,
   onNavigate,
   loadFile,
   highlight,
@@ -125,6 +135,10 @@ export function Preview({
   )
 
   useEffect(() => {
+    if (!trusted) {
+      return
+    }
+
     const id = ++compileId.current
     const format = markdownFormat(file)
     const resolveAsset = (url: string) => {
@@ -174,6 +188,7 @@ export function Preview({
       onError?.(null)
     })
   }, [
+    trusted,
     debouncedSource,
     file,
     config,
@@ -199,6 +214,20 @@ export function Preview({
       element.classList.toggle("studio-changed", hit)
     }
   }, [highlight, Content])
+
+  if (!trusted) {
+    return (
+      <div className={className}>
+        <p className={hint} role="status">
+          Previews are off for content from other projects because they would
+          run code from that project.
+        </p>
+        <adapter.PreviewFrame>
+          <pre className="whitespace-pre-wrap">{source}</pre>
+        </adapter.PreviewFrame>
+      </div>
+    )
+  }
 
   const onClick = (event: MouseEvent<HTMLDivElement>) => {
     const anchor = (event.target as HTMLElement).closest("a")

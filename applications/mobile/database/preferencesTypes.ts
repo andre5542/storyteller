@@ -68,6 +68,7 @@ export const defaultPreferences: Preferences = {
     forward: "silent",
     backward: "silent",
   },
+  downloadNotifications: null,
 }
 
 export type ColorTheme = {
@@ -158,6 +159,7 @@ export interface Preferences {
   logLevel: "debug" | "info" | "error"
   positionSync: PositionSyncPreferences
   floatingToolbar: boolean
+  downloadNotifications: boolean | null
 }
 
 /**
