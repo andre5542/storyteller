@@ -1,12 +1,10 @@
-import { createWriteStream } from "node:fs"
 import { cp, mkdir, readFile, rm, stat } from "node:fs/promises"
-import { dirname, join, resolve, sep } from "node:path"
-import { type Readable } from "node:stream"
-import { pipeline } from "node:stream/promises"
+import { dirname, join } from "node:path"
 
-import { type Entry, open as openZip, type ZipFile as ZipReader } from "yauzl"
+import { audioTrackName } from "@storyteller/align/process"
 
 import { type AnyReport } from "@/alignmentReportView"
+import { getAudiobookTracks } from "@/assets/audiobooks"
 import { scan } from "@/assets/library/scanner/scan"
 import { type Candidate } from "@/assets/library/scanner/types"
 import {
@@ -15,18 +13,116 @@ import {
   getProcessedAudioFilepath,
   getTranscriptionsFilepath,
 } from "@/assets/paths"
-import { addDirectory, addFile, createZip, endZip } from "@/assets/zip"
+import {
+  addDirectory,
+  addFile,
+  createZip,
+  endZip,
+  extractZip,
+  openZipFile,
+  readEntries,
+} from "@/assets/zip"
 import { isAudioFile } from "@/audio"
-import { createAlignmentReport } from "@/database/alignmentReports"
+import {
+  type AlignmentDecisions,
+  getAlignmentDecisions,
+} from "@/database/alignmentDecisions"
+import {
+  createAlignmentReport,
+  getAlignmentReportForBook,
+} from "@/database/alignmentReports"
 import { type BookWithRelations, getBook } from "@/database/books"
+import { getJob } from "@/database/jobs"
+import { getSettings } from "@/database/settings"
+import { logger } from "@/logging"
 import { type UUID } from "@/uuid"
+import { getCurrentVersion } from "@/versions"
+import { type RunConfig } from "@/work/runConfig"
 
 const BUNDLE_MANIFEST = "bundle.json"
+
+/**
+ * The settings that change what the CTC alignment pipeline produces.
+ */
+const ALIGNMENT_SETTING_KEYS = [
+  "language",
+  "ctcEngine",
+  "ctcDevice",
+  "ctcModel",
+  "ctcDtype",
+  "ctcBatchSize",
+  "alignmentGranularity",
+  "alignmentAutoExclude",
+] as const satisfies (keyof RunConfig)[]
+
+type AlignmentSettings = Partial<
+  Pick<RunConfig, (typeof ALIGNMENT_SETTING_KEYS)[number]>
+>
+
+function pickAlignmentSettings(
+  settings: Partial<RunConfig>,
+): AlignmentSettings {
+  return Object.fromEntries(
+    ALIGNMENT_SETTING_KEYS.filter((key) => key in settings).map((key) => [
+      key,
+      settings[key],
+    ]),
+  )
+}
+
+export type DebugBundleManifest = {
+  bookId: UUID
+  title: string
+  createdAt: string
+  /** The Storyteller version that created the bundle. */
+  storytellerVersion: string
+  bookLanguage: string | null
+  alignment: {
+    /** The Storyteller version that produced the bundled readaloud. */
+    alignedByStorytellerVersion: string | null
+    alignedAt: string | null
+    alignedWith: string | null
+    reportCreatedAt: string | null
+    /**
+     * The settings the job that produced the bundled alignment report ran
+     * with, or null if the report has no job (e.g. it was imported).
+     */
+    jobSettings: AlignmentSettings | null
+  }
+  /** The server's settings when the bundle was created. */
+  currentSettings: AlignmentSettings
+  /** The user's chapter and audio decisions when the bundle was created. */
+  decisions: AlignmentDecisions
+}
+
+export async function createDebugBundleManifest(
+  book: BookWithRelations,
+): Promise<DebugBundleManifest> {
+  const report = await getAlignmentReportForBook(book.uuid)
+  const job = report?.jobUuid ? await getJob(report.jobUuid) : null
+
+  return {
+    bookId: book.uuid,
+    title: book.title,
+    createdAt: new Date().toISOString(),
+    storytellerVersion: getCurrentVersion(),
+    bookLanguage: book.language,
+    alignment: {
+      alignedByStorytellerVersion: book.alignedByStorytellerVersion,
+      alignedAt: book.alignedAt,
+      alignedWith: book.alignedWith,
+      reportCreatedAt: report?.createdAt ?? null,
+      jobSettings: job?.config ? pickAlignmentSettings(job.config) : null,
+    },
+    currentSettings: pickAlignmentSettings(await getSettings()),
+    decisions: await getAlignmentDecisions(book.uuid),
+  }
+}
 
 export async function createDebugBundle(book: BookWithRelations) {
   const zipfile = createZip({
     name: BUNDLE_MANIFEST,
-    data: JSON.stringify({ bookId: book.uuid, title: book.title }, null, 2),
+    data: JSON.stringify(await createDebugBundleManifest(book), null, 2),
   })
 
   if (book.ebook?.filepath) {
@@ -38,12 +134,23 @@ export async function createDebugBundle(book: BookWithRelations) {
   }
 
   if (book.audiobook?.filepath) {
-    await addDirectory(
-      zipfile,
-      book.audiobook.filepath,
-      "audiobook",
-      isAudioFile,
+    const audiobookDir = book.audiobook.filepath
+    const tracks = await getAudiobookTracks(audiobookDir).catch(
+      (err: unknown) => {
+        logger.warn({
+          msg: `Leaving the audiobook out of the debug bundle for ${book.uuid}`,
+          err,
+        })
+        return []
+      },
     )
+    for (const track of tracks) {
+      await addFile(
+        zipfile,
+        track,
+        `audiobook/${audioTrackName(track, audiobookDir)}`,
+      )
+    }
   }
 
   await addDirectory(
@@ -63,65 +170,12 @@ export async function createDebugBundle(book: BookWithRelations) {
   return endZip(zipfile)
 }
 
-function openZipFile(path: string): Promise<ZipReader> {
-  return new Promise((resolvePromise, reject) => {
-    openZip(path, { lazyEntries: true, autoClose: false }, (error, zipfile) => {
-      if (error) reject(error)
-      else resolvePromise(zipfile)
-    })
-  })
-}
-
-function readEntries(zipfile: ZipReader): Promise<Entry[]> {
-  return new Promise((resolvePromise, reject) => {
-    const entries: Entry[] = []
-    zipfile.on("entry", (entry: Entry) => {
-      entries.push(entry)
-      zipfile.readEntry()
-    })
-    zipfile.on("end", () => {
-      resolvePromise(entries)
-    })
-    zipfile.on("error", reject)
-    zipfile.readEntry()
-  })
-}
-
-function openEntryStream(zipfile: ZipReader, entry: Entry): Promise<Readable> {
-  return new Promise((resolvePromise, reject) => {
-    zipfile.openReadStream(entry, (error, readable) => {
-      if (error) reject(error)
-      else resolvePromise(readable)
-    })
-  })
-}
-
 export async function isDebugBundle(path: string): Promise<boolean> {
   const zipfile = await openZipFile(path).catch(() => null)
   if (!zipfile) return false
   try {
     const entries = await readEntries(zipfile)
     return entries.some((entry) => entry.fileName === BUNDLE_MANIFEST)
-  } finally {
-    zipfile.close()
-  }
-}
-
-async function extractZip(path: string, directory: string) {
-  const root = resolve(directory)
-  const zipfile = await openZipFile(path)
-  try {
-    const entries = await readEntries(zipfile)
-    for (const entry of entries) {
-      if (entry.fileName.endsWith("/")) continue
-      const target = resolve(root, entry.fileName)
-      if (!target.startsWith(root + sep)) continue
-      await mkdir(dirname(target), { recursive: true })
-      await pipeline(
-        await openEntryStream(zipfile, entry),
-        createWriteStream(target),
-      )
-    }
   } finally {
     zipfile.close()
   }

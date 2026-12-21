@@ -581,6 +581,13 @@ export function setPackageVersion(pkg: Element, version: string): void {
   pkg.setAttribute("version", version)
 }
 
+export async function hasNavDocument(epub: Epub): Promise<boolean> {
+  const manifest = await epub.getManifest()
+  return Object.values(manifest).some((item) =>
+    item.properties?.includes("nav"),
+  )
+}
+
 export async function chooseNavHref(epub: Epub): Promise<string> {
   const manifest = await epub.getManifest()
   const existingHrefs = new Set(
@@ -598,13 +605,9 @@ export async function chooseNavHref(epub: Epub): Promise<string> {
   return candidate
 }
 
-/**
- * EPUB 2 books may already use the id "nav" for an ordinary item (often a
- * contents page), so pick the first id that isn't taken.
- */
 export async function chooseNavId(epub: Epub): Promise<string> {
   const manifest = await epub.getManifest()
-  const existingIds = new Set(Object.values(manifest).map((item) => item.id))
+  const existingIds = new Set(Object.keys(manifest))
 
   let candidate = "nav"
   let i = 1

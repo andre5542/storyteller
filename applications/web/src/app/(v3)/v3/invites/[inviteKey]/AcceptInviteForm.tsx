@@ -5,22 +5,23 @@ import { useState } from "react"
 import { useForm } from "react-hook-form"
 import { z } from "zod/v4"
 
-import { Button } from "@v3/_/components/ui/button"
-import { Card, CardContent } from "@v3/_/components/ui/card"
+import { useTranslation } from "@storyteller/intl"
+import { Button } from "@storyteller/web-ui/button"
+import { Card, CardContent } from "@storyteller/web-ui/card"
 import {
   Field,
   FieldError,
   FieldGroup,
   FieldLabel,
   FieldSeparator,
-} from "@v3/_/components/ui/field"
-import { Input } from "@v3/_/components/ui/input"
+} from "@storyteller/web-ui/field"
+import { Input } from "@storyteller/web-ui/input"
 import {
   InputGroup,
   InputGroupButton,
   InputGroupInput,
-} from "@v3/_/components/ui/input-group"
-import { useTranslation } from "@v3/_/hooks/use-translation"
+} from "@storyteller/web-ui/input-group"
+
 import { cn } from "@v3/_/lib/utils"
 
 import { type Invite } from "@/apiModels"
@@ -48,7 +49,9 @@ export function AcceptInviteForm({
 }: React.ComponentProps<"div"> & {
   invite: Invite
   providers: PublicProvider[]
-  credentialsAction: (data: AcceptInviteFormData) => Promise<void>
+  credentialsAction: (
+    data: AcceptInviteFormData,
+  ) => Promise<{ error: "usernameTaken" } | undefined>
   oauthAction: (providerId: string) => Promise<void>
 }) {
   const t = useTranslation("AcceptInvitePage")
@@ -57,6 +60,7 @@ export function AcceptInviteForm({
   const {
     register,
     handleSubmit,
+    setError,
     formState: { errors },
   } = useForm<AcceptInviteFormData>({
     resolver: zodResolver(acceptInviteSchema),
@@ -68,7 +72,11 @@ export function AcceptInviteForm({
   async function onSubmit(data: AcceptInviteFormData) {
     try {
       setIsLoading(true)
-      await credentialsAction(data)
+      const result = await credentialsAction(data)
+      if (result?.error === "usernameTaken") {
+        setIsLoading(false)
+        setError("username", { message: t("usernameTaken") })
+      }
     } catch (e) {
       setIsLoading(false)
       dispatch(api.util.invalidateTags(["CurrentUser"]))

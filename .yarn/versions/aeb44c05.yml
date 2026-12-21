@@ -1,0 +1,12 @@
+releases:
+  "@storyteller/align": minor
+  "@storyteller/alignment-reports": patch
+  "@storyteller/alignment-reviewer": patch
+  "@storyteller/audiobooks": patch
+  "@storyteller/epub": patch
+  "@storyteller/intl": patch
+
+declined:
+  - "@storyteller/tauri"
+  - "@storyteller/web"
+  - "@storyteller/web-ui"

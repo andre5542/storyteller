@@ -20,22 +20,38 @@ import {
 } from "nuqs"
 import { Fragment, useEffect, useEffectEvent, useState } from "react"
 
-import { Button } from "@v3/_/components/ui/button"
-import {
-  Item,
-  ItemActions,
-  ItemContent,
-  ItemMedia,
-} from "@v3/_/components/ui/item"
-
 import {
   audioPercentTone,
   percentTone,
   TONE_BADGE,
   TONE_TEXT,
-} from "@/app/(v3)/v3/_/components/books/AlignmentReport/shared"
-import { SearchInput } from "@/app/(v3)/v3/_/components/books/SearchInput"
+} from "@storyteller/alignment-reviewer"
+import { useCommon, useTranslation } from "@storyteller/intl"
+import { Button } from "@storyteller/web-ui/button"
+import { ButtonGroupSeparator } from "@storyteller/web-ui/button-group"
+import {
+  FilterableMenu,
+  FilterableMenuContent,
+  FilterableMenuItem,
+  FilterableMenuTrigger,
+} from "@storyteller/web-ui/filterable-menu"
+import {
+  Item,
+  ItemActions,
+  ItemContent,
+  ItemMedia,
+} from "@storyteller/web-ui/item"
+import { SearchInput } from "@storyteller/web-ui/search-input"
+import { Spinner } from "@storyteller/web-ui/spinner"
+import {
+  Tooltip,
+  TooltipContent,
+  TooltipTrigger,
+} from "@storyteller/web-ui/tooltip"
+import { TooltipButton } from "@storyteller/web-ui/tooltip-button"
+
 import { GradePill } from "@/app/(v3)/v3/_/components/books/grade-pill"
+import { JobErrorMessage } from "@/app/(v3)/v3/_/components/processing/JobErrorMessage"
 import { StaticProgressBar } from "@/app/(v3)/v3/_/components/processing/ProgressVisualization"
 import {
   jobToView,
@@ -43,26 +59,8 @@ import {
 } from "@/app/(v3)/v3/_/components/processing/shared"
 import { useEstimatedRemaining } from "@/app/(v3)/v3/_/components/processing/useEstimatedRemaining"
 import { useStageLabels } from "@/app/(v3)/v3/_/components/processing/useStageLabels"
-import { ButtonGroupSeparator } from "@/app/(v3)/v3/_/components/ui/button-group"
-import {
-  FilterableMenu,
-  FilterableMenuContent,
-  FilterableMenuItem,
-  FilterableMenuTrigger,
-} from "@/app/(v3)/v3/_/components/ui/filterable-menu"
-import { Spinner } from "@/app/(v3)/v3/_/components/ui/spinner"
-import {
-  Tooltip,
-  TooltipContent,
-  TooltipTrigger,
-} from "@/app/(v3)/v3/_/components/ui/tooltip"
-import { TooltipButton } from "@/app/(v3)/v3/_/components/ui/tooltip-button"
 import { V3Link } from "@/app/(v3)/v3/_/components/v3-link"
 import { createSortParser } from "@/app/(v3)/v3/_/hooks/use-book-filters"
-import {
-  useCommon,
-  useTranslation,
-} from "@/app/(v3)/v3/_/hooks/use-translation"
 import {
   useFormatDate,
   useFormatDuration,
@@ -586,7 +584,13 @@ function JobItem({
   const formatDuration = useFormatDuration()
   const view = jobToView(job)
   const pct = Math.round(overallProgress(view) * 100)
-  const stageLabel = view.stage ? stageLabels[view.stage] : null
+  const stageLabel = view.stage
+    ? stageLabels[view.stage]
+    : job.type === "book_transcode"
+      ? t("jobTypes.bookTranscode")
+      : job.type === "book_update_files"
+        ? t("jobTypes.bookUpdateFiles")
+        : null
   const isActive = job.status === "RUNNING" || job.status === "PAUSED"
   const estimatedRemaining = useEstimatedRemaining(job)
 
@@ -627,15 +631,11 @@ function JobItem({
       </time>
     ) : null
 
-  const configSummary = (
-    job.config?.aligner === "ctc"
-      ? [job.config.ctcEngine, job.config.ctcModel, job.config.language]
-      : [
-          job.config?.transcriptionEngine,
-          job.config?.whisperModel,
-          job.config?.language,
-        ]
-  )
+  const configSummary = [
+    job.config?.ctcEngine,
+    job.config?.ctcModel,
+    job.config?.language,
+  ]
     .filter(Boolean)
     .join(" · ")
 
@@ -650,7 +650,9 @@ function JobItem({
         })
       : null,
     configSummary || null,
-    job.error ?? null,
+    job.error ? (
+      <JobErrorMessage key="error" error={job.error} bookUuid={job.bookUuid} />
+    ) : null,
   ].filter((part) => part != null)
 
   return (

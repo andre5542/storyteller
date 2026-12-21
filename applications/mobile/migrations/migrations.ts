@@ -77,6 +77,10 @@ import {
   down as readingSessionOutboxDown,
   up as readingSessionOutboxUp,
 } from "./1796688000000_reading_session_outbox"
+import {
+  down as insertDownloadNotificationsPreferenceDown,
+  up as insertDownloadNotificationsPreferenceUp,
+} from "./1797089591401_insert_download_notifications_preference"
 
 export const migrations = {
   "1757893743063_init": {
@@ -160,5 +164,9 @@ export const migrations = {
   "1796688000000_reading_session_outbox": {
     up: readingSessionOutboxUp,
     down: readingSessionOutboxDown,
+  },
+  "1797089591401_insert_download_notifications_preference": {
+    up: insertDownloadNotificationsPreferenceUp,
+    down: insertDownloadNotificationsPreferenceDown,
   },
 }

@@ -3,14 +3,14 @@
 import { useState } from "react"
 import { toast } from "sonner"
 
-import { Badge } from "@v3/_/components/ui/badge"
-import { Button } from "@v3/_/components/ui/button"
-import { Input } from "@v3/_/components/ui/input"
+import { Badge } from "@storyteller/web-ui/badge"
+import { Button } from "@storyteller/web-ui/button"
+import { ConfirmDialog } from "@storyteller/web-ui/confirm-dialog"
+import { Input } from "@storyteller/web-ui/input"
+import { TooltipButton } from "@storyteller/web-ui/tooltip-button"
 
 import { AddAudioVersionDialog } from "@/app/(v3)/v3/_/components/books/BookDetails/AddAudioVersionDialog"
 import { MakeMainAudioVersionDialog } from "@/app/(v3)/v3/_/components/books/BookDetails/MakeMainAudioVersionDialog"
-import { ConfirmDialog } from "@/app/(v3)/v3/_/components/ui/confirm-dialog"
-import { TooltipButton } from "@/app/(v3)/v3/_/components/ui/tooltip-button"
 import {
   type AudiobookKind,
   type AudiobookListEntry,

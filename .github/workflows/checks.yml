@@ -23,7 +23,9 @@ permissions:
 
 jobs:
   checks:
-    runs-on: ubuntu-latest
+    # Upstream's nodekit addon links against libxml2.so.2, which Ubuntu 24.04
+    # has and newer runner images replaced with libxml2.so.16.
+    runs-on: ubuntu-24.04
     timeout-minutes: 45
     steps:
       - uses: actions/checkout@v7
@@ -69,7 +71,8 @@ jobs:
 
       # Left out: audio.test.ts, metadataImport.test.ts and
       # audiobookReleaseDate.test.ts read LFS fixtures; locators.test.ts and
-      # references.test.ts probe fixture audio with ffprobe.
+      # references.test.ts probe fixture audio with ffprobe, and so does
+      # audioManifest.test.ts.
       - name: Server tests
         working-directory: applications/web
         run: >-
@@ -78,7 +81,8 @@ jobs:
           src/__tests__/metadataImport.test.ts --exclude
           src/assets/__tests__/audiobookReleaseDate.test.ts --exclude
           src/progress/__tests__/locators.test.ts --exclude
-          src/progress/__tests__/references.test.ts
+          src/progress/__tests__/references.test.ts --exclude
+          src/utils/__tests__/audioManifest.test.ts
 
       # Left out: align, audiobooks and epub need LFS fixtures; ghost-story's
       # emission-server tests fail on Node 24 (undici).

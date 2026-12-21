@@ -3,16 +3,17 @@
 import { useRouter } from "next/navigation"
 import { useMemo, useState, useSyncExternalStore } from "react"
 
-import { Button } from "@v3/_/components/ui/button"
+import { useTranslation } from "@storyteller/intl"
+import { Button } from "@storyteller/web-ui/button"
 import {
   Card,
   CardContent,
   CardHeader,
   CardTitle,
-} from "@v3/_/components/ui/card"
-import { Input } from "@v3/_/components/ui/input"
+} from "@storyteller/web-ui/card"
+import { Input } from "@storyteller/web-ui/input"
+
 import { V3Link } from "@v3/_/components/v3-link"
-import { useTranslation } from "@v3/_/hooks/use-translation"
 
 import { cn } from "@/cn"
 import {

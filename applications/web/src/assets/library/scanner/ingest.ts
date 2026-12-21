@@ -24,6 +24,7 @@ import { type Candidate, type ScanFormat } from "@/assets/library/scanner/types"
 import { type BookWithRelations, updateBook } from "@/database/books"
 import { type ImportMode } from "@/database/settingsTypes"
 import { isReadaloudEpub } from "@/epub"
+import { buildTranscodeConfig } from "@/work/transcodeConfig"
 
 /**
  * format-agnostic resolved candidate ready to feed into the pipeline. the
@@ -34,6 +35,7 @@ type IngestedBase = {
   book: BookWithRelations
   filepath: string
   isNew: boolean
+  hadBothFormats: boolean
 }
 
 export type IngestedEpub = IngestedBase & {
@@ -99,7 +101,7 @@ async function placeForExistingBook(
         missing: false,
         ...(format === "readaloud" && {
           status: book.readaloud?.status ?? "ALIGNED",
-          currentStage: book.readaloud?.currentStage ?? "SPLIT_TRACKS",
+          currentStage: book.readaloud?.currentStage ?? "TRANSCRIBE_CHAPTERS",
         }),
       },
     })
@@ -192,6 +194,7 @@ async function ingestNewEbook(
     filepath: relocated.filepath,
     format: epubFormat,
     isNew: true,
+    hadBothFormats: false,
     // unix rename/unlink keeps the fd valid against the original inode, so
     // the handle still reads correctly after relocateIfNeeded. this relies on
     // @storyteller/epub reading entries through its open file handle rather
@@ -199,6 +202,18 @@ async function ingestNewEbook(
     // the cover and manifest steps read entries after the move.
     preopenedEpub: openedEpub,
   }
+}
+
+async function enqueueTranscodeIfNeeded(
+  book: BookWithRelations,
+  candidate: Candidate,
+): Promise<boolean> {
+  const transcode = await buildTranscodeConfig(candidate.audioImportStrategy)
+  if (!transcode) return false
+
+  const { enqueueBookTranscode } = await import("@/work/distributor")
+  await enqueueBookTranscode(book.uuid, transcode)
+  return true
 }
 
 async function ingestNewAudiobook(
@@ -222,15 +237,19 @@ async function ingestNewAudiobook(
     importMode,
   )
 
+  const transcoding = await enqueueTranscodeIfNeeded(relocated.book, candidate)
+
   // if we're moving the audiobook, we shouldnt keep the ref to the original audiobook
   // will reopen during scan
-  const preopenedAudiobook = importMode === "move" ? null : opened.audiobook
+  const preopenedAudiobook =
+    importMode === "move" || transcoding ? null : opened.audiobook
 
   return {
     book: relocated.book,
     filepath: relocated.filepath,
     format: "audiobook",
     isNew: true,
+    hadBothFormats: false,
     preopenedAudiobook,
   }
 }
@@ -251,6 +270,7 @@ export async function ingestCandidate(
   if (existing) {
     await ensureCollections(existing, candidate.collections)
 
+    const hadBothFormats = !!existing.ebook && !!existing.audiobook
     const format = classifyExistingFormat(existing, candidate)
     const storedPath = pathForFormat(existing, format)
     const importMode = candidate.importMode ?? ctx.defaultImportMode
@@ -262,10 +282,23 @@ export async function ingestCandidate(
         format,
         importMode,
       )
-      return assembleExisting(placed.book, placed.filepath, format)
+      if (format === "audiobook") {
+        await enqueueTranscodeIfNeeded(placed.book, candidate)
+      }
+      return assembleExisting(
+        placed.book,
+        placed.filepath,
+        format,
+        hadBothFormats,
+      )
     }
 
-    return assembleExisting(existing, candidate.filepath, format)
+    return assembleExisting(
+      existing,
+      candidate.filepath,
+      format,
+      hadBothFormats,
+    )
   }
 
   if (isOrphanInAssetsDir(candidate, existing)) return null
@@ -281,6 +314,7 @@ function assembleExisting(
   book: BookWithRelations,
   filepath: string,
   format: ScanFormat,
+  hadBothFormats: boolean,
 ): IngestResult {
   if (format === "audiobook") {
     return {
@@ -288,6 +322,7 @@ function assembleExisting(
       filepath,
       format,
       isNew: false,
+      hadBothFormats,
       preopenedAudiobook: null,
     }
   }
@@ -296,6 +331,7 @@ function assembleExisting(
     filepath,
     format,
     isNew: false,
+    hadBothFormats,
     preopenedEpub: null,
   }
 }

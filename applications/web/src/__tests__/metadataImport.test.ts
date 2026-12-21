@@ -3,13 +3,14 @@ import { mkdir } from "node:fs/promises"
 import { join } from "node:path"
 import { cwd } from "node:process"
 
+import { beforeEach, describe, it, vi } from "vitest"
+
 import {
   type BookMetadataCandidate,
   type CoverCandidate,
   type CoverDownloadQuery,
   type CoverSearchQuery,
-} from "@storyteller-platform/nodekit"
-import { beforeEach, describe, it, vi } from "vitest"
+} from "@storyteller/nodekit"
 
 import {
   type TestDbContext,
@@ -403,7 +404,7 @@ describe("applyCoverImport", () => {
 
     const book = await getBook(bookUuid)
     assert.ok(book)
-    const { files } = await applyCoverImport(book, {
+    const { images } = await applyCoverImport(book, {
       search: SEARCH,
       covers: [{ side: "audio", provider: "apple", id: "apple-audio" }],
     })
@@ -412,7 +413,7 @@ describe("applyCoverImport", () => {
     assert.ok(covers.audiobook)
     assert.strictEqual(covers.ebook, null)
     assert.strictEqual(covers.readaloud, null)
-    assert.deepStrictEqual(Object.keys(files), ["audio"])
+    assert.deepStrictEqual(Object.keys(images), ["audio"])
     assert.deepStrictEqual(nodekit.coverSearches, [
       { ...SEARCH, providers: ["apple"] },
     ])
@@ -429,7 +430,7 @@ describe("applyCoverImport", () => {
 
     const book = await getBook(bookUuid)
     assert.ok(book)
-    const { files } = await applyCoverImport(book, {
+    const { images } = await applyCoverImport(book, {
       search: SEARCH,
       covers: [
         { side: "text", provider: "hardcover", id: "hardcover-text" },
@@ -441,7 +442,7 @@ describe("applyCoverImport", () => {
     assert.ok(covers.ebook)
     assert.strictEqual(covers.readaloud, covers.ebook)
     assert.ok(covers.audiobook)
-    assert.deepStrictEqual(Object.keys(files).sort(), ["audio", "text"])
+    assert.deepStrictEqual(Object.keys(images).sort(), ["audio", "text"])
     assert.strictEqual(nodekit.coverSearches.length, 1)
   })
 

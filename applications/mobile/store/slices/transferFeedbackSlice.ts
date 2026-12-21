@@ -13,6 +13,8 @@ export type TransferFeedbackState = {
   importStage: BookImportStage | null
   /** 0 to 1 while an imported book uploads to the server. */
   uploadProgress: number | null
+  /** The title of the book whose audiobook the server is still packaging. */
+  preparingAudiobook: string | null
   failure: string | null
   /** A message that isn't an error, like a book the server already has. */
   notice: string | null
@@ -21,6 +23,7 @@ export type TransferFeedbackState = {
 const initialState: TransferFeedbackState = {
   importStage: null,
   uploadProgress: null,
+  preparingAudiobook: null,
   failure: null,
   notice: null,
 }
@@ -34,6 +37,12 @@ export const transferFeedbackSlice = createSlice({
     },
     bookImportSettled(state) {
       state.importStage = null
+    },
+    audiobookPreparationStarted(state, action: PayloadAction<string>) {
+      state.preparingAudiobook = action.payload
+    },
+    audiobookPreparationEnded(state) {
+      state.preparingAudiobook = null
     },
     bookTransferFailed(state, action: PayloadAction<string>) {
       state.failure = action.payload

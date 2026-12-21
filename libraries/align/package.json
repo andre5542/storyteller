@@ -1,6 +1,6 @@
 {
   "name": "@storyteller/align",
-  "version": "0.2.17",
+  "version": "0.2.19",
   "description": "A library and CLI for automatically aligning audiobooks and EPUBs to produce Media Overlays",
   "author": "Shane Friedman",
   "license": "MIT",
@@ -28,8 +28,6 @@
   "type": "module",
   "files": [
     "dist",
-    "prebuilds",
-    "binding.gyp",
     "README.md",
     "LICENSE.txt"
   ],
@@ -58,12 +56,16 @@
       "@storyteller": "./src/align/ctc/emissions.ts",
       "types": "./src/align/ctc/emissions.ts",
       "default": "./dist/align/ctc/emissions.js"
+    },
+    "./process": {
+      "@storyteller": "./src/process/index.ts",
+      "types": "./src/process/index.ts",
+      "default": "./dist/process/index.js"
     }
   },
   "scripts": {
     "compile": "NODE_OPTIONS=--experimental-import-meta-resolve ./scripts/bundle.js && node --build-sea sea-config.json",
     "build": "rm -rf dist .tsbuild && tsc -b tsconfig.build.json",
-    "install": "node-gyp-build",
     "prepack": "yarn build",
     "test": "vitest run",
     "test:watch": "vitest"
@@ -76,6 +78,7 @@
     "@optique/core": "^1.3.2",
     "@optique/run": "^1.3.2",
     "@readium/shared": "catalog:",
+    "@storyteller/alignment-reports": "workspace:^",
     "@storyteller/audiobooks": "workspace:^",
     "@storyteller/epub": "workspace:^",
     "@storyteller/fs": "workspace:^",
@@ -85,12 +88,10 @@
     "@storyteller/transliteration": "^4.1.0",
     "cli-progress": "catalog:",
     "esbuild": "catalog:",
-    "fastest-levenshtein": "^1.0.16",
     "itertools": "^2.6.0",
     "kuromoji": "0.1.2",
     "locale-currency": "^1.0.0",
     "memoize": "catalog:",
-    "node-gyp-build": "catalog:",
     "pino": "catalog:",
     "pino-pretty": "catalog:",
     "runes2": "^1.1.4",
@@ -103,8 +104,7 @@
     "@types/cli-progress": "catalog:",
     "@types/node": "catalog:",
     "@types/yazl": "catalog:",
-    "node-addon-api": "^8.3.1",
-    "node-gyp": "^11.2.0",
+    "node-gyp-build": "catalog:",
     "tsx": "catalog:",
     "typescript": "catalog:",
     "vite": "catalog:",
