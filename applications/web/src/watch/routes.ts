@@ -6,6 +6,8 @@ import { NextRequest } from "next/server"
 
 import { GET as listenGET } from "@/app/api/v2/books/[bookId]/listen/[...path]/route"
 import { GET as booksGET } from "@/app/api/v2/books/route"
+import { POST as deviceStartPOST } from "@/app/api/v2/device/start/route"
+import { POST as deviceTokenPOST } from "@/app/api/v2/device/token/route"
 import {
   GET as progressGET,
   POST as progressPOST,
@@ -447,6 +449,70 @@ async function login(request: NextRequest) {
   }
 }
 
+/**
+ * Sign-in with a device code, so nothing is typed on the watch: the watch
+ * shows a short code, the reader approves it on Storyteller's own /device
+ * page (signed in on their phone), and the watch picks up a session token.
+ * Both routes wrap Storyteller's standard device authorization routes and
+ * answer in a shape the watch can read: always 200 with a status, because a
+ * Garmin watch can't count on reading the body of an error reply.
+ */
+async function deviceStart(request: NextRequest) {
+  const response = await deviceStartPOST(request)
+  const body = (await response.json()) as {
+    device_code: string
+    user_code: string
+    verification_uri: string
+    expires_in: number
+    interval: number
+  }
+  return json({
+    deviceCode: body.device_code,
+    code: body.user_code,
+    url: body.verification_uri,
+    expiresIn: body.expires_in,
+    interval: body.interval,
+  })
+}
+
+const DEVICE_STATUS: Record<string, string> = {
+  authorization_pending: "pending",
+  slow_down: "pending",
+  access_denied: "denied",
+  expired_token: "expired",
+  invalid_grant: "expired",
+}
+
+async function deviceToken(request: NextRequest) {
+  let deviceCode: unknown
+  try {
+    deviceCode = ((await request.json()) as { deviceCode?: unknown } | null)
+      ?.deviceCode
+  } catch {
+    return fail(400, "bad body")
+  }
+  if (typeof deviceCode !== "string" || !deviceCode) {
+    return fail(400, "bad body")
+  }
+  const response = await deviceTokenPOST(
+    new Request(request.url, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ device_code: deviceCode }),
+    }),
+  )
+  const body = (await response.json()) as {
+    access_token?: string
+    error?: string
+  }
+  if (response.ok && body.access_token) {
+    return json({ status: "approved", user: { token: body.access_token } })
+  }
+  const status = body.error && DEVICE_STATUS[body.error]
+  if (status) return json({ status })
+  return fail(500, "internal error")
+}
+
 async function pathOf(context: Ctx) {
   const { path } = (await context.params) as { path?: string[] }
   return (path ?? []).join("/")
@@ -470,6 +536,8 @@ export async function watchGET(request: NextRequest, context: Ctx) {
 export async function watchPOST(request: NextRequest, context: Ctx) {
   const path = await pathOf(context)
   if (path === "login") return login(request)
+  if (path === "device/start") return deviceStart(request)
+  if (path === "device/token") return deviceToken(request)
   const body = await request.text()
   const response = await authed(withToken(request), {
     params: Promise.resolve({ path, body }),

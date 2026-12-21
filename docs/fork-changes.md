@@ -161,8 +161,11 @@ encrypting saved passwords and API keys.
 - **Garmin watch API** (`/api/watch`): the routes the WatchShelf watch app
   (github.com/andre5542/WatchShelf) talks to, served by Storyteller itself, so a
   Garmin music watch needs no separate helper container. On the watch, enter
-  this server's HTTPS address followed by `/api/watch`, then your Storyteller
-  username and password. It lists audiobooks (all, continue listening, by
+  this server's HTTPS address followed by `/api/watch`, then either your
+  Storyteller username and password or, with no typing, the device code the
+  watch shows, approved on Storyteller's own `/device` page (the standard
+  device sign-in, wrapped at `/api/watch/device/start` and `/device/token`).
+  It lists audiobooks (all, continue listening, by
   author, series or collection), cuts small AAC chunks with ffmpeg (speed baked
   in, since Garmin's player has no speed control), and saves positions through
   the standard v3 progress, so every other device follows. Books that are one
