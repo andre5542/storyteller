@@ -13,11 +13,11 @@ on:
   workflow_dispatch:
     inputs:
       crossink_ref:
-        description: CrossInk branch for the X3 firmware
-        default: claude/project-thread-lrnfsc
+        description: CrossInk branch for the X3 firmware (main is the nightly)
+        default: main
       plugin_ref:
         description: Branch of andre5542/storyteller-koreader-plugin
-        default: claude/project-thread-lrnfsc
+        default: main
   pull_request:
     paths:
       - "e2e/annotation-sync/**"
@@ -33,8 +33,8 @@ permissions:
   contents: read
 
 env:
-  CROSSINK_REF: ${{ inputs.crossink_ref || 'claude/project-thread-lrnfsc' }}
-  PLUGIN_REF: ${{ inputs.plugin_ref || 'claude/project-thread-lrnfsc' }}
+  CROSSINK_REF: ${{ inputs.crossink_ref || 'main' }}
+  PLUGIN_REF: ${{ inputs.plugin_ref || 'main' }}
   CUSTOM_ANDROID_PACKAGE: io.github.andre5542.storyteller
 
 jobs:
