@@ -1,0 +1,94 @@
+# End-to-end test of the Garmin watch API (/api/watch) against the Docker
+# image built from this branch: the WatchShelf / StoryShelf watch app's own
+# requests (device-code sign-in, library, chunk downloads, position sync),
+# replayed by e2e/watch/run.py. No watch or Garmin simulator needed.
+
+name: E2E watch API
+
+on:
+  workflow_dispatch:
+  pull_request:
+    paths:
+      - "e2e/watch/**"
+      - "e2e/annotation-sync/server.py"
+      - ".github/workflows/e2e-watch.yml"
+      - "applications/web/src/watch/**"
+      - "applications/web/src/app/api/watch/**"
+      - "applications/web/src/app/api/v2/device/**"
+      - "applications/web/src/app/api/v3/books/**"
+      - "applications/web/src/audio/**"
+  push:
+    branches: [main]
+    paths:
+      - "applications/web/src/watch/**"
+      - "applications/web/src/app/api/watch/**"
+
+concurrency:
+  group: e2e-watch-${{ github.ref }}
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+
+jobs:
+  watch-api:
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    steps:
+      - name: Free disk space
+        run: |
+          sudo rm -rf /usr/share/dotnet /opt/ghc /usr/local/.ghcup \
+            /opt/hostedtoolcache/CodeQL /usr/share/swift
+          df -h /
+
+      - uses: actions/checkout@v6
+        with:
+          lfs: false
+
+      - name: Fetch the LFS files the server image needs
+        run: |
+          git lfs install --local
+          git lfs pull --include="libraries/align/prebuilds/linux-x64/**"
+
+      - uses: docker/setup-buildx-action@v3
+
+      - name: Build the server image
+        uses: docker/build-push-action@v6
+        with:
+          context: .
+          file: Dockerfile
+          platforms: linux/amd64
+          build-args: |
+            BASE_TAG=main
+            CI_COMMIT_TAG=e2e-${{ github.sha }}
+          load: true
+          push: false
+          tags: storyteller-e2e:local
+          cache-from: type=gha
+          provenance: false
+
+      - uses: actions/setup-python@v6
+        with:
+          python-version: "3.12"
+
+      - name: Install test tools
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y ffmpeg sqlite3
+          python3 -m pip install argon2-cffi
+
+      - name: Run the test
+        run: python3 e2e/watch/run.py --image storyteller-e2e:local --out e2e-out
+
+      - name: Summary
+        if: always()
+        run: cat e2e-out/report.md >> "$GITHUB_STEP_SUMMARY" || true
+
+      - uses: actions/upload-artifact@v7
+        if: always()
+        with:
+          name: e2e-watch
+          path: |
+            e2e-out/
+            !e2e-out/data/
+          retention-days: 14
