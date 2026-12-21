@@ -124,6 +124,112 @@ export function hasAudiobookKind(
   return bookKinds.includes(filter === "unset" ? null : filter)
 }
 
+/**
+ * Language filters, matching the server's "languageGroup" rule (languageGroup
+ * in applications/web/src/metadata/language.ts): a book's language without
+ * region or script, so "en", "en-US", "eng" and "English" are all English.
+ * Written without Intl, which Hermes only partly supports. "none" is a book
+ * with no language set.
+ */
+export type BookLanguageFilter = "all" | "none" | (string & {})
+
+// Three-letter codes and names for the languages most libraries hold; any
+// other value groups by its first subtag
+const LANGUAGE_ALIASES: Record<string, string> = {
+  eng: "en",
+  english: "en",
+  anglais: "en",
+  fre: "fr",
+  fra: "fr",
+  french: "fr",
+  francais: "fr",
+  français: "fr",
+  spa: "es",
+  spanish: "es",
+  espanol: "es",
+  español: "es",
+  ger: "de",
+  deu: "de",
+  german: "de",
+  deutsch: "de",
+  ita: "it",
+  italian: "it",
+  italiano: "it",
+  dut: "nl",
+  nld: "nl",
+  dutch: "nl",
+  nederlands: "nl",
+  por: "pt",
+  portuguese: "pt",
+  jpn: "ja",
+  japanese: "ja",
+  chi: "zh",
+  zho: "zh",
+  chinese: "zh",
+  rus: "ru",
+  russian: "ru",
+}
+
+const NO_LANGUAGE = new Set(["und", "zxx", "mul", "mis"])
+
+const LANGUAGE_LABELS: Record<string, string> = {
+  en: "English",
+  fr: "French",
+  es: "Spanish",
+  de: "German",
+  it: "Italian",
+  nl: "Dutch",
+  pt: "Portuguese",
+  ja: "Japanese",
+  zh: "Chinese",
+  ru: "Russian",
+}
+
+export function languageGroup(language: string | null | undefined) {
+  const value = language?.trim().toLowerCase().replace(/_/g, "-")
+  if (!value) return null
+  const base = value.split("-")[0] ?? value
+  const group =
+    LANGUAGE_ALIASES[value] ??
+    LANGUAGE_ALIASES[base] ??
+    (/^[a-z]{2,3}$/.test(base) ? base : value)
+  return NO_LANGUAGE.has(group) ? null : group
+}
+
+export function languageLabel(group: string) {
+  if (group === "none") return "No language"
+  return LANGUAGE_LABELS[group] ?? group.toUpperCase()
+}
+
+/**
+ * The languages in a library, most books first, with books that have none
+ * last. Empty when every book is in the same language, since a filter would
+ * have nothing to choose between.
+ */
+export function libraryLanguages(
+  books: readonly BookWithRelations[],
+): string[] {
+  const counts = new Map<string, number>()
+  for (const book of books) {
+    const key = languageGroup(book.language) ?? "none"
+    counts.set(key, (counts.get(key) ?? 0) + 1)
+  }
+  if (counts.size < 2) return []
+  return [...counts.entries()]
+    .sort(([a, countA], [b, countB]) =>
+      a === "none" ? 1 : b === "none" ? -1 : countB - countA,
+    )
+    .map(([key]) => key)
+}
+
+export function hasLanguage(
+  book: BookWithRelations,
+  filter: BookLanguageFilter,
+): boolean {
+  if (filter === "all") return true
+  return (languageGroup(book.language) ?? "none") === filter
+}
+
 const STATUS_FOR_FILTER: Record<Exclude<BookFilter, "all">, string> = {
   reading: "Reading",
   "to-read": "To read",
@@ -402,12 +508,14 @@ export function filterBooks(
   format: BookFormatFilter = "all",
   audioKind: BookAudioKindFilter = "all",
   audioKinds?: AudiobookKindsByBook,
+  language: BookLanguageFilter = "all",
 ): readonly BookWithRelations[] {
   if (
     filter === "all" &&
     !downloadedOnly &&
     format === "all" &&
-    audioKind === "all"
+    audioKind === "all" &&
+    language === "all"
   )
     return books
   const status = filter === "all" ? null : STATUS_FOR_FILTER[filter]
@@ -416,7 +524,8 @@ export function filterBooks(
       (status === null || book.status?.name === status) &&
       (!downloadedOnly || isDownloaded(book)) &&
       hasFormat(book, format) &&
-      hasAudiobookKind(book, audioKind, audioKinds),
+      hasAudiobookKind(book, audioKind, audioKinds) &&
+      hasLanguage(book, language),
   )
 }
 

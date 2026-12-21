@@ -100,6 +100,14 @@ export const FACET_SECTION_REGISTRY = {
     opds: false,
     none: { field: "audiobookKind" },
   },
+  languages: {
+    slug: "languages",
+    labelBase: "Languages",
+    badge: false,
+    emptyValuesPermission: null,
+    opds: false,
+    none: { field: "languageGroup" },
+  },
   grades: {
     slug: null,
     labelBase: "Grades",

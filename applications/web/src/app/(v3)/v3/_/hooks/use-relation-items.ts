@@ -40,12 +40,12 @@ function distinctValueName(
   value: string,
   locale: string,
 ): string {
-  if (field !== "language") return value
+  if (field !== "language" && field !== "languageGroup") return value
   try {
     return (
       new Intl.DisplayNames([locale], {
         type: "language",
-        languageDisplay: "dialect",
+        languageDisplay: field === "language" ? "dialect" : "standard",
       }).of(value) ?? value
     )
   } catch {

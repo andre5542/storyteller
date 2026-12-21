@@ -27,6 +27,7 @@ type LibraryLabelKey =
   | "Status.plain"
   | "Formats.plain"
   | "AudiobookKinds.plain"
+  | "Languages.plain"
   | "Identifier.plain"
 
 type BuiltinMetaBase = {
@@ -151,6 +152,12 @@ const BUILTIN_META = {
     href: "/audio-kinds",
     labelNs: "LibraryPage",
     labelKey: "AudiobookKinds.plain",
+  },
+  languages: {
+    icon: icon.Language,
+    href: "/languages",
+    labelNs: "LibraryPage",
+    labelKey: "Languages.plain",
   },
   identifiers: {
     icon: icon.Link,

@@ -431,6 +431,11 @@ declare const messages: {
       "by": "By Audio Type",
       "none": "(not set)"
     },
+    "Languages": {
+      "plain": "Language",
+      "by": "By Language",
+      "none": "(not set)"
+    },
     "BookReports": {
       "title": "Book Reports",
       "by": "By Grade",
@@ -2337,6 +2342,7 @@ declare const messages: {
         "duration": "Duration",
         "fileSize": "File Size",
         "language": "Language",
+        "languageGroup": "Language",
         "alignmentConfidence": "Alignment Confidence",
         "alignmentGrade": "Alignment Grade",
         "alignmentPreviousGrade": "Previous Alignment Grade",
@@ -2409,6 +2415,7 @@ declare const messages: {
         "duration": "Dur.",
         "fileSize": "Size",
         "language": "Lang.",
+        "languageGroup": "Lang.",
         "alignmentConfidence": "Confidence",
         "alignmentGrade": "Grade",
         "alignmentPreviousGrade": "Prev. grade",

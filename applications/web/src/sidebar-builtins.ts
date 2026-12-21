@@ -22,6 +22,7 @@ export const SIDEBAR_BUILTINS = [
   { key: "statuses", group: "library" },
   { key: "formats", group: "library" },
   { key: "audio-kinds", group: "library" },
+  { key: "languages", group: "library" },
   { key: "identifiers", group: "library" },
 ] as const satisfies readonly SidebarBuiltin[]
 

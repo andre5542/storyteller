@@ -115,6 +115,10 @@ export const librarySections = {
     key: "audiobookKinds" as const,
     ...FACET_BOOKS.audiobookKinds,
   },
+  languages: {
+    key: "languages" as const,
+    ...FACET_BOOKS.languages,
+  },
   grades: {
     key: "grades" as const,
     ...FACET_BOOKS.grades,

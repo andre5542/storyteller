@@ -2,7 +2,7 @@ import assert from "node:assert"
 
 import { describe, it } from "vitest"
 
-import { normalizeLanguage } from "@/metadata/language"
+import { languageGroup, normalizeLanguage } from "@/metadata/language"
 
 describe("normalizeLanguage", () => {
   it("maps the provider spellings we actually see", () => {
@@ -37,5 +37,40 @@ describe("normalizeLanguage", () => {
     assert.strictEqual(normalizeLanguage("   "), null)
     assert.strictEqual(normalizeLanguage(null), null)
     assert.strictEqual(normalizeLanguage(undefined), null)
+  })
+})
+
+describe("languageGroup", () => {
+  it("drops region and script", () => {
+    assert.strictEqual(languageGroup("en-US"), "en")
+    assert.strictEqual(languageGroup("EN_gb"), "en")
+    assert.strictEqual(languageGroup("fr-CA"), "fr")
+    assert.strictEqual(languageGroup("zh-Hant"), "zh")
+  })
+
+  it("maps three-letter codes and names to the same group", () => {
+    assert.strictEqual(languageGroup("eng"), "en")
+    assert.strictEqual(languageGroup("English"), "en")
+    assert.strictEqual(languageGroup("fre"), "fr")
+    assert.strictEqual(languageGroup("fra"), "fr")
+    assert.strictEqual(languageGroup("French"), "fr")
+  })
+
+  it("recognises French names of languages", () => {
+    assert.strictEqual(languageGroup("Français"), "fr")
+    assert.strictEqual(languageGroup("francais"), "fr")
+    assert.strictEqual(languageGroup("Anglais"), "en")
+  })
+
+  it("treats blank and undetermined languages as none", () => {
+    assert.strictEqual(languageGroup(null), null)
+    assert.strictEqual(languageGroup(""), null)
+    assert.strictEqual(languageGroup("und"), null)
+    assert.strictEqual(languageGroup("UND"), null)
+    assert.strictEqual(languageGroup("mul"), null)
+  })
+
+  it("keeps an unrecognised value as its own lowercased group", () => {
+    assert.strictEqual(languageGroup("Klingon"), "klingon")
   })
 })

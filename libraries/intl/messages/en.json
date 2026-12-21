@@ -428,6 +428,11 @@
       "by": "By Audio Type",
       "none": "(not set)"
     },
+    "Languages": {
+      "plain": "Language",
+      "by": "By Language",
+      "none": "(not set)"
+    },
     "BookReports": {
       "title": "Book Reports",
       "by": "By Grade",
@@ -2334,6 +2339,7 @@
         "duration": "Duration",
         "fileSize": "File Size",
         "language": "Language",
+        "languageGroup": "Language",
         "alignmentConfidence": "Alignment Confidence",
         "alignmentGrade": "Alignment Grade",
         "alignmentPreviousGrade": "Previous Alignment Grade",
@@ -2406,6 +2412,7 @@
         "duration": "Dur.",
         "fileSize": "Size",
         "language": "Lang.",
+        "languageGroup": "Lang.",
         "alignmentConfidence": "Confidence",
         "alignmentGrade": "Grade",
         "alignmentPreviousGrade": "Prev. grade",
