@@ -13,7 +13,12 @@ export type LibraryCounts = Record<string, CountResult>
 const NAV_FACET_KEYS = ["books", ...BADGE_FACET_SECTIONS] as const
 
 export function useLibraryCounts(): LibraryCounts {
-  const { data, isLoading } = useGetLibraryCountsQuery()
+  // The sidebar stays mounted across pages, so without these the counts are
+  // only as fresh as the last book event this tab happened to receive.
+  const { data, isLoading } = useGetLibraryCountsQuery(undefined, {
+    refetchOnFocus: true,
+    refetchOnReconnect: true,
+  })
 
   const result: LibraryCounts = {}
 
