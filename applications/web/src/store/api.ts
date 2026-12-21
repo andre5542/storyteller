@@ -1327,6 +1327,23 @@ export const api = createApi({
         "UserShelves",
         "Sidebar",
       ],
+      // The sidebar shows these counts on every page and never unmounts, so
+      // its cache entry is never refetched by opening a page. It has to hear
+      // about added and removed books itself rather than rely on a book list
+      // having been opened first.
+      onCacheEntryAdded: async (
+        _arg,
+        /* eslint-disable-next-line @typescript-eslint/unbound-method */
+        { dispatch, cacheDataLoaded },
+      ) => {
+        try {
+          await cacheDataLoaded
+        } catch {
+          /* empty */
+        }
+
+        startBookMembershipBridge(dispatch)
+      },
     }),
     getBooksCount: build.query<number, ListBooksQueryArg>({
       query: (queryArg) => {
