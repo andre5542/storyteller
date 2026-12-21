@@ -377,6 +377,22 @@ export const serverApi = createApi({
         timeout: SYNC_REQUEST_TIMEOUT_MS,
       }),
     }),
+    // Fork servers only: one Markdown file about the reader and their
+    // library, to share with an AI assistant for book recommendations. A
+    // mutation so the file isn't kept in the store's cache.
+    getLlmExport: build.mutation<
+      string,
+      { serverUuid: UUID; timeZone: string }
+    >({
+      query: ({ serverUuid, timeZone }) => ({
+        url: "/export/llm",
+        apiVersion: "v3",
+        serverUuid,
+        params: { timeZone },
+        responseHandler: "text",
+        timeout: 60_000,
+      }),
+    }),
     getAnnotationChanges: build.query<
       { annotations: ServerAnnotation[]; cursor: string; more: boolean },
       { serverUuid: UUID; bookUuid: UUID; since: string; limit: number }
@@ -427,6 +443,7 @@ export const {
   useImportFromCatalogMutation,
   useListAnnotationsQuery,
   useGetStatsSummaryQuery,
+  useGetLlmExportMutation,
 } = serverApi
 
 export const COVER_SIZES = {

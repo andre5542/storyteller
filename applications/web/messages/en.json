@@ -1813,6 +1813,11 @@
     "daysLastUsed": "{count, plural, one {# day} other {# days}} · last {date}",
     "recentBooks": "Recent books",
     "syncLogLink": "See every position update devices sent (sync log)",
+    "llmExport": {
+      "title": "Book recommendations from an AI",
+      "explainer": "Download one file with what you're reading, have read and want to read, your ratings, highlights, reading time and every book in your library. Upload it to Claude, Gemini or ChatGPT and ask what to read next. It has no passwords or email addresses.",
+      "download": "Download for AI"
+    },
     "bookProgress": "{start} → {latest} · {count, plural, one {# day} other {# days}}",
     "formats": {
       "ebook": "Ebook",
