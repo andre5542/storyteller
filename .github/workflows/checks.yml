@@ -23,7 +23,9 @@ permissions:
 
 jobs:
   checks:
-    runs-on: ubuntu-latest
+    # Upstream's nodekit addon links against libxml2.so.2, which Ubuntu 24.04
+    # has and newer runner images replaced with libxml2.so.16.
+    runs-on: ubuntu-24.04
     timeout-minutes: 45
     steps:
       - uses: actions/checkout@v7
