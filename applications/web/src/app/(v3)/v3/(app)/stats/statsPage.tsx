@@ -3,6 +3,7 @@
 import { useMemo, useSyncExternalStore } from "react"
 
 import { SiteHeader } from "@v3/_/components/site-header"
+import { buttonVariants } from "@v3/_/components/ui/button"
 import {
   Card,
   CardContent,
@@ -160,6 +161,26 @@ export function StatsPage({
         <SiteHeader breadcrumbs={[{ label: t("title") }]} />
         <PageContent>
           <div className="flex flex-col gap-6 p-6">
+            <Card>
+              <CardContent className="flex flex-wrap items-center justify-between gap-4">
+                <div className="flex max-w-prose flex-col gap-1">
+                  <span className="text-sm font-semibold">
+                    {t("llmExport.title")}
+                  </span>
+                  <span className="text-muted-foreground text-sm">
+                    {t("llmExport.explainer")}
+                  </span>
+                </div>
+                <a
+                  className={buttonVariants({ variant: "outline" })}
+                  href={`/api/v3/export/llm?timeZone=${encodeURIComponent(timeZone ?? "UTC")}`}
+                  download
+                >
+                  {t("llmExport.download")}
+                </a>
+              </CardContent>
+            </Card>
+
             <SessionStatsSection
               sessions={sessions}
               titles={sessionTitles}

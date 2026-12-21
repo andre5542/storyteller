@@ -1,6 +1,9 @@
 import { skipToken } from "@reduxjs/toolkit/query"
+import * as FileSystem from "expo-file-system/legacy"
 import { useRouter } from "expo-router"
-import { ChevronDownIcon } from "lucide-react-native"
+import * as Sharing from "expo-sharing"
+import { ChevronDownIcon, ShareIcon } from "lucide-react-native"
+import { useState } from "react"
 import { RefreshControl, ScrollView, View } from "react-native"
 
 import { type StatsSummary } from "@storyteller/web/src/stats/sessionStats"
@@ -9,7 +12,10 @@ import { Button } from "@/components/ui/button"
 import { Icon } from "@/components/ui/icon"
 import { Text } from "@/components/ui/text"
 import { useListServersQuery } from "@/store/localApi"
-import { useGetStatsSummaryQuery } from "@/store/serverApi"
+import {
+  useGetLlmExportMutation,
+  useGetStatsSummaryQuery,
+} from "@/store/serverApi"
 
 // Fork addition: reading and listening time from every device (KOReader, the
 // X3, this app and the web), as the server adds it up
@@ -257,6 +263,30 @@ export default function StatsModal() {
     server ? { serverUuid: server.uuid, timeZone: phoneTimeZone() } : skipToken,
     { refetchOnMountOrArgChange: true },
   )
+  const [getLlmExport, { isLoading: isExporting }] = useGetLlmExportMutation()
+  const [exportError, setExportError] = useState(false)
+
+  // Shares the server's reading profile file, for example straight to the
+  // Claude or Gemini app, to ask for book recommendations
+  async function shareForAi() {
+    if (!server) return
+    setExportError(false)
+    try {
+      const markdown = await getLlmExport({
+        serverUuid: server.uuid,
+        timeZone: phoneTimeZone(),
+      }).unwrap()
+      const uri = `${FileSystem.cacheDirectory}storyteller-reading-profile.md`
+      await FileSystem.writeAsStringAsync(uri, markdown, { encoding: "utf8" })
+      await Sharing.shareAsync(uri, {
+        dialogTitle: "Share your reading profile",
+        mimeType: "text/markdown",
+        UTI: "net.daringfireball.markdown",
+      })
+    } catch {
+      setExportError(true)
+    }
+  }
 
   return (
     <View className="android:pt-safe h-full">
@@ -272,7 +302,27 @@ export default function StatsModal() {
           <Icon as={ChevronDownIcon} size={24} />
         </Button>
         <Text variant="h3">Reading stats</Text>
+        {server && data ? (
+          <Button
+            accessibilityLabel="Share a reading profile for AI book recommendations"
+            variant="ghost"
+            className="ml-auto"
+            disabled={isExporting}
+            onPress={() => {
+              void shareForAi()
+            }}
+          >
+            <Icon as={ShareIcon} size={16} />
+            <Text>{isExporting ? "Preparing…" : "Share for AI"}</Text>
+          </Button>
+        ) : null}
       </View>
+      {exportError ? (
+        <Text className="text-muted-foreground px-4 pt-2 text-sm">
+          Couldn&apos;t get the reading profile. This server may not have it
+          yet, or may be offline.
+        </Text>
+      ) : null}
       <ScrollView
         className="grow px-4 pt-3"
         refreshControl={

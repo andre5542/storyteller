@@ -137,6 +137,20 @@ encrypting saved passwords and API keys.
   swaps one in as the main audiobook, keeping one read-aloud per version.
   Merging two books that both have audio keeps the second as a version. Older
   apps, OPDS, e-readers and upstream Storyteller see only the main audiobook.
+- **Reading profile for AI recommendations** (Reading stats > **Download for
+  AI**, or `GET /api/v3/export/llm?timeZone=America/Toronto`): one Markdown file
+  to upload to Claude, Gemini or ChatGPT and ask for book recommendations. It
+  holds the signed-in user's own data: what they're reading, have read and want
+  to read, their ratings, scores and reviews, highlights and notes, reading and
+  listening time, and every book in their library (series, year, language,
+  formats including narrated or text-to-speech audio and read-along, tags,
+  collections, ratings from other sites and a short description). It leaves out
+  email addresses, file paths, device names and ids, tokens and server settings.
+  Markdown because assistants read it well and it costs far fewer tokens than
+  JSON; there's a short note at the top telling the assistant how to read it. A
+  sample built from test data is in
+  [docs/samples/reading-profile-sample.md](samples/reading-profile-sample.md).
+  The app's Reading stats screen shares the same file.
 - **Diagnostics download** in Settings > Logs: one small text file with the
   build, every device's position updates and the server log for the last 3 days
   (kept under 2 MiB), to attach to a message.
