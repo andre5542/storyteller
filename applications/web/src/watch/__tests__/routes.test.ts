@@ -172,7 +172,8 @@ describe("watch API", () => {
       interval: number
     }
     assert.match(started.code, /^[A-Z2-9]{4}-[A-Z2-9]{4}$/)
-    assert.strictEqual(started.url, "http://localhost/device")
+    // Storyteller swaps localhost for the machine's LAN address, so match the page only.
+    assert.match(started.url, /^http:\/\/[^/]+\/device$/)
 
     const poll = async () => {
       const auth = await getDeviceAuthorizationByDeviceCode(started.deviceCode)
