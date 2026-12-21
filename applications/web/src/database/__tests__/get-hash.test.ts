@@ -1,12 +1,12 @@
 import assert from "node:assert"
 import { createHash } from "node:crypto"
-import { mkdir, open, rm, writeFile } from "node:fs/promises"
+import { mkdir, open, rm, stat, writeFile } from "node:fs/promises"
 import { join } from "node:path"
 import { cwd } from "node:process"
 
 import { afterAll, beforeAll, describe, it } from "vitest"
 
-import { computeFileHash } from "@/assets/fs"
+import { computeFileHash, computeFileHashCached } from "@/assets/fs"
 
 const TEST_DIR = join(cwd(), "src", "__fixtures__", "__output__", "hash-tests")
 
@@ -112,5 +112,65 @@ describe("computeFileHash", () => {
       assert.ok(err.message.includes("ENOENT"))
       return true
     })
+  })
+})
+
+describe("computeFileHashCached", () => {
+  beforeAll(async () => {
+    await mkdir(TEST_DIR, { recursive: true })
+  })
+
+  afterAll(async () => {
+    await rm(TEST_DIR, { recursive: true, force: true })
+  })
+
+  it("reuses the hash while mtime and size are unchanged", async () => {
+    const testFile = join(TEST_DIR, "cached.txt")
+    await writeFile(testFile, "first")
+    const stats = await stat(testFile)
+
+    const first = await computeFileHashCached(testFile, stats)
+    assert.strictEqual(first, await computeFileHash(testFile))
+
+    // Same size, and the caller passes the same stats: no new read
+    await writeFile(testFile, "other")
+    assert.strictEqual(await computeFileHashCached(testFile, stats), first)
+  })
+
+  it("reads the file again when its mtime or size changes", async () => {
+    const testFile = join(TEST_DIR, "changed.txt")
+    await writeFile(testFile, "before")
+    const before = await stat(testFile)
+    const first = await computeFileHashCached(testFile, before)
+
+    await writeFile(testFile, "after, and longer")
+    const after = await stat(testFile)
+    const second = await computeFileHashCached(testFile, after)
+
+    assert.notStrictEqual(second, first)
+    assert.strictEqual(second, await computeFileHash(testFile))
+  })
+
+  it("shares one read between concurrent requests", async () => {
+    const testFile = join(TEST_DIR, "concurrent.txt")
+    await writeFile(testFile, "shared")
+    const stats = await stat(testFile)
+
+    const a = computeFileHashCached(testFile, stats)
+    const b = computeFileHashCached(testFile, stats)
+    assert.strictEqual(a, b)
+    assert.strictEqual(await a, await computeFileHash(testFile))
+  })
+
+  it("does not keep a failed read", async () => {
+    const missing = join(TEST_DIR, "missing.txt")
+    const stats = { mtimeMs: 1, size: 1 }
+    await assert.rejects(computeFileHashCached(missing, stats))
+
+    await writeFile(missing, "x")
+    assert.strictEqual(
+      await computeFileHashCached(missing, stats),
+      await computeFileHash(missing),
+    )
   })
 })

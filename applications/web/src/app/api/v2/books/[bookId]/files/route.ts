@@ -16,7 +16,7 @@ import { MediaType } from "@storyteller/media-types"
 import { getAudiobookVersionFilepath } from "@/assets/audiobookVersions"
 import { getAudiobookTracks } from "@/assets/audiobooks.ts"
 import { getExtractedCover } from "@/assets/covers"
-import { computeFileHash } from "@/assets/fs"
+import { computeFileHashCached } from "@/assets/fs"
 import { getAudiobookVersionReadaloudFilepath } from "@/assets/paths"
 import { withHasPermission } from "@/auth/auth"
 import { getAudiobookVersionReadaloud } from "@/database/audiobookVersions"
@@ -375,7 +375,7 @@ export const GET = withHasPermission<Params>("bookRead", {
     })
   }
 
-  const hash = await computeFileHash(filepath)
+  const hash = await computeFileHashCached(filepath, stats)
 
   // dont make this `using`, we want to dispose of it manually
   const owned = stack.move()
