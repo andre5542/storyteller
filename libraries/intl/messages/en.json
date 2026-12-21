@@ -1835,11 +1835,11 @@
       "longestStreak": "Longest streak",
       "days": "{count, plural, one {# day} other {# days}}",
       "todayCounts": "Today counts",
-      "todayNotYet": "Today needs {minutes} min",
+      "todayNotYet": "Today needs {minutes, number} min",
       "allTime": "{total} all time",
       "split": "{read} read · {listened} listened",
-      "minutes": "{minutes} min",
-      "hoursMinutes": "{hours} h {minutes} min",
+      "minutes": "{minutes, number} min",
+      "hoursMinutes": "{hours, number} h {minutes, number} min",
       "lastYear": "Last 12 months",
       "dayTitle": "{date}: {read} read, {listened} listened",
       "books": "Books",
@@ -1880,7 +1880,7 @@
     "empty": "Nothing yet. Highlights and bookmarks show up here once a device syncs them.",
     "noMatches": "Nothing matches these filters.",
     "bookmark": "Bookmark",
-    "bookmarkAt": "Bookmark at {percent}%",
+    "bookmarkAt": "Bookmark at {percent, number}%",
     "unanchored": "Not found in book",
     "unanchoredHint": "The server couldn't find this passage in the current book file, so other devices may not show it in place.",
     "delete": "Delete",
@@ -1889,7 +1889,7 @@
     "deleteFailed": "Couldn't delete it. Try again.",
     "previous": "Previous",
     "next": "Next",
-    "pageOf": "Page {page} of {pages}"
+    "pageOf": "Page {page, number} of {pages, number}"
   },
   "SyncLogPage": {
     "title": "Sync log",

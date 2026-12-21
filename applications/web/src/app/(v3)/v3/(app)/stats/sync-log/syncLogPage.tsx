@@ -3,13 +3,13 @@
 import { useRouter } from "next/navigation"
 import { useSyncExternalStore } from "react"
 
-import { SiteHeader } from "@v3/_/components/site-header"
-import { Badge } from "@v3/_/components/ui/badge"
+import { useTranslation } from "@storyteller/intl"
+import { Badge } from "@storyteller/web-ui/badge"
 import {
   PageContent,
   PageLayout,
   PageMain,
-} from "@v3/_/components/ui/page-layout"
+} from "@storyteller/web-ui/page-layout"
 import {
   Table,
   TableBody,
@@ -17,10 +17,11 @@ import {
   TableHead,
   TableHeader,
   TableRow,
-} from "@v3/_/components/ui/table"
+} from "@storyteller/web-ui/table"
+
+import { SiteHeader } from "@v3/_/components/site-header"
 import { V3Link } from "@v3/_/components/v3-link"
 import { useVersionBasePath } from "@v3/_/components/version-context"
-import { useTranslation } from "@v3/_/hooks/use-translation"
 
 import { cn } from "@/cn"
 import { type PositionUpdateLogEntry } from "@/database/positionUpdateLog"

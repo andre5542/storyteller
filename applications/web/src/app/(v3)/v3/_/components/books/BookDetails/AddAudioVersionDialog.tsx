@@ -2,11 +2,12 @@
 
 import { useState } from "react"
 
+import { useCommon } from "@storyteller/intl"
+import { Input } from "@storyteller/web-ui/input"
+import { Label } from "@storyteller/web-ui/label"
+
 import { UploadDialog } from "@v3/_/components/files/UploadDialog"
 import { type UppyFileType } from "@v3/_/components/files/useTusUpload"
-import { Input } from "@v3/_/components/ui/input"
-import { Label } from "@v3/_/components/ui/label"
-import { useCommon } from "@v3/_/hooks/use-translation"
 
 import { type AudiobookKind } from "@/database/audiobookVersions"
 import { type BookWithRelations } from "@/database/books"

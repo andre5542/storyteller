@@ -3,8 +3,8 @@
 import { useState } from "react"
 import { toast } from "sonner"
 
-import { Button } from "@v3/_/components/ui/button"
-import { Checkbox } from "@v3/_/components/ui/checkbox"
+import { Button } from "@storyteller/web-ui/button"
+import { Checkbox } from "@storyteller/web-ui/checkbox"
 import {
   Dialog,
   DialogContent,
@@ -12,7 +12,7 @@ import {
   DialogFooter,
   DialogHeader,
   DialogTitle,
-} from "@v3/_/components/ui/dialog"
+} from "@storyteller/web-ui/dialog"
 
 import { type AudiobookListEntry } from "@/database/audiobookVersions"
 import { type BookWithRelations } from "@/database/books"

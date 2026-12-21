@@ -23,7 +23,8 @@ export async function resolveAlignLocale(
     locale = await epub.getLanguage()
   }
 
-  if (!locale || locale.language === "und") {
+  // Newer ICU builds report no language at all for "und".
+  if (!locale?.language || locale.language === "und") {
     throw new Error("invalid_language")
   }
 

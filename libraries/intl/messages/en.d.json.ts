@@ -426,6 +426,11 @@ declare const messages: {
       "plain": "Format",
       "by": "By Format"
     },
+    "AudiobookKinds": {
+      "plain": "Audio Type",
+      "by": "By Audio Type",
+      "none": "(not set)"
+    },
     "BookReports": {
       "title": "Book Reports",
       "by": "By Grade",
@@ -1148,6 +1153,13 @@ declare const messages: {
             "channelEdgeDescription": "Every release, including alpha and experimental builds. Switching back to Stable or Beta will not downgrade you, you will need to manually install the latest stable or beta version.",
             "channelSaveFailed": "Could not save the update channel",
             "checkNow": "Check for Updates…"
+          },
+          "version": {
+            "title": "Server version",
+            "version": "Version",
+            "commit": "Commit",
+            "buildDate": "Built",
+            "unknown": "Not recorded"
           }
         }
       },
@@ -1371,6 +1383,7 @@ declare const messages: {
         "copied": "Copied {count, number} lines",
         "copyFailed": "Could not copy to the clipboard",
         "downloadLogs": "Download this day's log file",
+        "downloadDiagnostics": "Download diagnostics: warnings, errors and sync activity of the last 3 days, small enough to attach to a message",
         "lightPane": "Show logs on a light background",
         "darkPane": "Show logs on a dark background",
         "today": "Today",
@@ -1783,12 +1796,146 @@ declare const messages: {
       }
     }
   },
+  "ReadingStatsPage": {
+    "title": "Reading stats",
+    "positionsTitle": "Active days from positions",
+    "explainer": "Built from the reading positions your devices sync to Storyteller. Storyteller keeps at most one position per book every 5 minutes, so these stats show which days you read or listened, not exact reading time. Days follow this browser's time zone.",
+    "empty": "No reading history yet. Stats appear once a device syncs a reading position.",
+    "currentStreak": "Current streak (days)",
+    "longestStreak": "Longest streak (days)",
+    "activeDaysLast30": "Active days, last 30",
+    "totalActiveDays": "Active days, all time",
+    "booksFinished": "Books finished",
+    "lastYear": "Last 12 months",
+    "devices": "Devices",
+    "formatsTitle": "Formats",
+    "daysLastUsed": "{count, plural, one {# day} other {# days}} · last {date}",
+    "recentBooks": "Recent books",
+    "syncLogLink": "See every position update devices sent (sync log)",
+    "llmExport": {
+      "title": "Book recommendations from an AI",
+      "explainer": "Download one file with what you're reading, have read and want to read, your ratings, highlights, reading time and every book in your library. Upload it to Claude, Gemini or ChatGPT and ask what to read next. It has no passwords or email addresses.",
+      "download": "Download for AI"
+    },
+    "bookProgress": "{start} → {latest} · {count, plural, one {# day} other {# days}}",
+    "formats": {
+      "ebook": "Ebook",
+      "audiobook": "Audiobook",
+      "readaloud": "Readaloud",
+      "unknown": "Unknown"
+    },
+    "sessions": {
+      "title": "Reading and listening time",
+      "explainer": "Real time spent reading and listening, added up across every device that sends reading sessions. Listening counts in clock time, and read-along counts as listening. A minute with two devices open counts once. Days follow this browser's time zone.",
+      "empty": "No reading sessions yet. Time shows up here once a device starts sending sessions.",
+      "streakMinimumLabel": "A day counts toward the streak after",
+      "minutesUnit": "minutes",
+      "save": "Save",
+      "saveFailed": "Couldn't save. Try again.",
+      "today": "Today",
+      "thisWeek": "This week",
+      "currentStreak": "Current streak",
+      "longestStreak": "Longest streak",
+      "days": "{count, plural, one {# day} other {# days}}",
+      "todayCounts": "Today counts",
+      "todayNotYet": "Today needs {minutes, number} min",
+      "allTime": "{total} all time",
+      "split": "{read} read · {listened} listened",
+      "minutes": "{minutes, number} min",
+      "hoursMinutes": "{hours, number} h {minutes, number} min",
+      "lastYear": "Last 12 months",
+      "dayTitle": "{date}: {read} read, {listened} listened",
+      "books": "Books",
+      "bookDetail": "{read} read · {listened} listened · {count, plural, one {# session} other {# sessions}}, {average} average · {devices}",
+      "devices": "Devices",
+      "reading": "Reading",
+      "listening": "Listening"
+    }
+  },
+  "HighlightsPage": {
+    "title": "Highlights",
+    "explainer": "Highlights, notes and bookmarks from every device that syncs with this server, across all your books.",
+    "book": "Book",
+    "allBooks": "All books",
+    "kind": "Kind",
+    "allKinds": "Everything",
+    "sort": "Sort",
+    "sorts": {
+      "created": "Newest first",
+      "modified": "Recently changed",
+      "book": "By book"
+    },
+    "kinds": {
+      "highlight": "Highlight",
+      "note": "Note",
+      "bookmark": "Bookmark"
+    },
+    "kindsPlural": {
+      "highlight": "Highlights",
+      "note": "Notes",
+      "bookmark": "Bookmarks"
+    },
+    "search": "Search",
+    "searchPlaceholder": "Search text and notes",
+    "exportMarkdown": "Export Markdown",
+    "exportCsv": "Export CSV",
+    "count": "{count, plural, one {# item} other {# items}}",
+    "empty": "Nothing yet. Highlights and bookmarks show up here once a device syncs them.",
+    "noMatches": "Nothing matches these filters.",
+    "bookmark": "Bookmark",
+    "bookmarkAt": "Bookmark at {percent, number}%",
+    "unanchored": "Not found in book",
+    "unanchoredHint": "The server couldn't find this passage in the current book file, so other devices may not show it in place.",
+    "delete": "Delete",
+    "deleteTitle": "Delete this item?",
+    "deleteDescription": "It will be removed from every device the next time they sync.",
+    "deleteFailed": "Couldn't delete it. Try again.",
+    "previous": "Previous",
+    "next": "Next",
+    "pageOf": "Page {page, number} of {pages, number}"
+  },
+  "SyncLogPage": {
+    "title": "Sync log",
+    "statsTitle": "Reading stats",
+    "explainer": "Every reading position a device sent to this server, newest first, including ones the server rejected. Use it to see which device moved a book backward. Entries are kept for 180 days. Times follow this browser's time zone; hover a time to see the time the device claimed.",
+    "empty": "No position updates logged yet. Updates appear here once a device syncs a reading position.",
+    "book": "Book",
+    "allBooks": "All books",
+    "newest": "Back to newest",
+    "older": "Older entries",
+    "unknownDevice": "Unknown device",
+    "clientTime": "Device time: {time}",
+    "fromLocation": "Was: {location}",
+    "toLocation": "Sent: {location}",
+    "previouslyFrom": "was from {device}",
+    "columns": {
+      "received": "Received",
+      "book": "Book",
+      "device": "Device",
+      "change": "Position",
+      "result": "Result"
+    },
+    "outcome": {
+      "accepted": "Saved",
+      "unchanged": "Already saved",
+      "rejected": "Rejected",
+      "error": "Error"
+    },
+    "formats": {
+      "ebook": "Ebook",
+      "audiobook": "Audiobook",
+      "readaloud": "Readaloud"
+    }
+  },
   "AppSidebar": {
     "openNavigation": "Open navigation",
     "create": "Create new",
     "home": "Home",
     "books": "Books",
     "alignmentQuality": "Book Reports",
+    "readingStats": "Reading stats",
+    "syncLog": "Sync log",
+    "highlights": "Highlights",
     "allBooks": "All books",
     "collections": "Collections",
     "allCollections": "All collections",
@@ -2210,6 +2357,7 @@ declare const messages: {
         "creators": "Other Creators",
         "identifiers": "Identifiers",
         "format": "Format",
+        "audiobookKind": "Audio Type",
         "review": "My Review",
         "search": "Search (any field)",
         "narrators": "Narrators",
@@ -2227,6 +2375,10 @@ declare const messages: {
           "missing-readaloud": "Missing readaloud",
           "missing-files": "Missing files",
           "no-media": "No media"
+        },
+        "audiobookKind": {
+          "narrated": "Narrated",
+          "tts": "Text to speech"
         },
         "alignmentGrade": {
           "S": "S",

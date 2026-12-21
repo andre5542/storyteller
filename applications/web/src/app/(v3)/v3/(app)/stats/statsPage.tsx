@@ -2,21 +2,22 @@
 
 import { useMemo, useSyncExternalStore } from "react"
 
-import { SiteHeader } from "@v3/_/components/site-header"
-import { buttonVariants } from "@v3/_/components/ui/button"
+import { useTranslation } from "@storyteller/intl"
+import { buttonVariants } from "@storyteller/web-ui/button"
 import {
   Card,
   CardContent,
   CardHeader,
   CardTitle,
-} from "@v3/_/components/ui/card"
+} from "@storyteller/web-ui/card"
 import {
   PageContent,
   PageLayout,
   PageMain,
-} from "@v3/_/components/ui/page-layout"
+} from "@storyteller/web-ui/page-layout"
+
+import { SiteHeader } from "@v3/_/components/site-header"
 import { V3Link } from "@v3/_/components/v3-link"
-import { useTranslation } from "@v3/_/hooks/use-translation"
 
 import { cn } from "@/cn"
 import {

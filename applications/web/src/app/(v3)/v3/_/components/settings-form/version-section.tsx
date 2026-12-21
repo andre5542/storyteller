@@ -2,7 +2,7 @@
 
 import { useFormatter } from "next-intl"
 
-import { useTranslation } from "@v3/_/hooks/use-translation"
+import { useTranslation } from "@storyteller/intl"
 
 import { useGetServerDetailsQuery } from "@/store/api"
 

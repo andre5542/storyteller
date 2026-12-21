@@ -975,6 +975,13 @@ declare const messages: {
             "channelEdgeDescription": "Elke release, inclusief alpha- en experimentele builds.",
             "channelSaveFailed": "Kon het updatekanaal niet opslaan",
             "checkNow": "Zoeken naar updates…"
+          },
+          "version": {
+            "title": "Serverversie",
+            "version": "Versie",
+            "commit": "Commit",
+            "buildDate": "Gebouwd",
+            "unknown": "Niet vastgelegd"
           }
         }
       },
@@ -1171,6 +1178,7 @@ declare const messages: {
         "copied": "{count, number} regels gekopieerd",
         "copyFailed": "Kopiëren naar het klembord is mislukt",
         "downloadLogs": "Logbestand van deze dag downloaden",
+        "downloadDiagnostics": "Diagnose downloaden: waarschuwingen, fouten en synchronisatie van de laatste 3 dagen, klein genoeg om bij een bericht te voegen",
         "lightPane": "Logs op een lichte achtergrond tonen",
         "darkPane": "Logs op een donkere achtergrond tonen",
         "today": "Vandaag",
