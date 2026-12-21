@@ -15,6 +15,7 @@ import {
   FORMAT_VALUES,
   type FormatValue,
 } from "@/fields"
+import { languageGroup } from "@/metadata/language"
 import { type Role } from "@/metadata/marcRelators"
 import {
   type ShelfFilterOperator,
@@ -1054,6 +1055,37 @@ const audiobookKind: FieldSqlImpl = {
   },
 }
 
+/**
+ * Fork addition: the book's language without region or script, through the
+ * language_group SQL function (database/factory.ts), so "en-US", "eng" and
+ * "English" all match English.
+ */
+export const languageGroupExpr = sql<
+  string | null
+>`language_group(book.language)`
+
+const languageGroupField: FieldSqlImpl = {
+  isEmpty: (eb) => eb(languageGroupExpr, "is", null),
+  compare: (eb, operator, value) => {
+    // Values are group codes from the Language page or the quick filter;
+    // grouping them too lets a saved "en-US" or "French" match as well
+    const group = (v: unknown) =>
+      languageGroup(shelfValueText(v)) ?? shelfValueText(v)
+    const grouped = Array.isArray(value) ? value.map(group) : group(value)
+    const textOperator =
+      operator === "contains" ||
+      operator === "notContains" ||
+      operator === "startsWith" ||
+      operator === "endsWith"
+    return stringExprComparison(
+      eb,
+      languageGroupExpr,
+      operator,
+      textOperator ? value : grouped,
+    )
+  },
+}
+
 export function buildBookSearchExpression(
   eb: EB,
   term: string,
@@ -1128,6 +1160,7 @@ export const FIELD_SQL = {
   subtitle: stringColumn("book.subtitle"),
   description: stringColumn("book.description"),
   language: stringColumn("book.language"),
+  languageGroup: languageGroupField,
   alignedWith: stringColumn("book.alignedWith"),
   alignedByStorytellerVersion: stringColumn("book.alignedByStorytellerVersion"),
 

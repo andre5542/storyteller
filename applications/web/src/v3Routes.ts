@@ -23,6 +23,7 @@ export const V3_ROOTS = [
   "shelves",
   "formats",
   "audio-kinds",
+  "languages",
   "quality",
   "stats",
   "highlights",

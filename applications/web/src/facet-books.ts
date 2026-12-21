@@ -162,6 +162,15 @@ export const FACET_BOOKS = {
     }),
     noneFilter: sectionNoneFilter("audiobookKinds"),
   },
+  languages: {
+    toShelfFilter: (itemKey: string): ShelfFilterNode => ({
+      type: "condition",
+      field: "languageGroup",
+      operator: "is",
+      value: itemKey,
+    }),
+    noneFilter: sectionNoneFilter("languages"),
+  },
   grades: {
     toShelfFilter: (itemKey: string): ShelfFilterNode =>
       itemKey === ALL_KEY

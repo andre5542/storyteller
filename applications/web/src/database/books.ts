@@ -33,6 +33,7 @@ import type { UUID } from "@/uuid"
 import { buildAudiobookList } from "./audiobookVersions"
 import { db } from "./connection"
 import { type NewCreator } from "./creators"
+import { languageGroupExpr } from "./fieldSql"
 import {
   type ExtractedIdentifiers,
   type NewIdentifier,
@@ -1925,6 +1926,20 @@ export async function markFormatMissing(
 export async function getDistinctBookFieldValues(
   field: DistinctFacetField,
 ): Promise<string[]> {
+  if (field === "languageGroup") {
+    // Fork: computed, not a column. See languageGroupExpr.
+    const groups = await db
+      .selectFrom("book")
+      .select(languageGroupExpr.as("value"))
+      .distinct()
+      .where(languageGroupExpr, "is not", null)
+      .orderBy("value")
+      .execute()
+    return groups
+      .map((row) => row.value)
+      .filter((value): value is string => !!value)
+  }
+
   const rows = await db
     .selectFrom("book")
     .select(field)

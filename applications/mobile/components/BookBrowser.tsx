@@ -27,10 +27,13 @@ import {
   type BookAudioKindFilter,
   type BookFilter,
   type BookFormatFilter,
+  type BookLanguageFilter,
   type BookSort,
   bookIndexLetters,
   filterBooks,
+  languageLabel,
   letterOffsets,
+  libraryLanguages,
   sortBooks,
 } from "@/lib/library"
 import { usesSystemHeader } from "@/lib/nativeChrome"
@@ -160,6 +163,8 @@ export function BookBrowser({
   const [format, setFormat] = useState<BookFormatFilter>("all")
   const [audioKind, setAudioKind] = useState<BookAudioKindFilter>("all")
   const audioKinds = useAudiobookKinds(audioKind !== "all")
+  const [language, setLanguage] = useState<BookLanguageFilter>("all")
+  const languages = useMemo(() => libraryLanguages(books), [books])
 
   const shown = useMemo(
     () =>
@@ -171,10 +176,20 @@ export function BookBrowser({
           format,
           audioKind,
           audioKinds,
+          language,
         ),
         sort,
       ),
-    [books, filter, downloadedOnly, format, audioKind, audioKinds, sort],
+    [
+      books,
+      filter,
+      downloadedOnly,
+      format,
+      audioKind,
+      audioKinds,
+      language,
+      sort,
+    ],
   )
 
   const offsets = useMemo(() => {
@@ -198,7 +213,7 @@ export function BookBrowser({
   // A new order or filter starts from the top rather than mid-list
   useEffect(() => {
     void listRef.current?.scrollToOffset({ offset: 0, animated: false })
-  }, [sort, filter, downloadedOnly, format])
+  }, [sort, filter, downloadedOnly, format, language])
 
   const sortActions: MenuAction[] = sorts.map((option) => ({
     id: `sort-${option}`,
@@ -289,6 +304,16 @@ export function BookBrowser({
               selected={audioKind === option}
               onPress={() => {
                 setAudioKind(audioKind === option ? "all" : option)
+              }}
+            />
+          ))}
+          {languages.map((option) => (
+            <Chip
+              key={`language-${option}`}
+              label={languageLabel(option)}
+              selected={language === option}
+              onPress={() => {
+                setLanguage(language === option ? "all" : option)
               }}
             />
           ))}

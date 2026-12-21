@@ -8,12 +8,27 @@ import {
 
 import { env } from "@/env"
 import { logger } from "@/logging"
+import { languageGroup } from "@/metadata/language"
 
 import { BooleanPlugin } from "./plugins/booleanPlugin"
 import { DatePlugin } from "./plugins/datePlugin"
 import type { DB } from "./schema"
 
+/**
+ * Fork addition: SQL functions the queries rely on, registered on every
+ * connection the app or a test builds, so none can miss them.
+ *
+ * language_group(text) is the book's language without region or script
+ * ("en-US", "eng" and "English" are all "en"), for the Language filter.
+ */
+function registerSqlFunctions(sqlite: Database) {
+  sqlite.function("language_group", { deterministic: true }, (value: unknown) =>
+    languageGroup(typeof value === "string" ? value : null),
+  )
+}
+
 export function createKyselyDb(sqlite: Database): Kysely<DB> {
+  registerSqlFunctions(sqlite)
   return new Kysely<DB>({
     dialect: new SqliteDialect({ database: sqlite }),
     plugins: [

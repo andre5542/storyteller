@@ -23,7 +23,12 @@ import {
 import { type UUID } from "@/uuid"
 
 import { db } from "./connection"
-import { FIELD_SQL, audiobookKindPredicate, formatPredicate } from "./fieldSql"
+import {
+  FIELD_SQL,
+  audiobookKindPredicate,
+  formatPredicate,
+  languageGroupExpr,
+} from "./fieldSql"
 import { bookVisibleTo, buildFilterExpression } from "./shelfFilter"
 import { type Permission, type UserPermissionSet } from "./users"
 
@@ -587,6 +592,26 @@ async function audiobookKindFacets(userId: UUID): Promise<FacetValue[]> {
   }))
 }
 
+/**
+ * Fork addition: books by language, with regions and spellings grouped
+ * ("en-US", "eng" and "English" all count as "en"). Books with no language
+ * are counted by countSectionNone.
+ */
+async function languageFacets(userId: UUID): Promise<FacetValue[]> {
+  const rows = await visibleBooks(userId)
+    .where(languageGroupExpr, "is not", null)
+    .select((eb) => [
+      languageGroupExpr.as("key"),
+      eb.fn.count<number>("book.uuid").distinct().as("bookCount"),
+    ])
+    .groupBy(languageGroupExpr)
+    .execute()
+
+  return rows.flatMap((row) =>
+    row.key ? [{ key: row.key, name: row.key, bookCount: row.bookCount }] : [],
+  )
+}
+
 const latestGradeExpr = sql<string>`(
   select grade from alignment_report
   where book_uuid = book.uuid
@@ -671,6 +696,7 @@ const FACET_IMPL = {
   ratings: ratingFacets,
   formats: formatFacets,
   audiobookKinds: audiobookKindFacets,
+  languages: languageFacets,
   grades: gradeFacets,
   shelves: shelfFacets,
   identifiers: identifierFacets,

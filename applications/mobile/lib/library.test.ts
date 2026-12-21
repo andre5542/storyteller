@@ -6,6 +6,8 @@ import {
   audiobookKindsByBook,
   bookIndexLetters,
   filterBooks,
+  languageGroup,
+  libraryLanguages,
   groupBooks,
   indexLetter,
   letterOffsets,
@@ -434,6 +436,56 @@ describe("a library of 5,000 books", () => {
     assert.equal(
       groups.reduce((sum, g) => sum + g.books.length, 0),
       memberships,
+    )
+  })
+})
+
+describe("languages", () => {
+  test("groups every spelling of a language like the server does", () => {
+    for (const value of ["en", "en-US", "EN_gb", "eng", "English"]) {
+      assert.equal(languageGroup(value), "en", value)
+    }
+    for (const value of ["fr", "fr-CA", "fre", "fra", "French", "Français"]) {
+      assert.equal(languageGroup(value), "fr", value)
+    }
+    for (const value of [null, "", "  ", "und", "UND"]) {
+      assert.equal(languageGroup(value), null, String(value))
+    }
+    assert.equal(languageGroup("Klingon"), "klingon")
+  })
+
+  test("filters by language, with none for books without one", () => {
+    const books = [
+      makeBook({ title: "english", language: "en-US" }),
+      makeBook({ title: "anglais", language: "eng" }),
+      makeBook({ title: "french", language: "fr-CA" }),
+      makeBook({ title: "unknown", language: null }),
+    ]
+    const by = (language: string) =>
+      titles([
+        ...filterBooks(books, "all", false, "all", "all", undefined, language),
+      ])
+
+    assert.deepEqual(by("en"), ["english", "anglais"])
+    assert.deepEqual(by("fr"), ["french"])
+    assert.deepEqual(by("none"), ["unknown"])
+    assert.equal(by("all").length, 4)
+  })
+
+  test("offers languages most books first, none last, only when mixed", () => {
+    const books = [
+      makeBook({ title: "a", language: null }),
+      makeBook({ title: "b", language: "fr" }),
+      makeBook({ title: "c", language: "en" }),
+      makeBook({ title: "d", language: "en-GB" }),
+    ]
+    assert.deepEqual(libraryLanguages(books), ["en", "fr", "none"])
+    assert.deepEqual(
+      libraryLanguages([
+        makeBook({ title: "a", language: "en" }),
+        makeBook({ title: "b", language: "eng" }),
+      ]),
+      [],
     )
   })
 })
