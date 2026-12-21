@@ -263,7 +263,7 @@ class Test:
             "key DOWN", "key ENTER",
             "screen « Back \\| Download \\|.*Harbor Lights E2E 20",
             "key ENTER",
-            "screen Open the book now\\?.*Stay here.*Open 90",
+            "screen Open the book now\\?.*Stay [Hh]ere.*Open 90",
             "key DOWN", "key ENTER",
             # KOReader read further, so the open sync asks which position to keep.
             "sync-prompt 60",
