@@ -91,7 +91,8 @@ const COMMON_LOCALES = [
   "sr-Cyrl",
 ]
 
-const DISPLAY_LOCALES = ["en", "nl"]
+// French so names like "Français" or "Anglais" are recognised too
+const DISPLAY_LOCALES = ["en", "nl", "fr"]
 
 let reverseIndex: Map<string, string> | null = null
 
@@ -146,3 +147,37 @@ export function normalizeLanguage(
   reverseIndex ??= buildReverseIndex()
   return reverseIndex.get(indexKey(trimmed)) ?? trimmed
 }
+
+/**
+ * Codes that say a book has no particular language: undetermined, no
+ * linguistic content, multiple languages. They group as "not set".
+ */
+const NO_LANGUAGE = new Set(["und", "zxx", "mul", "mis"])
+
+/**
+ * Fork addition: the language a book is in, without region or script, for
+ * grouping and filtering. "en", "en-US", "eng", "EN_gb" and "English" all
+ * group as "en"; "fr", "fr-CA", "fre", "fra" and "Français" as "fr". A value
+ * that isn't a recognisable language groups as its own lowercased text, and
+ * a blank or undetermined one as null.
+ */
+export function languageGroup(value: string | null | undefined): string | null {
+  const normalized = normalizeLanguage(value)
+  if (!normalized) return null
+
+  let group: string | undefined
+  try {
+    // Undefined for "und" in some ICU versions
+    group = new Intl.Locale(normalized).language
+  } catch {
+    group = normalized.toLowerCase()
+  }
+
+  return !group || NO_LANGUAGE.has(group) ? null : group
+}
+
+/**
+ * Language groups to offer even before any book uses them, so the labels for
+ * a library's languages can be worked out up front.
+ */
+export const COMMON_LANGUAGE_GROUPS: readonly string[] = COMMON_LANGUAGES

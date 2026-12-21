@@ -34,7 +34,7 @@ export function makeBook(book: BookSpec): BookWithRelations {
   return {
     uuid: book.uuid ?? `book-${counter}`,
     title: book.title,
-    language: book.language ?? "en",
+    language: book.language === undefined ? "en" : book.language,
     createdAt: book.createdAt ?? "2026-01-01T00:00:00.000Z",
     authors: (book.authors ?? []).map((a) => ({
       uuid: a.uuid,
