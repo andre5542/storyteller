@@ -11,6 +11,11 @@ import { setupTestDb } from "@/__tests__/harness/testDb"
 import { GET, POST } from "@/app/api/watch/[...path]/route"
 import { getTrackInfo } from "@/audio"
 import { createSessionTokenForUserId, hashPassword } from "@/auth/auth"
+import {
+  approveDeviceAuthorization,
+  getDeviceAuthorizationByDeviceCode,
+  updateDeviceAuthorization,
+} from "@/database/deviceAuthorizations"
 import { createAdminUser, getUserByUsernameOrEmail } from "@/database/users"
 
 // Two short mp3 tracks, made with ffmpeg so the real transcode path runs.
@@ -154,6 +159,54 @@ describe("watch API", () => {
     assert.ok(body.user.token)
     const libraries = await get("libraries", { token: body.user.token })
     assert.strictEqual(libraries.status, 200)
+  })
+
+  it("signs in with a device code approved on another device", async () => {
+    using _ = (await setup()).ctx
+    const start = await post("device/start", {})
+    assert.strictEqual(start.status, 200)
+    const started = (await start.json()) as {
+      deviceCode: string
+      code: string
+      url: string
+      interval: number
+    }
+    assert.match(started.code, /^[A-Z2-9]{4}-[A-Z2-9]{4}$/)
+    // Storyteller swaps localhost for the machine's LAN address, so match the page only.
+    assert.match(started.url, /^http:\/\/[^/]+\/device$/)
+
+    const poll = async () => {
+      const auth = await getDeviceAuthorizationByDeviceCode(started.deviceCode)
+      assert.ok(auth)
+      // Skip the poll interval Storyteller enforces between two polls.
+      await updateDeviceAuthorization(auth.id, { lastPolledAt: null })
+      const response = await post("device/token", {
+        deviceCode: started.deviceCode,
+      })
+      assert.strictEqual(response.status, 200)
+      return { auth, body: (await response.json()) as Record<string, unknown> }
+    }
+
+    const pending = await poll()
+    assert.deepStrictEqual(pending.body, { status: "pending" })
+
+    const user = await getUserByUsernameOrEmail("reader")
+    assert.ok(user)
+    await approveDeviceAuthorization(pending.auth.id, user.id)
+    const approved = await poll()
+    assert.strictEqual(approved.body["status"], "approved")
+    const token = (approved.body["user"] as { token: string }).token
+    assert.strictEqual(
+      (await get("libraries", { token })).status,
+      200,
+      "the token from the device code works on the watch API",
+    )
+
+    // A code gives out one token only.
+    assert.deepStrictEqual((await poll()).body, { status: "expired" })
+    const unknown = await post("device/token", { deviceCode: "nope" })
+    assert.deepStrictEqual(await unknown.json(), { status: "expired" })
+    assert.strictEqual((await post("device/token", {})).status, 400)
   })
 
   it("refuses requests without a valid token", async () => {
