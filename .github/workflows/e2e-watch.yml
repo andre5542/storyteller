@@ -78,7 +78,8 @@ jobs:
           python3 -m pip install argon2-cffi
 
       - name: Run the test
-        run: python3 e2e/watch/run.py --image storyteller-e2e:local --out e2e-out
+        run:
+          python3 e2e/watch/run.py --image storyteller-e2e:local --out e2e-out
 
       - name: Summary
         if: always()
