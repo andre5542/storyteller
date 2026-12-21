@@ -162,6 +162,9 @@ def run(args) -> int:
         report.check("before approval the watch is told 'pending' with HTTP 200",
                      status == 200 and pending == {"status": "pending"}, f"{status} {pending}")
         server.approve_device(start["deviceCode"])
+        # The watch polls once per `interval`; a poll sooner than that is
+        # answered slow_down, which the watch API reports as "pending".
+        time.sleep(float(start.get("interval") or 5) + 0.5)
         status, approved = watch.post("device/token", {"deviceCode": start["deviceCode"]})
         token = (approved or {}).get("user", {}).get("token")
         report.check("after approval the watch gets a token", status == 200 and approved.get("status") == "approved"
