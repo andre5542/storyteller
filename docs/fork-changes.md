@@ -100,7 +100,7 @@ These need the fork's server image, `ghcr.io/andre5542/storyteller`. See
 
 The server follows upstream's `main` branch (the Storyteller 3 beta) and adds
 three tables to the database (the sync log and two for audio versions), plus its
-own migrations `130` to `132`. Upstream's Storyteller 3 image ignores them, so
+own migrations (`130` and up). Upstream's Storyteller 3 image ignores them, so
 you can switch between this image and upstream's both ways; on upstream, a book
 plays only its main audiobook. Don't switch to Storyteller 2.14 or older:
 Storyteller 3 changes the database in ways 2.14 can't read back, such as
@@ -132,6 +132,10 @@ encrypting saved passwords and API keys.
 - **No stale positions**: when a newer position can't be converted to another
   format, that format's old position is dropped instead of being served as
   current.
+- **Alignment reports from Storyteller 2 come back**: on the update from
+  Storyteller 2.x, upstream can fail to bring over the alignment reports of
+  books aligned before it, which leaves them without a grade. This server
+  imports them again from the report file in each book's folder, once, on start.
 - **Audio versions**: a book can hold several audiobooks. The web book page
   lists them, uploads another with **Add audio version**, and **Make main**
   swaps one in as the main audiobook, keeping one read-aloud per version.
