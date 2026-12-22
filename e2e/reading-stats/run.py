@@ -136,8 +136,8 @@ class StatsTest(annotation_run.Test):
             "sleep 2",
             "picture x3-sync-server-stats",
         ])
-        # Download the book, read four pages, close it: closing syncs, which
-        # sends the reading session.
+        # Download the book and read four pages: turning past the last one
+        # syncs, which sends the reading session.
         page_steps = []
         for _ in range(PAGES):
             page_steps += [f"sleep {PAGE_SECONDS}", "key RIGHT"]
@@ -153,16 +153,19 @@ class StatsTest(annotation_run.Test):
             "key DOWN", "key ENTER",
             "screen « Back \\| Download \\|.*Harbor Lights E2E 20",
             "key ENTER",
-            "screen Open the book now\\?.*Stay here.*Open 90",
+            "screen Open the book now\\?.*Stay [Hh]ere.*Open 90",
             "key DOWN", "key ENTER",
             # KOReader read further, so the open sync may ask which position to keep.
             "sync-prompt 60",
             "log Clippings sync finished 120",
             *page_steps,
+            # Turning past the last page opens End of Book, which syncs (and
+            # sends the session) a few seconds later; closing the book after
+            # that has nothing left to send.
+            "wait Clippings sync finished 120",
             "sleep 3",
             "picture x3-reading",
             "key BACK",
-            "wait Clippings sync finished 120",
             "sleep 3",
             "picture x3-after-sync",
         ])
@@ -174,7 +177,9 @@ class StatsTest(annotation_run.Test):
                           " / ".join(lines[-5:])[:600])
         found = self.wait_for_sessions("crossink", "server has the X3's reading session")
         if found:
-            self.check_session(found[-1], "X3", PAGES * PAGE_SECONDS - 25, PAGES * PAGE_SECONDS + 60)
+            # The fixture is three pages on the X3, so the last turn opens End
+            # of Book and the time spent there is not reading.
+            self.check_session(found[-1], "X3", (PAGES - 1) * PAGE_SECONDS - 25, PAGES * PAGE_SECONDS + 60)
 
     def app_read(self) -> None:
         s, app = self.server, self.app
@@ -211,7 +216,11 @@ class StatsTest(annotation_run.Test):
             self.check_session(found[-1], "app", PAGES * PAGE_SECONDS - 25, PAGES * PAGE_SECONDS + 180)
 
     def final(self) -> None:
-        summary = self.server.request("GET", "/api/v3/stats/summary?timeZone=America%2FToronto")
+        # Each device stamps its sessions with its own UTC offset, and every
+        # emulator here runs in UTC. Asking for "today" in another zone fails
+        # whenever the run straddles midnight between the two (7 pm to midnight
+        # in Toronto), so ask in the zone the devices read in.
+        summary = self.server.request("GET", "/api/v3/stats/summary?timeZone=UTC")
         (self.out / "server-summary.json").write_text(json.dumps(summary, indent=2))
         devices = [d.get("deviceName", "") for d in summary.get("devices", [])]
         print("   devices:", devices, flush=True)
@@ -251,7 +260,7 @@ class StatsTest(annotation_run.Test):
         with sync_playwright() as p:
             browser = p.chromium.launch(channel="chrome")
             try:
-                context = browser.new_context(viewport={"width": 1280, "height": 1000}, timezone_id="America/Toronto")
+                context = browser.new_context(viewport={"width": 1280, "height": 1000}, timezone_id="UTC")
                 context.add_init_script(
                     "localStorage.setItem('storyteller_dismissed_changelog_version', '9999.0.0')")
                 context.add_cookies([{"name": "st_token", "value": self.server.token, "url": base}])
