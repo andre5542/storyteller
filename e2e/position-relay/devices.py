@@ -147,6 +147,7 @@ class Reader(Device):
         self.doing = "turning pages"
         before = book.marks_in(sim.screen)
         for press in range(1, 4):
+            mark = len(sim.lines)
             sim.key("RIGHT")
             try:
                 sim.wait_for(lambda: book.marks_in(sim.screens[-1][1]) not in ([], before), 15, "the next page")
@@ -154,7 +155,8 @@ class Reader(Device):
             except self.x3.runner.StepFailure:
                 # A press can go to a message over the page. A reader would
                 # press again.
-                print(f"   press {press} did not turn the page", flush=True)
+                print(f"   press {press} did not turn the page; the X3 logged:", flush=True)
+                print("\n".join("   x3 log: " + line[:240] for line in sim.lines[mark:][:40]), flush=True)
                 if press == 3:
                     raise
         time.sleep(3)
