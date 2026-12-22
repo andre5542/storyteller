@@ -113,14 +113,22 @@ jobs:
         with:
           lfs: false
 
+      # Hashed from git, not with hashFiles(): the cache step works its key out
+      # again after the build, and by then these folders hold too many files.
+      - name: Work out what the app is built from
+        id: source
+        working-directory: .
+        run: |
+          hash=$(git ls-tree -r HEAD -- applications/mobile libraries yarn.lock \
+            .github/scripts .github/workflows/e2e-position-relay.yml |
+            sha256sum | cut -d' ' -f1)
+          echo "hash=$hash" >> "$GITHUB_OUTPUT"
+
       - uses: actions/cache@v6
         id: apk
         with:
           path: applications/mobile/android/app/build/outputs/apk/release/app-release.apk
-          key:
-            e2e-apk-${{ runner.os }}-${{ hashFiles('applications/mobile/**',
-            'libraries/**', 'yarn.lock', '.github/scripts/**',
-            '.github/workflows/e2e-position-relay.yml') }}
+          key: e2e-apk-${{ runner.os }}-${{ steps.source.outputs.hash }}
 
       - name: Free disk space
         if: steps.apk.outputs.cache-hit != 'true'
