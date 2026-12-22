@@ -132,6 +132,13 @@ encrypting saved passwords and API keys.
 - **No stale positions**: when a newer position can't be converted to another
   format, that format's old position is dropped instead of being served as
   current.
+- **Takes over when the transcription server is down**: with **Settings >
+  Processing > On another server**, a book fails when that server can't be
+  reached. Turn on **Take over when that server is down** and this server
+  transcribes it itself, on its processor. Off by default. It always uses the
+  small QuartzNet model (about 190 MB to download per language, the first time)
+  and never the 1.3 GB one, so a language without a small model still fails.
+  Tracks the other server had finished are kept when it ran the same model.
 - **Audio versions**: a book can hold several audiobooks. The web book page
   lists them, uploads another with **Add audio version**, and **Make main**
   swaps one in as the main audiobook, keeping one read-aloud per version.

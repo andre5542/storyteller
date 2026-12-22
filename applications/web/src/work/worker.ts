@@ -3,7 +3,12 @@ import { mkdir, readFile, rm } from "node:fs/promises"
 import { dirname } from "node:path"
 import type { MessagePort } from "node:worker_threads"
 
-import { ctcAlign, emissionsMatchAudio, emit, markup } from "@storyteller/align"
+import {
+  ctcAlign,
+  emissionsMatchAudio,
+  emitWithFallback,
+  markup,
+} from "@storyteller/align"
 import { Epub } from "@storyteller/epub"
 import { scratchPath } from "@storyteller/fs"
 import {
@@ -11,7 +16,10 @@ import {
   formatSingleReport,
   resolveCtcDevice,
 } from "@storyteller/ghost-story"
-import { isCtcModelVariant } from "@storyteller/ghost-story/constants"
+import {
+  type CtcEngine,
+  isCtcModelVariant,
+} from "@storyteller/ghost-story/constants"
 
 import { getExtractedCover } from "@/assets/covers"
 import {
@@ -112,6 +120,8 @@ export default async function processBook({
 
   let book = await getBookOrThrow(bookUuid)
   let alignmentSummary: AlignmentJobSummary | null = null
+  // Differs from the engine in the settings when the server was down
+  let transcribedWith: CtcEngine | null = null
 
   if (restart === "full") {
     await processTiming.timeAsync("delete_all_cache", async () => {
@@ -222,27 +232,31 @@ export default async function processBook({
             `${family} has no ${locale.language} model, using mms for ${bookRefForLog}`,
           )
         }
-        await processTiming.timeAsync("transcribe_chapters", () =>
-          emit(
-            // eslint-disable-next-line @typescript-eslint/no-non-null-assertion
-            book.audiobook!.filepath,
-            getEmissionsFilepath(book),
-            {
-              engine,
-              device,
-              model,
-              dtype: settings.ctcDtype,
-              batchSize: settings.ctcBatchSize,
-              language: locale,
-              serverUrl: settings.ctcServerUrl,
-              serverApiKey: settings.ctcServerApiKey,
-              onProgress,
-              logger,
-              signal,
-              excludePaths,
-            },
-          ),
+        const emitted = await processTiming.timeAsync(
+          "transcribe_chapters",
+          () =>
+            emitWithFallback(
+              // eslint-disable-next-line @typescript-eslint/no-non-null-assertion
+              book.audiobook!.filepath,
+              getEmissionsFilepath(book),
+              {
+                engine,
+                device,
+                model,
+                dtype: settings.ctcDtype,
+                batchSize: settings.ctcBatchSize,
+                language: locale,
+                serverUrl: settings.ctcServerUrl,
+                serverApiKey: settings.ctcServerApiKey,
+                fallbackToLocal: settings.ctcServerFallback,
+                onProgress,
+                logger,
+                signal,
+                excludePaths,
+              },
+            ),
         )
+        transcribedWith = emitted.engine
       }
 
       if (stage === "SYNC_CHAPTERS") {
@@ -329,7 +343,7 @@ export default async function processBook({
           book = await updateBook({
             alignedByStorytellerVersion: getCurrentVersion(),
             alignedAt: new Date().toISOString().replace(/\.\d+/, ""),
-            alignedWith: settings.ctcEngine ?? "ctc-local",
+            alignedWith: transcribedWith ?? settings.ctcEngine ?? "ctc-local",
           })
 
           const extractedCover = await getExtractedCover(book, "audiobook")

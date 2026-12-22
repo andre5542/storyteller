@@ -269,6 +269,21 @@ function CtcServerSettings() {
           <span className="text-destructive text-xs">{errorMessage}</span>
         )}
       </div>
+      <SettingsFormField
+        name="ctcServerFallback"
+        label={t("ctcServerFallback")}
+        description={t("ctcServerFallbackDescription")}
+        tip={t("ctcServerFallbackTip")}
+        render={(field, _fieldState, isLocked) => (
+          <Switch
+            checked={field.value ?? false}
+            onCheckedChange={(checked) => {
+              field.onChange(checked)
+            }}
+            disabled={isLocked}
+          />
+        )}
+      />
     </>
   )
 }

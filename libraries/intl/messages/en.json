@@ -1007,6 +1007,9 @@
             "ctcServerTest": "Test connection",
             "ctcServerConnected": "Connected, runs on {device}",
             "ctcServerUnreachable": "Could not reach the server",
+            "ctcServerFallback": "Take over when that server is down",
+            "ctcServerFallbackDescription": "Off, a book fails when the server can't be reached. On, this server transcribes it itself, which is slower.",
+            "ctcServerFallbackTip": "Uses the small QuartzNet model on this server's processor, whatever the model above. The first time, it downloads about 190 MB per language, and it needs a few hundred MB of free memory. Languages without a small model still fail. Books transcribed this way show ctc-local as their engine.",
             "ctcDevices": {
               "auto": "Auto",
               "cpu": "CPU",

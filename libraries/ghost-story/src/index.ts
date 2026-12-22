@@ -131,6 +131,7 @@ export {
   type RemoteEmitOptions,
   type RemoteRunOptions,
   emitRemote,
+  EmissionServerError,
   fetchEmissionCapabilities,
   hashFile,
   resolveRemoteCtcRun,

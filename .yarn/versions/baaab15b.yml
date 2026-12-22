@@ -1,0 +1,5 @@
+declined:
+  - "@storyteller/align"
+  - "@storyteller/ghost-story"
+  - "@storyteller/intl"
+  - "@storyteller/web"
