@@ -43,8 +43,8 @@ The run's summary starts with what went wrong, in words, for example:
 - **did not get through ...**: the device or its emulator stopped, so nothing is
   known about its position. Run it again before looking for a sync bug.
 
-Each step is judged from where the position really is when it starts, so one lost
-position does not make the later steps fail too. Pictures of every device's
+Each step is judged from where the position really is when it starts, so one
+lost position does not make the later steps fail too. Pictures of every device's
 first and last page are in `screens/` in the `e2e-position-relay` artifact, with
 all logs.
 

@@ -52,7 +52,8 @@ jobs:
           lfs: false
 
       - name: Test the test's own judgement
-        run: python3 -m unittest discover -v -s e2e/position-relay -p 'test_*.py'
+        run:
+          python3 -m unittest discover -v -s e2e/position-relay -p 'test_*.py'
 
   x3-simulator:
     runs-on: ubuntu-latest
@@ -72,7 +73,8 @@ jobs:
         id: program
         with:
           path: .pio/build/simulator/program
-          key: e2e-x3-simulator-${{ runner.os }}-${{ steps.crossink.outputs.sha }}
+          key:
+            e2e-x3-simulator-${{ runner.os }}-${{ steps.crossink.outputs.sha }}
 
       - uses: ./.github/actions/setup-platformio
         if: steps.program.outputs.cache-hit != 'true'
