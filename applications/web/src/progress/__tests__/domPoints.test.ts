@@ -8,6 +8,7 @@ import {
   Epub,
   MemoryAdapter,
   type Document,
+  getXhtmlBody,
   isElement,
   isText,
   parse,
@@ -374,6 +375,36 @@ describe("to a crengine xpointer", () => {
 
     expect(first?.fragment.toString()).toMatch(/DocFragment\[1\]/)
     expect(second?.fragment.toString()).toMatch(/DocFragment\[2\]/)
+  })
+
+  it.each([
+    ["after <body>", 0, "/p[1]/text()[1].0"],
+    ["between blocks", 2, "/p[2]/text()[1].0"],
+    ["before </body>", 4, "/p[2]/text()[1].3"],
+  ])("moves a point in the blank text %s to text", async (_, child, path) => {
+    using epub = await Epub.using(MemoryAdapter).from(ebook)
+    const chapter = doc("<body>\n<p>One</p>\n<p>Two</p>\n</body>")
+
+    const ref = await domPointReferenceToCrengineXPointerReference(epub, {
+      rootHref: CHAPTER_1,
+      doc: chapter,
+      domPoint: { node: getXhtmlBody(chapter).childNodes[child]!, offset: 0 },
+    })
+
+    expect(ref?.fragment.toString()).toContain(`/body[1]${path})`)
+  })
+
+  it("has no reference for a chapter without text", async () => {
+    using epub = await Epub.using(MemoryAdapter).from(ebook)
+    const chapter = doc(`<body>\n<div/>\n</body>`)
+
+    expect(
+      await domPointReferenceToCrengineXPointerReference(epub, {
+        rootHref: CHAPTER_1,
+        doc: chapter,
+        domPoint: { node: getXhtmlBody(chapter).childNodes[0]!, offset: 0 },
+      }),
+    ).toBeNull()
   })
 
   it("ignores a point in a spine item the book does not have", async () => {
