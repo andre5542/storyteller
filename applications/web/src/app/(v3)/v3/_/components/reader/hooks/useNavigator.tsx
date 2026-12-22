@@ -10,6 +10,7 @@ import { type BookWithRelations } from "@/database/books"
 import {
   getLocatorWithClosestPositionAsync,
   translateLocator,
+  withKnownPosition,
 } from "@/reader/BookService"
 import { isScrollingLayout, isVerticalPublication } from "@/reader/helpers"
 import { syncPosition } from "@/store/actions"
@@ -111,7 +112,7 @@ export const useNavigator = ({
       loadingGenerationRef.current = generation
 
       try {
-        let initialLocator = startingLocator
+        let initialLocator = withKnownPosition(startingLocator, positions)
 
         if (initialLocator && !initialLocator.locations.position) {
           initialLocator = await getLocatorWithClosestPositionAsync(
@@ -123,15 +124,6 @@ export const useNavigator = ({
         // absolute fallback, just go to the first position
         if (!initialLocator?.locations.position) {
           initialLocator = positions[0] ?? null
-        }
-
-        // if somehow the initial position is larger than the last position, set it to the last position
-        if (
-          initialLocator?.locations.position &&
-          initialLocator.locations.position >
-            (positions[positions.length - 1]?.locations.position ?? 0)
-        ) {
-          initialLocator = positions[positions.length - 1] ?? null
         }
 
         void navigatorRef.current?.destroy()

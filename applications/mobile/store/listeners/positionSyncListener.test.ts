@@ -29,6 +29,10 @@ const { fake, alert } = vi.hoisted(() => {
     statusPuts: [] as (string | null)[],
     serverRefusesNoStatus: false,
     cleanedStatuses: [] as string[],
+    databaseFailures: 0,
+    listeners: [] as {
+      effect: (action: unknown, listenerApi: unknown) => Promise<void>
+    }[],
   }
   const alert = vi.fn()
   return { fake, alert }
@@ -54,7 +58,11 @@ vi.mock("@/modules/readium", () => ({
     a.href === b.href &&
     a.locations?.totalProgression === b.locations?.totalProgression,
 }))
-vi.mock("./listenerMiddleware", () => ({ startAppListening: vi.fn() }))
+vi.mock("./listenerMiddleware", () => ({
+  startAppListening: (listener: (typeof fake.listeners)[number]) => {
+    fake.listeners.push(listener)
+  },
+}))
 vi.mock("@/database/books", () => ({
   getBook: async () => ({
     uuid: "book",
@@ -79,10 +87,16 @@ vi.mock("@/database/preferences", () => ({
 }))
 vi.mock("@/database/positions", () => ({
   getBookPosition: async () => fake.local,
-  getDownloadedPositions: async () =>
-    fake.local && fake.linked
+  getDownloadedPositions: async () => {
+    // Before the first migration has run, the table isn't there
+    if (fake.databaseFailures > 0) {
+      fake.databaseFailures--
+      throw new Error("no such table: position")
+    }
+    return fake.local && fake.linked
       ? [{ bookUuid: "book", serverUuid: "server", ...fake.local }]
-      : [],
+      : []
+  },
 }))
 vi.mock("@/store/selectors/bookshelfSelectors", () => ({
   getIsPlaying: () => false,
@@ -217,7 +231,35 @@ beforeEach(() => {
   fake.statusPuts = []
   fake.serverRefusesNoStatus = false
   fake.cleanedStatuses = []
+  fake.databaseFailures = 0
   alert.mockReset()
+})
+
+test("keeps syncing every few seconds after a failure at startup", async () => {
+  fake.databaseFailures = 1
+  fake.local = { locator: at(0.3), timestamp: 100 }
+  // The first listener in the file is the one that starts the loop
+  const { effect } = fake.listeners[0]!
+
+  let rounds = 0
+  const stopped = new Error("stopped")
+  const delay = async () => {
+    if (++rounds === 2) throw stopped
+  }
+  await effect(
+    { type: "start" },
+    {
+      dispatch,
+      unsubscribe: () => {},
+      fork: (task: (api: unknown) => Promise<void>) => ({
+        result: task({ delay }).catch((e: unknown) => {
+          assert.equal(e, stopped)
+        }),
+      }),
+    },
+  )
+
+  assert.equal(fake.server?.locator.locations.totalProgression, 0.3)
 })
 
 test("a status change is sent as the server's status", async () => {

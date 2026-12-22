@@ -98,6 +98,7 @@ function chapterXhtml(
   paragraphs: string[],
   idStyle: "blocks" | "sections" | "first-only",
   extraBlocks: string[] = [],
+  indented = false,
 ): string {
   const blocks =
     idStyle === "blocks"
@@ -115,11 +116,12 @@ function chapterXhtml(
   return [
     `<?xml version="1.0" encoding="UTF-8"?>`,
     `<html xmlns="${XHTML_NS}" xml:lang="en"><head><title>${title}</title></head>`,
-    `<body><h1 id="${id}-title">${title}</h1>`,
+    `<body>`,
+    `<h1 id="${id}-title">${title}</h1>`,
     ...blocks,
     ...extraBlocks,
     `</body></html>`,
-  ].join("")
+  ].join(indented ? "\n  " : "")
 }
 
 function smil(
@@ -149,6 +151,7 @@ export async function buildEpub(
     name = "book",
     idStyle = "blocks",
     extraIds = false,
+    indented = false,
   }: {
     overlays?: boolean
     /** Spread the clips out so the timeline has holes in it. */
@@ -156,6 +159,8 @@ export async function buildEpub(
     name?: string
     idStyle?: "blocks" | "sections" | "first-only"
     extraIds?: boolean
+    /** Each block on a line of its own, as most books have them. */
+    indented?: boolean
   } = {},
 ): Promise<string> {
   await mkdir(dir, { recursive: true })
@@ -191,6 +196,7 @@ export async function buildEpub(
               "<p>Some ways later still.</p>",
             ]
           : [],
+        indented,
       ),
     },
     {
@@ -205,6 +211,8 @@ export async function buildEpub(
         "Chapter Two",
         ["Later on, the crew slept."],
         idStyle,
+        [],
+        indented,
       ),
     },
   ]
