@@ -115,7 +115,10 @@ class Reader(Device):
     def __init__(self, out: Path, server: Server, crossink: Path, program: Path):
         super().__init__(out, server)
         self.x3 = X3(crossink=crossink, program=program, sd=out / "x3-sd", out=out, server_url=server.base,
-                     username=USERNAME, password=PASSWORD)
+                     username=USERNAME, password=PASSWORD,
+                     # The simulator does not report the text of a page drawn
+                     # in grays, so a page turn would look like nothing moved.
+                     settings={"textAntiAliasing": 0})
 
     # Steps for X3.run that need more than the regression runner's own.
     def use_server(self, sim) -> None:

@@ -123,6 +123,7 @@ class X3:
     username: str
     password: str
     session: int = 0
+    settings: dict = field(default_factory=dict)  # more reader settings
     runner: object = field(default=None, init=False)
 
     def __post_init__(self):
@@ -140,7 +141,7 @@ class X3:
             "serverType": 3, "autoSyncTriggers": 3, "syncClippings": True}))
         # A short press of Power starts a clipping (as clip-hold-line.scn),
         # and holding Confirm adds or removes a bookmark on the page.
-        runner.merge_settings(self.sd, {"shortPwrBtn": 21, "longPressMenuAction": 5})
+        runner.merge_settings(self.sd, {"shortPwrBtn": 21, "longPressMenuAction": 5, **self.settings})
         (state / "wifi.json").write_text(json.dumps({
             "lastConnectedSsid": "regression-wifi",
             "credentials": [{"ssid": "regression-wifi", "password_obf": ""}]}))
