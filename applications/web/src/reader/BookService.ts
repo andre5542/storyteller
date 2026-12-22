@@ -727,6 +727,29 @@ export function getLocatorWithClosestPosition<T extends Locator | null>(
 }
 
 /**
+ * `position` numbers a place in the list of the device that made the locator,
+ * and the app and an e-reader can count more of them than we do. When the
+ * number isn't in our list, find the place again by chapter and progression.
+ */
+export function withKnownPosition<T extends Locator | null>(
+  locator: T,
+  positions: Locator[],
+): T {
+  const last = positions[positions.length - 1]?.locations.position ?? 0
+  if (!locator?.locations.position || locator.locations.position <= last) {
+    return locator
+  }
+
+  const here = locator.copyWithLocations({ position: undefined }) as T
+  const closest = findClosestPosition(here, positions)
+  if (!closest) return here
+
+  return locator.copyWithLocations({
+    position: closest.locations.position,
+  }) as T
+}
+
+/**
  * DFS traversal of toc
  */
 export function traverseToc(

@@ -274,6 +274,50 @@ function Driver:runStep(step, done)
         return done({ path = step.path })
     elseif op == "dump" then
         return done({ items = self:listItems() })
+    elseif op == "page" then
+        -- The text on the page now, corner to corner, without selecting it.
+        local Screen = require("device").screen
+        local range = self:doc():getTextFromPositions({ x = 0, y = 0 },
+            { x = Screen:getWidth() - 1, y = Screen:getHeight() - 1 }, true)
+        return done({ text = range and range.text or "" })
+    elseif op == "answer" then
+        -- When the plugin asks which position to keep, press `button` on its
+        -- dialog. `asked` is false when it did not ask within `seconds`.
+        local sync = self:plugin().sync
+        local waited = 0
+        local function look()
+            local dialog = sync.conflict_dialog
+            if dialog then
+                for _, row in ipairs(dialog.buttons) do
+                    for _, button in ipairs(row) do
+                        if button.text == step.button then
+                            local title = dialog.title
+                            button.callback()
+                            UIManager:scheduleIn(1, function() done({ asked = true, title = title }) end)
+                            return
+                        end
+                    end
+                end
+                return fail("the sync dialog has no button " .. tostring(step.button))
+            end
+            waited = waited + 0.5
+            if waited >= (step.seconds or 20) then return done({ asked = false }) end
+            UIManager:scheduleIn(0.5, look)
+        end
+        return look()
+    elseif op == "pushed" then
+        -- Wait for the plugin's own auto sync to send the page turned to.
+        local sync = self:plugin().sync
+        local waited = 0
+        local function look()
+            if not sync:hasPendingProgress() then return done({ pushed = true, waited = waited }) end
+            waited = waited + 0.5
+            if waited >= (step.seconds or 40) then
+                return done({ pushed = false, asked = sync.conflict_dialog ~= nil })
+            end
+            UIManager:scheduleIn(0.5, look)
+        end
+        return look()
     elseif op == "turn" then
         -- One page forward, as a reader's tap or key would (reading stats).
         ui:handleEvent(Event:new("GotoViewRel", step.count or 1))

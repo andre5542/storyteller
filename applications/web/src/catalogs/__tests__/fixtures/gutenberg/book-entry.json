@@ -1,0 +1,15 @@
+{
+  "captured_at": "2026-12-22T08:59:16Z",
+  "user_agent": "Storyteller",
+  "url": "https://www.gutenberg.org/ebooks/1342.opds",
+  "hops": [],
+  "final_url": "https://www.gutenberg.org/ebooks/1342.opds",
+  "status": 200,
+  "content_type": "application/atom+xml; charset=UTF-8",
+  "www_authenticate": null,
+  "server": "gunicorn",
+  "content_length": "12477",
+  "content_range": null,
+  "truncated": false,
+  "body_bytes": 12477
+}

@@ -123,6 +123,7 @@ class X3:
     username: str
     password: str
     session: int = 0
+    settings: dict = field(default_factory=dict)  # more reader settings
     runner: object = field(default=None, init=False)
 
     def __post_init__(self):
@@ -140,13 +141,14 @@ class X3:
             "serverType": 3, "autoSyncTriggers": 3, "syncClippings": True}))
         # A short press of Power starts a clipping (as clip-hold-line.scn),
         # and holding Confirm adds or removes a bookmark on the page.
-        runner.merge_settings(self.sd, {"shortPwrBtn": 21, "longPressMenuAction": 5})
+        runner.merge_settings(self.sd, {"shortPwrBtn": 21, "longPressMenuAction": 5, **self.settings})
         (state / "wifi.json").write_text(json.dumps({
             "lastConnectedSsid": "regression-wifi",
             "credentials": [{"ssid": "regression-wifi", "password_obf": ""}]}))
 
-    def run(self, name: str, steps: list[str], online: bool = True, timeout: float = 400) -> None:
-        """One power-on of the reader: run `steps` (regression .scn step lines)."""
+    def run(self, name: str, steps: list, online: bool = True, timeout: float = 400) -> None:
+        """One power-on of the reader: run `steps` (regression .scn step lines,
+        or functions that take the running simulator)."""
         r = self.runner
         self.session += 1
         tag = f"x3-{self.session:02d}-{name}"
@@ -157,12 +159,12 @@ class X3:
         env = r.base_env(args, self.sd)
         if online:
             env["CROSSPOINT_SIM_WIFI_NETWORKS"] = "regression-wifi:-40:open"
-        numbered = [(i + 1, line) for i, line in enumerate(s for s in steps if s.strip())]
+        numbered = [(i + 1, line) for i, line in enumerate(s for s in steps if callable(s) or s.strip())]
         # `sync-prompt SECS` and `picture NAME` are ours, not the regression
         # runner's: they split the steps, and the runner runs each part.
-        parts: list[list[tuple[int, str]]] = [[]]
+        parts: list[list[tuple[int, object]]] = [[]]
         for number, line in numbered:
-            if line.startswith(("sync-prompt", "picture ")):
+            if callable(line) or line.startswith(("sync-prompt", "picture ")):
                 parts.append([(number, line)])
                 parts.append([])
             else:
@@ -172,6 +174,9 @@ class X3:
         sim = r.Simulator(self.program, out, env, out / "serial.log", args.loading_limit)
         try:
             for part in parts:
+                if part and callable(part[0][1]):
+                    part[0][1](sim)
+                    continue
                 if part and part[0][1].startswith("sync-prompt"):
                     self.answer_sync_prompt(sim, float(part[0][1].split()[1]))
                     continue
