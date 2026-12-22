@@ -22,13 +22,13 @@ import { ASSETS_DIR } from "@/directories"
 import { type UUID } from "@/uuid"
 import processBook from "@/work/worker"
 
-const emit = vi.hoisted(() =>
+const emitWithFallback = vi.hoisted(() =>
   vi.fn(() => Promise.reject(new Error("transcribing"))),
 )
 
 vi.mock("@storyteller/align", async (importOriginal) => ({
   ...(await importOriginal<typeof import("@storyteller/align")>()),
-  emit,
+  emitWithFallback,
   markup: vi.fn(() => Promise.reject(new Error("syncing"))),
 }))
 
@@ -119,12 +119,12 @@ afterEach(async () => {
 
 it("syncs with the cached emissions when the audio is unchanged", async () => {
   expect(await sync()).toBe("SYNC_CHAPTERS")
-  expect(emit).not.toHaveBeenCalled()
+  expect(emitWithFallback).not.toHaveBeenCalled()
 })
 
 it("transcribes again before syncing when the audio was replaced", async () => {
   await makeAudio(880)
 
   expect(await sync()).toBe("TRANSCRIBE_CHAPTERS")
-  expect(emit).toHaveBeenCalledOnce()
+  expect(emitWithFallback).toHaveBeenCalledOnce()
 })
