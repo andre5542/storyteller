@@ -74,13 +74,15 @@ afterEach(() => {
 
 const params = () => ({ params: Promise.resolve({ bookId }) })
 
-function download(query: string, headers: Record<string, string> = {}) {
-  return downloadFile(
+async function download(query: string, headers: Record<string, string> = {}) {
+  const response = await downloadFile(
     new NextRequest(`http://localhost/api/v2/books/${bookId}/files?${query}`, {
       headers,
     }),
     params(),
   )
+  assert.ok(response)
+  return response
 }
 
 async function bytesOf(response: Response) {
@@ -175,13 +177,16 @@ describe("downloading a read-aloud without its audio", () => {
 })
 
 describe("the position of a book that only has a read-aloud", () => {
-  const progress = (format: string) =>
-    getProgress(
+  const progress = async (format: string) => {
+    const response = await getProgress(
       new NextRequest(
         `http://localhost/api/v3/books/${bookId}/progress?format=${format}`,
       ),
       params(),
     )
+    assert.ok(response)
+    return response
+  }
 
   it("is not found for the ebook, and there for the read-aloud", async () => {
     // What the phone app saves while playing the read-aloud
