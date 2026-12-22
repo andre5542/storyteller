@@ -44,6 +44,8 @@ let books!: {
   audiobookOnly: BookWithRelations
   /** readaloud with extra ids in its text, which the overlay ignores */
   extraIds: BookWithRelations
+  /** ebook only, with line breaks between its blocks */
+  indented: BookWithRelations
 }
 
 const testDb = setupTestDb()
@@ -64,11 +66,17 @@ beforeAll(async () => {
     name: "extra-ids",
   })
 
+  const indentedPath = await buildEpub(join(dir, "indented"), {
+    indented: true,
+    name: "indented",
+  })
+
   books = {
     all: makeBook({ ebook: ebookPath, readaloud: readaloudPath, audiobook }),
     ebookOnly: makeBook({ ebook: ebookPath }),
     audiobookOnly: makeBook({ audiobook: AUDIOBOOK_DIR }),
     extraIds: makeBook({ readaloud: extraIdsPath }),
+    indented: makeBook({ ebook: indentedPath }),
   }
 })
 
@@ -214,6 +222,37 @@ describe("locatorToProgressionDocument", () => {
       `${CHAPTER_1}#char=27`,
     )
   })
+
+  // The start and the end of a chapter are in the line breaks around its
+  // blocks, which e-readers can't address. The whole position used to be lost,
+  // so an e-reader was told the book had none.
+  it.each([
+    ["start", 0, "/h1[1]/text()[1].0"],
+    ["end", 1, "/p[2]/text()[1].29"],
+  ])(
+    "keeps a position at the %s of a chapter",
+    async (_, progression, xpointer) => {
+      const result = await locatorToProgressionDocument(
+        books.indented,
+        {
+          title: "Chapter One",
+          href: CHAPTER_1,
+          type: "application/xhtml+xml",
+          locations: { progression },
+        },
+        TIMESTAMP,
+        DEVICE,
+      )
+
+      expect(result?.ebook?.references.map((ref) => ref.href)).toEqual(
+        expect.arrayContaining([
+          expect.stringContaining(`${CHAPTER_1}#char=`),
+          `#crengine(/body[1]/DocFragment[1]/body[1]${xpointer})`,
+          expect.stringContaining("#epubcfi("),
+        ]),
+      )
+    },
+  )
 
   it("falls back to the progression when the anchor is not in the book", async () => {
     const result = await locatorToProgressionDocument(
