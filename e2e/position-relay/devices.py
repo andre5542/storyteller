@@ -44,6 +44,9 @@ class Device:
     def visit(self, tag: str, turns: int = 0) -> Visit:
         raise NotImplementedError
 
+    def explain(self) -> None:
+        """Print what the device itself logged, after a failed check."""
+
     def keep_picture(self, path: Path, name: str) -> None:
         """A picture for the artifact, and a small one in the CI log."""
         try:
@@ -143,8 +146,17 @@ class Reader(Device):
     def turn(self, sim) -> None:
         self.doing = "turning pages"
         before = book.marks_in(sim.screen)
-        sim.key("RIGHT")
-        sim.wait_for(lambda: book.marks_in(sim.screens[-1][1]) not in ([], before), 60, "the next page")
+        for press in range(1, 4):
+            sim.key("RIGHT")
+            try:
+                sim.wait_for(lambda: book.marks_in(sim.screens[-1][1]) not in ([], before), 15, "the next page")
+                break
+            except self.x3.runner.StepFailure:
+                # A press can go to a message over the page. A reader would
+                # press again.
+                print(f"   press {press} did not turn the page", flush=True)
+                if press == 3:
+                    raise
         time.sleep(3)
         sim.settle()
 
@@ -272,6 +284,15 @@ class Phone(Device):
                                       {"waitForAnimationToEnd": {"timeout": 3000}}]}},
             {"tapOn": "Go back"},
             {"waitForAnimationToEnd": {"timeout": 5000}}])
+
+    def explain(self) -> None:
+        # The app logs to its own files. The test emulator's image allows root.
+        self.android.adb("root", check=False)
+        time.sleep(3)
+        log = self.android.adb("shell", f"cat /data/data/{self.android.package}/files/storyteller-*.log", check=False)
+        (self.out / f"app-own-log-{self.visits}.txt").write_text(log)
+        print("\n".join("   app log: " + line[:400] for line in log.splitlines()[-40:]), flush=True)
+        self.android.print_app_log(30)
 
     def visit(self, tag: str, turns: int = 0) -> Visit:
         if self.visits == 0:

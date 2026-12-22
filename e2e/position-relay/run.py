@@ -47,6 +47,7 @@ class Relay:
         self.server = Server(args.image, self.out / "server-data")
         self.verdict = Verdict()
         self.left_by = ""
+        self.logged = 0  # rows of the server's position log already read
 
     # -- the server's position ------------------------------------------------
     def place(self) -> Place | None:
@@ -89,6 +90,23 @@ class Relay:
                 return place
             time.sleep(2)
 
+    def print_position_log(self) -> list[str]:
+        """What each device sent since the last call and what the server did
+        with it, from its own log of position updates."""
+        with self.server.db() as conn:
+            rows = conn.execute("SELECT * FROM position_update_log ORDER BY received_at").fetchall()
+        lines = []
+        for r in rows[self.logged:]:
+            to = "?" if r["to_progression"] is None else f"{r['to_progression']:.1%}"
+            lines.append(f"{r['received_at']} {r['device_name']} ({r['api']}): {r['outcome']}"
+                         f"{' (' + r['reason'] + ')' if r['reason'] else ''}, {to} {r['to_location'] or ''}")
+        self.logged = len(rows)
+        with (self.out / "position-log.txt").open("a") as f:
+            f.writelines(line + "\n" for line in lines)
+        for line in lines or ["nothing"]:
+            print(f"   server got: {line}", flush=True)
+        return lines
+
     # -- the relay ------------------------------------------------------------
     def step(self, number: int, device, tag: str, **how) -> None:
         step = f"step {number}"
@@ -100,15 +118,19 @@ class Relay:
             visit = device.visit(f"{number}-{tag}", **how)
         except Exception as exc:  # noqa: BLE001 - the next device starts from the server's position
             traceback.print_exc()
+            self.print_position_log()
             self.verdict.broke(step, name, device.doing, exc)
             self.left_by = name
             return
         for when in ("opened", "closed"):
             print(f"   {when} on {[book.name_of(i) for i in getattr(visit, when)]}", flush=True)
         if before:
-            self.verdict.received(step, name, visit.opened, before.index, f"the {self.left_by}")
+            if not self.verdict.received(step, name, visit.opened, before.index, f"the {self.left_by}"):
+                device.explain()
         after = self.wait_for_place(visit.closed)
-        self.verdict.sent(step, name, visit.closed, after and after.index, before and before.index)
+        self.print_position_log()
+        if not self.verdict.sent(step, name, visit.closed, after and after.index, before and before.index):
+            device.explain()
         if after:
             print(f"   server: {book.name_of(after.index)} from {after.device} {after.modified}", flush=True)
             self.same_on_the_server(step, after)
