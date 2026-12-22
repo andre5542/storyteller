@@ -177,7 +177,9 @@ class StatsTest(annotation_run.Test):
                           " / ".join(lines[-5:])[:600])
         found = self.wait_for_sessions("crossink", "server has the X3's reading session")
         if found:
-            self.check_session(found[-1], "X3", PAGES * PAGE_SECONDS - 25, PAGES * PAGE_SECONDS + 60)
+            # The fixture is three pages on the X3, so the last turn opens End
+            # of Book and the time spent there is not reading.
+            self.check_session(found[-1], "X3", (PAGES - 1) * PAGE_SECONDS - 25, PAGES * PAGE_SECONDS + 60)
 
     def app_read(self) -> None:
         s, app = self.server, self.app
