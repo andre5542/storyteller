@@ -668,7 +668,15 @@ startAppListening({
       // eslint-disable-next-line no-constant-condition
       while (true) {
         if (AppState.currentState === "active") {
-          await requestPositionSync(listenerApi.dispatch)
+          try {
+            await requestPositionSync(listenerApi.dispatch)
+          } catch (e) {
+            // On a first start the database has no tables yet. Whatever goes
+            // wrong, try again in a moment: without this loop, nothing read
+            // here reaches the server until the app is started again.
+            logger.error("Position sync failed, trying again")
+            logger.error(e)
+          }
         }
 
         await forkApi.delay(3_000)
