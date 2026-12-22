@@ -110,6 +110,9 @@ const jsMigrations: Record<string, () => Promise<void>> = {
   "123_metadata_import.sql": (
     await import("./migrations/123_metadata_import.sql")
   ).default,
+  "136_restore_alignment_reports.sql": (
+    await import("./migrations/136_restore_alignment_reports.sql")
+  ).default,
 }
 
 async function isFirstStartup() {
