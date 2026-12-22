@@ -1,5 +1,5 @@
 import { createHash } from "node:crypto"
-import { createWriteStream } from "node:fs"
+import { createWriteStream, existsSync } from "node:fs"
 import { type FileHandle, mkdir, open } from "node:fs/promises"
 import { relative, dirname, extname, join } from "node:path"
 
@@ -18,6 +18,7 @@ import { getAudiobookTracks } from "@/assets/audiobooks.ts"
 import { getExtractedCover } from "@/assets/covers"
 import { computeFileHashCached } from "@/assets/fs"
 import { getAudiobookVersionReadaloudFilepath } from "@/assets/paths"
+import { getReadaloudWithoutAudio } from "@/assets/readaloudText"
 import { withHasPermission } from "@/auth/auth"
 import { getAudiobookVersionReadaloud } from "@/database/audiobookVersions"
 import {
@@ -196,7 +197,10 @@ async function getFilepath(
  *       HTTP Accept-Ranges headers. The optional audiobook query param picks
  *       one of the book's audio versions by uuid (see the book's audiobooks
  *       list); without it the main audiobook is sent. With format=readaloud
- *       it sends the read-aloud aligned to that version instead.
+ *       it sends the read-aloud aligned to that version instead. With
+ *       format=readaloud, audio=false sends the read-aloud without its
+ *       narration: the same text and pictures, in a file the size of an
+ *       ordinary ebook.
  */
 export const GET = withHasPermission<Params>("bookRead", {
   allowBasicAuth: true,
@@ -285,6 +289,16 @@ export const GET = withHasPermission<Params>("bookRead", {
       { status: 404 },
     )
   }
+
+  // Fork addition: the read-aloud's text and pictures, without the narration.
+  const withoutAudio = request.nextUrl.searchParams.get("audio") === "false"
+  if (withoutAudio && format === "audiobook") {
+    return Response.json(
+      { message: "An audiobook can't be downloaded without its audio" },
+      { status: 400 },
+    )
+  }
+
   const rpf =
     explicitlyAccepts(
       request.headers.get("Accept"),
@@ -315,6 +329,28 @@ export const GET = withHasPermission<Params>("bookRead", {
       { message: `Could not open ${format} for book with id ${bookId}` },
       { status: 404 },
     )
+  }
+
+  // A read-aloud file that has gone missing is left to open() below, which
+  // records it. An ebook has no narration to leave out.
+  if (withoutAudio && format === "readaloud" && existsSync(filepath)) {
+    try {
+      filepath = await getReadaloudWithoutAudio(
+        filepath,
+        version ? `${book.uuid}-${version.uuid}` : book.uuid,
+      )
+    } catch (e) {
+      logger.error({
+        msg: `Could not copy the read-aloud of ${bookId} without its audio`,
+        err: e,
+      })
+      return Response.json(
+        {
+          message: `Could not take the audio out of the read-aloud for book with id ${bookId}`,
+        },
+        { status: 500 },
+      )
+    }
   }
 
   await using stack = new AsyncDisposableStack()

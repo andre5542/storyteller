@@ -2467,6 +2467,7 @@ declare const messages: {
   },
   "Sharing": {
     "download": "Downloaden",
+    "downloadWithoutAudio": "Downloaden zonder audio",
     "formats": {
       "ebook": "E-book",
       "audiobook": "Luisterboek",

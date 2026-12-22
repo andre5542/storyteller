@@ -330,6 +330,20 @@ export const bookToPublication = (
       }),
     ]
 
+    // Fork addition: with no plain ebook to download, offer the read-aloud
+    // without its narration, which small readers can't play and may not have
+    // room for. It comes second: some readers only take the first link.
+    if (format === "readaloud" && !available.ebook) {
+      links.push(
+        new AcquisitionLink({
+          href: `/api/v2/books/${book.uuid}/files?format=readaloud&audio=false`,
+          rel: "acquisition",
+          type: MediaType.EPUB.mime,
+          title: "EPUB without audio",
+        }),
+      )
+    }
+
     const images = [
       new Link({
         href: getCoverUrl(book.uuid, {

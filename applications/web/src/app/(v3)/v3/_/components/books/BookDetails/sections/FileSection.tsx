@@ -49,7 +49,7 @@ import {
   useRemoveBookAssetMutation,
   useReplaceBookAssetMutation,
 } from "@/store/api"
-import { getDownloadUrl } from "@/store/urls"
+import { getDownloadUrl, getReadaloudWithoutAudioUrl } from "@/store/urls"
 import { audioDialogExtensions, epubDialogExtensions } from "@/uploadFileTypes"
 import { formatFileSize } from "@/utils/formatFileSize"
 
@@ -192,8 +192,9 @@ function FormatFileRow({
   const filepath = fmt.filepath ?? ""
   const available = !!filepath && !fmt.missing
   const canSendToKindle = canDownload && format === "ebook" && available
+  const canDownloadText = canDownload && format === "readaloud" && available
   const canReveal = isTauri && !!filepath
-  const hasMenu = canEdit || canSendToKindle || canReveal
+  const hasMenu = canEdit || canSendToKindle || canDownloadText || canReveal
 
   const FORMAT_LABELS: Record<Format, string> = {
     ebook: t.plain("fileInformation.ebook"),
@@ -296,9 +297,22 @@ function FormatFileRow({
                       </DropdownMenuGroup>
                     )}
 
-                    {canSendToKindle && (canEdit || canReveal) && (
-                      <DropdownMenuSeparator />
+                    {canDownloadText && (
+                      <DropdownMenuItem
+                        onClick={() => {
+                          window.location.href = getReadaloudWithoutAudioUrl(
+                            book.uuid,
+                          )
+                        }}
+                        className="whitespace-nowrap"
+                      >
+                        <icon.Download className="mr-2 h-4 w-4" />
+                        {tShare("downloadWithoutAudio")}
+                      </DropdownMenuItem>
                     )}
+
+                    {(canSendToKindle || canDownloadText) &&
+                      (canEdit || canReveal) && <DropdownMenuSeparator />}
 
                     {canEdit &&
                       (isTauri ? (

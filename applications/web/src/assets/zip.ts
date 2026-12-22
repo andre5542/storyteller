@@ -115,7 +115,10 @@ export function readEntries(zipfile: ZipReader): Promise<Entry[]> {
   })
 }
 
-function openEntryStream(zipfile: ZipReader, entry: Entry): Promise<Readable> {
+export function openEntryStream(
+  zipfile: ZipReader,
+  entry: Entry,
+): Promise<Readable> {
   return new Promise((resolvePromise, reject) => {
     zipfile.openReadStream(entry, (error, readable) => {
       if (error) {

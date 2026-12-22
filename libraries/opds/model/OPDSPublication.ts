@@ -21,11 +21,13 @@ export class AcquisitionLink extends Link {
     href: string
     rel: keyof typeof ACQUISITION_RELS
     type: string
+    title?: string
   }) {
     super({
       href: values.href,
       rels: new Set([ACQUISITION_RELS[values.rel]]),
       type: values.type,
+      ...(values.title ? { title: values.title } : {}),
     })
   }
 

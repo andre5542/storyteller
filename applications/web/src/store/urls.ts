@@ -9,6 +9,11 @@ export function getDownloadUrl(
   return `/api/v2/books/${bookUuid}/files?${searchParams.toString()}`
 }
 
+/** Fork addition: the read-aloud's text and pictures, without its narration */
+export function getReadaloudWithoutAudioUrl(bookUuid: string) {
+  return `${getDownloadUrl(bookUuid, "readaloud")}&audio=false`
+}
+
 export function getImageUrl(sha256: string, size?: number | null) {
   if (!size || !Number.isFinite(size) || size <= 0) {
     return `/api/v2/images/${sha256}`

@@ -3038,6 +3038,7 @@ declare const messages: {
   },
   "Sharing": {
     "download": "Download",
+    "downloadWithoutAudio": "Download without audio",
     "formats": {
       "ebook": "Ebook",
       "audiobook": "Audiobook",

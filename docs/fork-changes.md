@@ -129,6 +129,14 @@ encrypting saved passwords and API keys.
 - **Read-aloud progress 500 fixed**: asking for the ebook position of a book
   that only has a read-aloud EPUB returns 404 (no position) instead of a server
   error.
+- **Read-alouds without the audio**: a read-aloud can be downloaded as an
+  ordinary ebook of a few MB, with the same text, pictures and chapters but no
+  narration, for readers that can't play it or don't have the room. On the book
+  page it's **Download without audio** in the read-aloud's menu; for other
+  programs, `GET /api/v2/books/<id>/files?format=readaloud&audio=false`. OPDS
+  catalogs offer it as **EPUB without audio** when a book has no plain ebook.
+  Positions match the full read-aloud's: sync it as `format=readaloud`. Plain
+  Storyteller ignores `audio=false` and sends the whole file.
 - **No stale positions**: when a newer position can't be converted to another
   format, that format's old position is dropped instead of being served as
   current.
