@@ -28,6 +28,10 @@ class Android:
 
     def install(self, apk: Path) -> None:
         print("== Android: installing", apk.name, flush=True)
+        # On a slow runner the emulator's own home screen can hang, and its
+        # "Pixel Launcher isn't responding" box then covers the app. Crashes of
+        # the app itself still show: they are read from the crash log.
+        self.adb("shell", "settings", "put", "global", "hide_error_dialogs", "1")
         self.adb("install", "-r", "-g", str(apk), timeout=300)
 
     def open_link(self, url: str) -> None:

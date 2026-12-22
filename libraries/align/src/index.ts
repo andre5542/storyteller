@@ -14,6 +14,11 @@ export {
 } from "./process/audiobookFiles.ts"
 export { type EmitOptions, emit } from "./emit/emit.ts"
 export {
+  type EmitWithFallbackOptions,
+  type EmitWithFallbackResult,
+  emitWithFallback,
+} from "./emit/emitWithFallback.ts"
+export {
   type EmissionsMatchAudioOptions,
   emissionsMatchAudio,
 } from "./emit/identity.ts"

@@ -219,6 +219,7 @@ function settingsFormValues(settings: Settings) {
         : null,
     ctcServerUrl: settings.ctcServerUrl ?? "",
     ctcServerApiKey: settings.ctcServerApiKey ?? "",
+    ctcServerFallback: settings.ctcServerFallback ?? false,
     codec: settings.codec ?? "",
     bitrate: settings.bitrate ?? "",
     disablePasswordLogin: settings.disablePasswordLogin,

@@ -84,8 +84,8 @@ jobs:
           src/progress/__tests__/references.test.ts --exclude
           src/utils/__tests__/audioManifest.test.ts
 
-      # Left out: align, audiobooks and epub need LFS fixtures; ghost-story's
-      # emission-server tests fail on Node 24 (undici).
+      # Left out: most of align, audiobooks and epub need LFS fixtures;
+      # ghost-story's emission-server tests fail on Node 24 (undici).
       - name: Library tests
         run: |
           for suite in crengine-xpointer docs epubcfi fs mapping media-types nodekit opds uri-fragment; do
@@ -93,3 +93,6 @@ jobs:
             yarn "test:$suite"
             echo "::endgroup::"
           done
+          echo "::group::align (without LFS fixtures)"
+          yarn workspace @storyteller/align test emitWithFallback reuseServerEmissions
+          echo "::endgroup::"

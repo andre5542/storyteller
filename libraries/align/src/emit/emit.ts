@@ -52,6 +52,8 @@ export interface EmitOptions {
   serverApiKey?: string | null | undefined
   logger?: Logger | null | undefined
   excludePaths?: string[] | null | undefined
+  /** Keep what a ctc-server made with the same model, whatever its precision. */
+  reuseServerEmissions?: boolean | null | undefined
 }
 
 type PlannedTrack = {
@@ -146,10 +148,13 @@ export async function emit(
         cachedIdentity.engine === ("wav2vec-local" as string)
           ? "ctc-local"
           : cachedIdentity.engine
-      status =
+      const sameRun =
         cachedEngine === identity.engine &&
+        cachedIdentity.dtype === identity.dtype
+      status =
+        (sameRun ||
+          (options.reuseServerEmissions && cachedEngine === "ctc-server")) &&
         cachedIdentity.model === identity.model &&
-        cachedIdentity.dtype === identity.dtype &&
         cachedIdentity.chunkSeconds === identity.chunkSeconds &&
         cachedIdentity.startOffsetSeconds === identity.startOffsetSeconds &&
         cachedIdentity.endOffsetSeconds === identity.endOffsetSeconds &&
