@@ -366,7 +366,10 @@ class Web(Device):
         range.setStart(text, 0)
         range.setEnd(text, Math.min(4, text.length))
         const box = range.getBoundingClientRect()
-        if (box.width && box.left >= 0 && box.left < innerWidth && box.top >= 0 && box.top < innerHeight)
+        // By its middle: on a page's first line, the box of a letter starts a
+        // little above the page.
+        const middle = (box.top + box.bottom) / 2
+        if (box.width && box.left >= 0 && box.left < innerWidth && middle >= 0 && middle < innerHeight)
           found.push(p.textContent.slice(0, 4))
       }
       return found
