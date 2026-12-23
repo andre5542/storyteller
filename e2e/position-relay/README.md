@@ -15,11 +15,14 @@ Each one must open it where the one before it left:
 6. **X3**, 7. **app**, 8. **web reader** and 9. **Kindle** only open and close
    the book. The position must still be where step 5 left it.
 
-Then someone listens while a device has the same book open:
+Then someone listens on the phone while a device has the same book open:
 
-10. **Web reader** stays open while the phone listens on into chapter 4, then
-    turns a page. It must ask, go to the place that was heard, and leave that
-    place on the server.
+10. **X3** is open, and turned one page, when the listening goes on to the end
+    of chapter 2. Closing the book must ask, and leave that place on the server.
+11. **Web reader** is open when the listening goes on into chapter 4, then turns
+    a page. It must ask, go to the place that was heard, and leave that place on
+    the server.
+12. **Kindle** and 13. **X3** open the book where the listening stopped.
 
 The listening is not played: the test saves the position the app saves while it
 reads a paragraph out.
