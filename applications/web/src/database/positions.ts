@@ -45,9 +45,19 @@ export type Position = {
 }
 
 export class PositionConflictError extends Error {
-  constructor() {
-    super("Attempted to write a position older than the current one")
+  constructor(
+    message = "Attempted to write a position older than the current one",
+  ) {
+    super(message)
     this.name = "PositionConflictError"
+  }
+}
+
+/** Another device saved a position after the one this client last saw. */
+export class UnseenPositionError extends PositionConflictError {
+  constructor(readonly position: Position) {
+    super("Attempted to replace a position the client hasn't seen")
+    this.name = "UnseenPositionError"
   }
 }
 
@@ -57,6 +67,12 @@ export async function upsertPosition(
   locator: ReadiumLocator,
   timestamp: number,
   overwriteOnEqual = false,
+  /**
+   * Timestamp of the last position the client got from the server, `null` if
+   * it found none. A newer one is then left alone, however recent the
+   * incoming position is. `undefined` skips the check.
+   */
+  lastSeen?: number | null,
 ) {
   logger.debug("upsertPosition(...)")
   logger.debug("Incoming position")
@@ -94,6 +110,19 @@ export async function upsertPosition(
 
       logger.debug("No existing position, created new row")
     } else {
+      if (
+        lastSeen !== undefined &&
+        existing.timestamp > (lastSeen ?? 0) &&
+        !isDeepStrictEqual(existing.locator, locator)
+      ) {
+        logger.debug("Client hasn't seen the existing position, aborting")
+        throw new UnseenPositionError({
+          // oxlint-disable-next-line typescript/no-unnecessary-type-assertion -- see getPosition
+          locator: existing.locator as unknown as ReadiumLocator,
+          timestamp: existing.timestamp,
+        })
+      }
+
       if (existing.timestamp > timestamp) {
         logger.debug(
           "Existing position is newer than incoming position, aborting",

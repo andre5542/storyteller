@@ -254,6 +254,30 @@ describe("locatorToProgressionDocument", () => {
     },
   )
 
+  it("keeps an ebook's place when the locator also names an anchor", async () => {
+    // Without a readaloud there is nothing the anchor could be aligned to.
+    const locator = {
+      href: CHAPTER_2,
+      type: "application/xhtml+xml",
+      locations: { progression: 0.5, totalProgression: 0.75 },
+    }
+    const plain = await locatorToProgressionDocument(
+      books.ebookOnly,
+      locator,
+      TIMESTAMP,
+      DEVICE,
+    )
+    const withAnchor = await locatorToProgressionDocument(
+      books.ebookOnly,
+      { ...locator, locations: { ...locator.locations, fragments: ["s1"] } },
+      TIMESTAMP,
+      DEVICE,
+    )
+
+    expect(plain?.ebook?.references.length).toBeGreaterThan(0)
+    expect(withAnchor?.ebook).toEqual(plain?.ebook)
+  })
+
   it("falls back to the progression when the anchor is not in the book", async () => {
     const result = await locatorToProgressionDocument(
       books.all,

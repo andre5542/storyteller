@@ -15,6 +15,15 @@ Each one must open it where the one before it left:
 6. **X3**, 7. **app**, 8. **web reader** and 9. **Kindle** only open and close
    the book. The position must still be where step 5 left it.
 
+Then someone listens while a device has the same book open:
+
+10. **Web reader** stays open while the phone listens on into chapter 4, then
+    turns a page. It must ask, go to the place that was heard, and leave that
+    place on the server.
+
+The listening is not played: the test saves the position the app saves while it
+reads a paragraph out.
+
 After each step the server's position is checked too, in both of the forms it
 keeps: the one the X3 reads and the one the app, the web reader and the KOReader
 plugin read.

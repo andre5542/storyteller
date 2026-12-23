@@ -785,7 +785,14 @@ export const api = createApi({
     getPosition: build.query<Position, { uuid: UUID }>({
       query: ({ uuid }) => `/books/${uuid}/positions`,
     }),
-    updatePosition: build.mutation<void, { uuid: UUID; position: Position }>({
+    /** The server's position now, kept out of the cache books open from. */
+    checkPosition: build.mutation<Position, { uuid: UUID }>({
+      query: ({ uuid }) => ({ url: `/books/${uuid}/positions`, method: "GET" }),
+    }),
+    updatePosition: build.mutation<
+      void,
+      { uuid: UUID; position: Position & { lastSeen?: number | null } }
+    >({
       query: ({ uuid, position }) => ({
         url: `/books/${uuid}/positions`,
         method: "POST",

@@ -153,6 +153,17 @@ export const syncPosition = createAction(
   }),
 )
 
+/** The tab is back in front: another device may have moved meanwhile. */
+export const readerReturnedTo = createAction("readerReturnedTo")
+
+/** The answer to "Another device is at ...": go there, or stay here. */
+export const newerServerPositionAnswered = createAction(
+  "newerServerPositionAnswered",
+  (payload: { goThere: boolean }) => ({
+    payload,
+  }),
+)
+
 export const cycleDetailView = createAction("cycleDetailView")
 
 export const togglePlay = createAction("togglePlay")

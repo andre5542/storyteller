@@ -2882,6 +2882,12 @@ declare const messages: {
     }
   },
   "Reader": {
+    "newerPosition": {
+      "title": "Another device is at a newer place",
+      "description": "{title} was at {there} on another device, saved {savedAt}. Here you are at {here}. Which place do you want to keep?",
+      "go": "Go to {there}",
+      "stay": "Stay at {here}"
+    },
     "toolbar": {
       "tableOfContents": "Table of contents",
       "noTableOfContents": "No table of contents available",

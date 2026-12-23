@@ -7,6 +7,7 @@ import {
 } from "@reduxjs/toolkit"
 
 import type { BookWithRelations } from "@/database/books"
+import type { Position } from "@/database/positions"
 import { isSameLocator } from "@/reader/locators"
 import type { RootState } from "@/store/appState"
 import {
@@ -39,6 +40,13 @@ type ReadingSessionState = {
   lastPositionUpdate: number | null
   currentlyHighlightedFragment: string | null
   currentSyncTimeout: number | null
+  /**
+   * Timestamp of the server's position as this tab last knew it, null if it
+   * had none, undefined before the first look.
+   */
+  seenServerTimestamp: number | null | undefined
+  /** Saved by another device since; nothing is sent until it's answered. */
+  newerServerPosition: Position | null
   activeFrameUrl: string | null
 
   doubleClickTimeout: number | null
@@ -58,6 +66,8 @@ const initialState: ReadingSessionState = {
   lastPositionUpdate: null,
   currentlyHighlightedFragment: null,
   currentSyncTimeout: null,
+  seenServerTimestamp: undefined,
+  newerServerPosition: null,
   activeFrameUrl: null,
   doubleClickTimeout: null,
   sleepTimer: null,
@@ -83,6 +93,8 @@ export const readingSessionSlice = createSlice({
       state.isLoadingPublication = true
       state.error = null
       state.errorMessage = null
+      state.seenServerTimestamp = undefined
+      state.newerServerPosition = null
 
       const availableModes = getAvailableMode(action.payload.book)
 
@@ -152,8 +164,22 @@ export const readingSessionSlice = createSlice({
       state.lastPositionUpdate = action.payload.timestamp ?? Date.now()
     },
 
+    /** "Stay here": the current place counts as newly chosen. */
+    positionConfirmed: (state, action: PayloadAction<number>) => {
+      state.lastPositionUpdate = action.payload
+    },
+
     setCurrentSyncTimeout: (state, action: PayloadAction<number | null>) => {
       state.currentSyncTimeout = action.payload
+    },
+
+    serverPositionSeen: (state, action: PayloadAction<number | null>) => {
+      state.seenServerTimestamp = action.payload
+      state.newerServerPosition = null
+    },
+
+    newerServerPositionFound: (state, action: PayloadAction<Position>) => {
+      state.newerServerPosition = action.payload
     },
 
     // update currently highlighted fragment
@@ -184,6 +210,8 @@ export const readingSessionSlice = createSlice({
       state.currentLocator = null
       state.startLocator = null
       state.isLoadingPublication = false
+      state.seenServerTimestamp = undefined
+      state.newerServerPosition = null
     },
 
     reset: () => initialState,
@@ -220,6 +248,12 @@ export const selectIsLoadingPublication = (state: RootState) =>
 
 export const selectCurrentSyncTimeout = (state: RootState) =>
   state.readingSession.currentSyncTimeout ?? null
+
+export const selectSeenServerTimestamp = (state: RootState) =>
+  state.readingSession.seenServerTimestamp
+
+export const selectNewerServerPosition = (state: RootState) =>
+  state.readingSession.newerServerPosition
 
 export const selectActiveFrameUrl = (state: RootState) =>
   state.readingSession.activeFrameUrl ?? null
