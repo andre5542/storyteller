@@ -7,7 +7,10 @@ import {
   getDeviceAuthorizationByDeviceCode,
   isExpiredDeviceAuthorization,
 } from "@/database/deviceAuthorizations"
-import { getDeviceVerificationUrl } from "@/deviceAuthorization"
+import {
+  getDeviceVerificationUrl,
+  getRequestOrigin,
+} from "@/deviceAuthorization"
 
 export const dynamic = "force-dynamic"
 
@@ -31,7 +34,7 @@ export async function GET(
   ) {
     return new NextResponse(null, { status: 404 })
   }
-  const fallbackOrigin = request.headers.get("Origin") ?? request.nextUrl.origin
+  const fallbackOrigin = getRequestOrigin(request)
 
   const svg = await QRCode.toString(
     await getDeviceVerificationUrl({
