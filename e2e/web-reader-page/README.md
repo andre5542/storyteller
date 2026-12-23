@@ -1,0 +1,21 @@
+# The web reader opens on the right page
+
+`run.py` starts one Storyteller server (the Docker image built from this
+branch), saves a place in the relay's made-up book the way another device does,
+opens the book in Chrome and looks for that paragraph on screen. It does so for
+places on the first and on the second page of a chapter, saved in two ways:
+
+- **by its id**, as the app does while it reads out loud
+- **by how far**, the share of the chapter's text before it, as the e-readers do
+
+It is there because a chapter is shown before the reader's font size and margins
+reach it. Readium turned to the page at once and kept the page number when the
+layout changed, so the reader was left on the page before.
+
+```
+python3 e2e/web-reader-page/run.py --image storyteller-e2e:local --out e2e-out
+```
+
+It uses the book, the browser driver and the server of `../position-relay` and
+`../annotation-sync`, and needs Docker, Chrome and
+`pip install argon2-cffi pyyaml pillow playwright`.

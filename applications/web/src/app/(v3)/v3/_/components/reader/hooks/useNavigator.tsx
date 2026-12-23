@@ -13,6 +13,7 @@ import {
   withKnownPosition,
 } from "@/reader/BookService"
 import { isScrollingLayout, isVerticalPublication } from "@/reader/helpers"
+import { goToPlace } from "@/reader/landing"
 import { syncPosition } from "@/store/actions"
 import { useGetPositionQuery } from "@/store/api"
 import { useAppDispatch, useAppSelector } from "@/store/appState"
@@ -259,12 +260,13 @@ export const useNavigator = ({
         if (
           initialLocator &&
           (isVerticalPublication(publication) ||
-            getHtmlId(initialLocator.locations))
+            getHtmlId(initialLocator.locations) ||
+            initialLocator.locations.progression)
         ) {
-          await new Promise<void>((resolve) => {
-            navigator.go(initialLocator, false, () => {
-              resolve()
-            })
+          await goToPlace(navigator, initialLocator, {
+            animated: false,
+            paged: !isScrollingLayout(preferencesRef.current.layout),
+            laidOut: false,
           })
           if (isStale()) return
         }
