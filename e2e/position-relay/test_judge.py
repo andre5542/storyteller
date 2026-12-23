@@ -70,6 +70,21 @@ class Judge(unittest.TestCase):
         self.assertIn("app did not pass on its position when it closed the book, in step 3", v.problems[0])
         self.assertIn("the server still has K207", v.problems[0])
 
+    def test_a_newer_position_replaced_names_the_device(self):
+        v = Verdict()
+        heard = book.index_of(4, 14)
+        self.assertTrue(v.kept("step 10", "web reader", heard, heard + 1, "the X3"))
+        self.assertFalse(v.kept("step 10", "web reader", heard, book.index_of(1, 19), "the X3"))
+        self.assertIn("web reader replaced a newer position in step 10", v.problems[0])
+        self.assertIn("K414", v.problems[0])
+        self.assertFalse(v.kept("step 10", "web reader", heard, None, "the X3"))
+
+    def test_listening_saves_the_paragraph_it_reads(self):
+        locator = book.listening_locator("K414")
+        at = book.paragraph_at_progression(4, locator["locations"]["progression"])
+        self.assertEqual(at, book.index_of(4, 14))
+        self.assertIn('<p id="K414">K414', book.chapter_document(4))
+
     def test_nothing_checked_is_not_a_pass(self):
         self.assertFalse(Verdict().ok)
 

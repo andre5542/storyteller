@@ -30,6 +30,7 @@ from server import Server  # noqa: E402
 
 START = book.mark(2, 12)  # where the Kindle starts the relay
 BACK = book.mark(1, 18)  # where it goes back to, half-way
+HEARD_IN_THE_TAB = book.mark(4, 14)  # listened to while a web reader tab is open
 
 
 @dataclass
@@ -147,6 +148,22 @@ class Relay:
         self.verdict.add(Row(step, "server", "keeps one position for all devices", ok, detail, apart),
                          f"The server lost the position in {step}: it has two different ones, {detail}.")
 
+    def listen(self, name: str) -> None:
+        """Listen up to the paragraph `name` on the phone: saves the position
+        the app saves while it plays, without playing anything."""
+        self.server.request("POST", f"/api/v2/books/{self.server.book_uuid}/positions",
+                            {"locator": book.listening_locator(name), "timestamp": int(time.time() * 1000)})
+        print(f"   meanwhile, listened up to {name}", flush=True)
+
+    def left_open(self, number: int, device, tag: str, heard: str, **how) -> None:
+        """`device` has the book open while someone listens on the phone. It
+        must take the newer position and not put its own in its place."""
+        self.step(number, device, tag, meanwhile=lambda: self.listen(heard), **how)
+        step, name = f"step {number}", device.name
+        place, other = self.place(), self.app_place()
+        for what, at in (("the X3", place and place.index), ("the app, web and Kindle", other)):
+            self.verdict.kept(step, name, book.marks_in(heard)[0], at, what)
+
     def drift(self, start: Place | None) -> None:
         """After the Kindle went back, every device only opened and closed the
         book, so the position must still be there."""
@@ -182,6 +199,7 @@ class Relay:
             self.step(8, web, "web")
             self.step(9, kindle, "kindle")
             self.drift(start)
+            self.left_open(10, web, "web", HEARD_IN_THE_TAB, turns=1)
         except Exception as exc:  # noqa: BLE001 - goes in the report
             traceback.print_exc()
             self.verdict.broke("the setup", "test", "starting the server and the emulators", exc)

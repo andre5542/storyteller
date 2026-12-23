@@ -14,6 +14,7 @@ import shutil
 import subprocess
 import time
 import urllib.parse
+from collections.abc import Callable
 from dataclasses import dataclass, field
 from pathlib import Path
 
@@ -377,7 +378,10 @@ class Web(Device):
             last = now
         return last
 
-    def visit(self, tag: str, turns: int = 0) -> Visit:
+    def visit(self, tag: str, turns: int = 0, meanwhile: Callable[[], None] | None = None) -> Visit:
+        """`meanwhile` happens on another device while the book stays open
+        here. The next page turn must then ask which place to keep; this takes
+        the other device's."""
         from playwright.sync_api import sync_playwright
 
         self.visits += 1
@@ -396,11 +400,19 @@ class Web(Device):
                 opened = self.settled_page(tab)
                 self.picture(tab, f"{tag}-opened")
                 self.doing = "turning pages"
+                if meanwhile:
+                    meanwhile()
                 for _ in range(turns):
                     tab.keyboard.press("ArrowRight")
                     tab.wait_for_timeout(3500)
+                if meanwhile:
+                    self.doing = "asking which place to keep"
+                    go = tab.get_by_role("button", name=re.compile("^Go to "))
+                    go.wait_for(timeout=15000)
+                    self.picture(tab, f"{tag}-asks")
+                    go.click()
                 closed = opened
-                if turns:
+                if turns or meanwhile:
                     closed = self.settled_page(tab)
                     self.picture(tab, f"{tag}-closed")
                 self.doing = "closing the book"

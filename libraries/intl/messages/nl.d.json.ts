@@ -2306,6 +2306,12 @@ declare const messages: {
     "viewReport": "Synchronisatierapport bekijken"
   },
   "Reader": {
+    "newerPosition": {
+      "title": "Een ander apparaat staat op een nieuwere plek",
+      "description": "{title} stond op {there} op een ander apparaat, opgeslagen {savedAt}. Hier ben je op {here}. Welke plek wil je houden?",
+      "go": "Ga naar {there}",
+      "stay": "Blijf op {here}"
+    },
     "toolbar": {
       "tableOfContents": "Inhoudsopgave",
       "noTableOfContents": "Geen inhoudsopgave beschikbaar",

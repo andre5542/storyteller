@@ -98,6 +98,16 @@ class Verdict:
                         f"The {device} did not pass on its position when it closed the book, in {step}. It was on "
                         f"{page_name(page)}, and the server{why} has {place_name(place)}, {paragraphs(off)} away.")
 
+    def kept(self, step: str, device: str, heard: int, place: int | None, whom: str) -> bool:
+        """Is what was listened to while `device` had the book open still the
+        server's position?"""
+        off = None if place is None else place - heard
+        where = "no position" if place is None else place_name(place)
+        return self.add(Row(step, device, "keeps what you listened to meanwhile", off is not None and abs(off) <= SLACK,
+                            f"listened up to {place_name(heard)}; for {whom} the server has {where}", off),
+                        f"The {device} replaced a newer position in {step}. While it had the book open, someone "
+                        f"listened up to {place_name(heard)}, and for {whom} the server now has {where}.")
+
     def broke(self, step: str, device: str, doing: str, exc: BaseException) -> None:
         text = f"{type(exc).__name__}: {exc}"[:500]
         self.add(Row(step, device, f"gets through {doing}", False, text),

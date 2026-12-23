@@ -11,6 +11,7 @@ import {
 import {
   type Position,
   PositionConflictError,
+  UnseenPositionError,
   getPosition,
   upsertPosition,
 } from "@/database/positions"
@@ -38,6 +39,12 @@ type Params = Promise<{
  *       response to indicate that the position was not updated,
  *       and the client should attempt to get the current position
  *       from the server.
+ *
+ *       A client can also send `lastSeen`: the timestamp of the last
+ *       position it got from the server, or null if there was none. If
+ *       another device has saved a position since, this returns a 409 with
+ *       that `position` and changes nothing, so the client can ask which
+ *       one to keep.
  */
 export const POST = withHasPermission<Params>("bookRead")(async (
   request,
@@ -46,7 +53,9 @@ export const POST = withHasPermission<Params>("bookRead")(async (
   if (env.STORYTELLER_DEMO_MODE) {
     return new Response(null, { status: 403 })
   }
-  const body = (await request.json()) as Position
+  const body = (await request.json()) as Position & {
+    lastSeen?: number | null
+  }
   const { bookId } = await context.params
   let bookUuid: UUID
 
@@ -81,8 +90,29 @@ export const POST = withHasPermission<Params>("bookRead")(async (
   }
 
   try {
-    await upsertPosition(user.id, bookUuid, body.locator, body.timestamp)
+    await upsertPosition(
+      user.id,
+      bookUuid,
+      body.locator,
+      body.timestamp,
+      false,
+      body.lastSeen,
+    )
   } catch (e) {
+    if (e instanceof UnseenPositionError) {
+      await logPositionUpdate({
+        ...logEntry,
+        outcome: "rejected",
+        reason: "Another device moved since this one last looked",
+      })
+      return Response.json(
+        {
+          message: "Another device saved a newer position",
+          position: e.position,
+        },
+        { status: 409 },
+      )
+    }
     if (e instanceof PositionConflictError) {
       await logPositionUpdate({
         ...logEntry,

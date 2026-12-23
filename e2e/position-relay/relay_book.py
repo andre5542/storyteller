@@ -57,8 +57,10 @@ def paragraph_text(chapter: int, paragraph: int) -> str:
 
 
 def chapter_document(chapter: int) -> str:
-    return chapter_xhtml(CHAPTER_TITLES[chapter - 1],
+    text = chapter_xhtml(CHAPTER_TITLES[chapter - 1],
                          [paragraph_text(chapter, p) for p in range(1, PARAGRAPHS + 1)])
+    # Listening saves the id of what is being read out.
+    return re.sub(r"<p>(K\d+)", r'<p id="\1">\1', text)
 
 
 def marks_in(text: str) -> list[int]:
@@ -101,6 +103,18 @@ def paragraph_at_char(chapter: int, char: int) -> int:
 def paragraph_at_progression(chapter: int, progression: float) -> int:
     """The same, from how far through the chapter a position says it is."""
     return paragraph_at_char(chapter, int(progression * OFFSETS[chapter][1]))
+
+
+def listening_locator(name: str) -> dict:
+    """The position the app saves while it reads the paragraph `name` out."""
+    chapter, paragraph = int(name[1]), int(name[2:])
+    starts, length = OFFSETS[chapter]
+    before = sum(OFFSETS[c][1] for c in range(1, chapter))
+    whole = sum(size for _, size in OFFSETS.values())
+    char = starts[paragraph - 1]
+    return {"href": f"OEBPS/ch{chapter}.xhtml", "type": "application/xhtml+xml",
+            "locations": {"fragments": [name], "progression": char / length,
+                          "totalProgression": (before + char) / whole}}
 
 
 def make_book(path: Path) -> Path:

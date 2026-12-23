@@ -46,6 +46,10 @@ Modeled on KOReader's progress sync.
   as they scroll into view, instead of one huge response and a download of every
   cover. Older servers that ignore paging still work.
 
+- **The web reader asks too**: when another device saved a newer place in the
+  open book, the web reader asks which one to keep, on coming back to the tab or
+  at the next page turn, instead of replacing it.
+
 ## Other app changes
 
 - **Android Auto chapter names and covers**: queue entries are named after the

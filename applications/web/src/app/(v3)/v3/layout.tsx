@@ -12,6 +12,7 @@ import {
   TooltipProvider,
 } from "@storyteller/web-ui/tooltip"
 
+import { NewerPositionDialog } from "@v3/_/components/reader/NewerPositionDialog"
 import { PiPProvider } from "@v3/_/components/reader/PipProvider"
 import { ReaderAudioProvider } from "@v3/_/components/reader/ReaderAudioProvider"
 import { TauriTitlebarSync } from "@v3/_/components/tauri-titlebar-sync"
@@ -148,6 +149,7 @@ export default async function RootLayout({
                           <DocumentTitleProvider template={titleTemplate}>
                             {children}
                           </DocumentTitleProvider>
+                          <NewerPositionDialog />
                           <Toaster />
                           <TauriTitlebarSync />
                         </NuqsAdapter>
