@@ -25,7 +25,9 @@ Then someone listens on the phone while a device has the same book open:
 12. **Kindle** and 13. **X3** open the book where the listening stopped.
 
 The listening is not played: the test saves the position the app saves while it
-reads a paragraph out.
+reads a paragraph out. The made-up book has no audio, so turning a place in a
+recording into a place in the text is not covered here but in
+`applications/web/src/progress/__tests__`.
 
 After each step the server's position is checked too, in both of the forms it
 keeps: the one the X3 reads and the one the app, the web reader and the KOReader
