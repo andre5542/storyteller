@@ -1,0 +1,16 @@
+name: Debug web page
+on:
+  push:
+    branches: ["debug/**"]
+permissions:
+  contents: read
+jobs:
+  probe:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          lfs: false
+      - run: python3 -m pip install argon2-cffi pillow playwright
+      - run: python3 e2e/web-page/probe.py ghcr.io/andre5542/storyteller:latest out
