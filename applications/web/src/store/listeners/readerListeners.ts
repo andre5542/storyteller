@@ -13,6 +13,7 @@ import {
   isScrollingLayout,
   scrollToLocator,
 } from "@/reader/helpers"
+import { goToPlace, readerMovedOn } from "@/reader/landing"
 import { isSameLocator } from "@/reader/locators"
 import { readerPlayer } from "@/services/AudioPlayerService"
 import {
@@ -104,33 +105,33 @@ function navigateToLocator(locator: Locator, listenerApi: ListenerApi) {
   }
   const isDifferentChapter = locator.href !== nav.currentLocator.href
 
-  return new Promise((resolve, reject) => {
-    nav.go(locator, isDifferentChapter, (success) => {
-      if (!success) {
-        console.error("Failed to navigate to locator")
-        resolve(false)
-        return
+  return goToPlace(nav, locator, {
+    animated: isDifferentChapter,
+    paged: !isScrolling,
+    laidOut: !isDifferentChapter,
+  }).then((success) => {
+    if (!success) {
+      console.error("Failed to navigate to locator")
+      return false
+    }
+
+    try {
+      // after navigation completes, scroll to the element if in scrolling mode
+      if (isScrolling && locator.locations.fragments[0]) {
+        scrollToLocator(locator, scrollSettings)
       }
 
-      try {
-        // after navigation completes, scroll to the element if in scrolling mode
-        if (isScrolling && locator.locations.fragments[0]) {
-          scrollToLocator(locator, scrollSettings)
-        }
-
-        resolve(true)
-      } catch (e) {
-        if (
-          e instanceof Error &&
-          e.message.includes("Trying to show frame when it doesn't exist")
-        ) {
-          console.warn("Error navigating to locator", e)
-          resolve(false)
-          return
-        }
-        reject(e as Error) // oxlint-disable-line typescript/no-unnecessary-type-assertion
+      return true
+    } catch (e) {
+      if (
+        e instanceof Error &&
+        e.message.includes("Trying to show frame when it doesn't exist")
+      ) {
+        console.warn("Error navigating to locator", e)
+        return false
       }
-    })
+      throw e
+    }
   })
 }
 
@@ -148,6 +149,8 @@ startAppListening({
       console.warn("Navigator not available")
       return
     }
+
+    readerMovedOn()
 
     const currentBook = selectCurrentBook(listenerApi.getState())
     if (!currentBook) return

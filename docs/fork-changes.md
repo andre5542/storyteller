@@ -52,6 +52,9 @@ Modeled on KOReader's progress sync.
 
 ## Other app changes
 
+- **The web reader opens on the right page**: it turns to the saved place again
+  once the chapter's font size and margins are in, and finds the page of a place
+  that an e-reader saved. Before, it could open one page early.
 - **Android Auto chapter names and covers**: queue entries are named after the
   book's chapters instead of repeating the title, and read-aloud books show
   their cover in Android Auto, on the lock screen and in the notification.
