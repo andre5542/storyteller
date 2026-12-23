@@ -1,16 +1,51 @@
 import { networkInterfaces } from "node:os"
 
+import { type NextRequest } from "next/server"
+
 import { getSettings } from "@/database/settings"
 import { env } from "@/env"
 
+// Addresses that only mean something on the server itself. 0.0.0.0 and [::]
+// are what a server listens on (HOSTNAME in the Docker image), never where a
+// browser finds it.
+const LOCAL_HOSTNAMES = new Set([
+  "localhost",
+  "127.0.0.1",
+  "[::1]",
+  "0.0.0.0",
+  "[::]",
+])
+
 function isLocalhostUrl(candidate: string) {
   try {
-    const { hostname } = new URL(candidate)
-    return (
-      hostname === "localhost" || hostname === "127.0.0.1" || hostname === "::1"
-    )
+    return LOCAL_HOSTNAMES.has(new URL(candidate).hostname)
   } catch {
     return false
+  }
+}
+
+/**
+ * The address the caller reached this server at. Behind `node server.js`,
+ * `request.nextUrl.origin` is the address the server listens on instead, such
+ * as http://0.0.0.0:8001.
+ */
+export function getRequestOrigin(
+  request: Pick<NextRequest, "headers" | "nextUrl">,
+) {
+  const origin = request.headers.get("Origin")
+  if (origin && origin !== "null") return origin
+
+  const first = (name: string) =>
+    request.headers.get(name)?.split(",")[0]?.trim()
+  const host = first("X-Forwarded-Host") || first("Host")
+  if (!host) return request.nextUrl.origin
+
+  const protocol =
+    first("X-Forwarded-Proto") || request.nextUrl.protocol.replace(":", "")
+  try {
+    return new URL(`${protocol}://${host}`).origin
+  } catch {
+    return request.nextUrl.origin
   }
 }
 

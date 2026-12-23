@@ -136,6 +136,9 @@ encrypting saved passwords and API keys.
 - **Read-aloud progress 500 fixed**: asking for the ebook position of a book
   that only has a read-aloud EPUB returns 404 (no position) instead of a server
   error.
+- **Linking shows the right address**: when a Kindle asks to be linked, the page
+  to open is the address the Kindle reached the server at. From the Docker image
+  it was `http://0.0.0.0:8001/device`, which opens nowhere.
 - **No stale positions**: when a newer position can't be converted to another
   format, that format's old position is dropped instead of being served as
   current.
