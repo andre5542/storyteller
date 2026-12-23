@@ -8,6 +8,7 @@ import {
   getDeviceEntryUrl,
   getDeviceQrCodeUrl,
   getDeviceVerificationUrl,
+  getRequestOrigin,
 } from "@/deviceAuthorization"
 
 export const dynamic = "force-dynamic"
@@ -15,7 +16,7 @@ export const dynamic = "force-dynamic"
 export async function POST(request: NextRequest): Promise<NextResponse> {
   const { deviceCode, userCode, intervalSeconds } =
     await createDeviceAuthorization()
-  const fallbackOrigin = request.headers.get("Origin") ?? request.nextUrl.origin
+  const fallbackOrigin = getRequestOrigin(request)
   const verificationUri = await getDeviceVerificationUrl({
     deviceCode,
     fallbackOrigin,
