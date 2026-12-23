@@ -155,9 +155,13 @@ class StatsTest(annotation_run.Test):
             "key ENTER",
             "screen Open the book now\\?.*Stay [Hh]ere.*Open 90",
             "key DOWN", "key ENTER",
-            # KOReader read further, so the open sync may ask which position to keep.
+            # KOReader read further, so the open sync may ask which position to
+            # keep. On a book never read here it goes there without asking.
             "sync-prompt 60",
             "log Clippings sync finished 120",
+            # Back to the first page either way: there have to be pages to read.
+            "sleep 5",
+            *["key LEFT", "sleep 1"] * 3,
             *page_steps,
             # Turning past the last page opens End of Book, which syncs (and
             # sends the session) a few seconds later; closing the book after
