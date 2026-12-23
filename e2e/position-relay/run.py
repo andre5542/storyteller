@@ -30,6 +30,7 @@ from server import Server  # noqa: E402
 
 START = book.mark(2, 12)  # where the Kindle starts the relay
 BACK = book.mark(1, 18)  # where it goes back to, half-way
+HEARD_ON_THE_TABLE = book.mark(2, 25)  # listened to while the X3 lies open
 HEARD_IN_THE_TAB = book.mark(4, 14)  # listened to while a web reader tab is open
 
 
@@ -126,7 +127,7 @@ class Relay:
         for when in ("opened", "closed"):
             print(f"   {when} on {[book.name_of(i) for i in getattr(visit, when)]}", flush=True)
         if before:
-            if not self.verdict.received(step, name, visit.opened, before.index, f"the {self.left_by}"):
+            if not self.verdict.received(step, name, visit.opened, before.index, self.whose()):
                 device.explain()
         after = self.wait_for_place(visit.closed)
         self.print_position_log()
@@ -148,6 +149,10 @@ class Relay:
         self.verdict.add(Row(step, "server", "keeps one position for all devices", ok, detail, apart),
                          f"The server lost the position in {step}: it has two different ones, {detail}.")
 
+    def whose(self) -> str:
+        """Who left the position the next device opens on."""
+        return self.left_by if self.left_by == "listening" else f"the {self.left_by}"
+
     def listen(self, name: str) -> None:
         """Listen up to the paragraph `name` on the phone: saves the position
         the app saves while it plays, without playing anything."""
@@ -155,14 +160,31 @@ class Relay:
                             {"locator": book.listening_locator(name), "timestamp": int(time.time() * 1000)})
         print(f"   meanwhile, listened up to {name}", flush=True)
 
-    def left_open(self, number: int, device, tag: str, heard: str, **how) -> None:
+    def left_open(self, number: int, device, tag: str, heard: str, turns: int) -> None:
         """`device` has the book open while someone listens on the phone. It
-        must take the newer position and not put its own in its place."""
-        self.step(number, device, tag, meanwhile=lambda: self.listen(heard), **how)
-        step, name = f"step {number}", device.name
+        must not put its own page in place of the newer position."""
+        step, name, target = f"step {number}", device.name, book.marks_in(heard)[0]
+        print(f"\n######## {step}: {name}, left open while the phone listens up to {heard}", flush=True)
+        try:
+            before = self.place()
+            visit = device.visit(f"{number}-{tag}", turns=turns, meanwhile=lambda: self.listen(heard))
+        except Exception as exc:  # noqa: BLE001 - the next device starts from the server's position
+            traceback.print_exc()
+            self.print_position_log()
+            self.verdict.broke(step, name, device.doing, exc)
+            self.left_by = "listening"
+            return
+        if before and not self.verdict.received(step, name, visit.opened, before.index, self.whose()):
+            device.explain()
+        if visit.closed:
+            self.verdict.received(step, name, visit.closed, target, "listening", what="goes to the place it asked about")
+        time.sleep(10)  # for anything sent late
+        self.print_position_log()
         place, other = self.place(), self.app_place()
-        for what, at in (("the X3", place and place.index), ("the app, web and Kindle", other)):
-            self.verdict.kept(step, name, book.marks_in(heard)[0], at, what)
+        for whom, at in (("the X3", place and place.index), ("the app, web and Kindle", other)):
+            if not self.verdict.kept(step, name, target, at, whom):
+                device.explain()
+        self.left_by = "listening"
 
     def drift(self, start: Place | None) -> None:
         """After the Kindle went back, every device only opened and closed the
@@ -199,7 +221,10 @@ class Relay:
             self.step(8, web, "web")
             self.step(9, kindle, "kindle")
             self.drift(start)
-            self.left_open(10, web, "web", HEARD_IN_THE_TAB, turns=1)
+            self.left_open(10, x3, "x3", HEARD_ON_THE_TABLE, turns=1)
+            self.left_open(11, web, "web", HEARD_IN_THE_TAB, turns=1)
+            self.step(12, kindle, "kindle")
+            self.step(13, x3, "x3")
         except Exception as exc:  # noqa: BLE001 - goes in the report
             traceback.print_exc()
             self.verdict.broke("the setup", "test", "starting the server and the emulators", exc)

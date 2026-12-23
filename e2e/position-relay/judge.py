@@ -64,9 +64,10 @@ class Verdict:
             self.problems.append(problem or f"{row.device}, {row.step}: {row.detail}")
         return row.ok
 
-    def received(self, step: str, device: str, page: list[int], place: int, left_by: str) -> bool:
+    def received(self, step: str, device: str, page: list[int], place: int, left_by: str,
+                 what: str = "") -> bool:
         """Did `device` open the book where `left_by` left it?"""
-        what = f"opens where {left_by} left"
+        what = what or f"opens where {left_by} left"
         if not page:
             return self.add(Row(step, device, what, False, "showed no text of the book"),
                             f"The {device} showed no text of the book when it opened it in {step}, so its position "

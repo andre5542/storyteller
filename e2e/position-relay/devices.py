@@ -171,10 +171,24 @@ class Reader(Device):
         mark = len(sim.lines)
         done = re.compile(r"Clippings sync finished|Sync on close skipped")
         sim.key("BACK")
-        sim.wait_for(lambda: any(done.search(line) for line in sim.lines[mark:]), 120, "the close sync")
+        asks = re.compile(r"Progress found!")
+        sim.wait_for(lambda: any(done.search(line) for line in sim.lines[mark:])
+                     or (bool(sim.screens) and asks.search(sim.screens[-1][1]) is not None), 120, "the close sync")
+        if asks.search(sim.screen):
+            # Something else moved while the book was open here.
+            sim.settle()
+            print(f"   X3 asks on closing: {sim.screen[:220]}", flush=True)
+            self.keep_picture(sim.shot(self.out / "x3-asks-on-closing.png"), "x3-asks-on-closing")
+            if not re.search(r"Ahead \| Remote", sim.screen):
+                sim.key("UP")
+            sim.key("ENTER")
+            sim.wait_for(lambda: any(done.search(line) for line in sim.lines[mark:]), 120, "the end of the close sync")
         time.sleep(3)
 
-    def visit(self, tag: str, turns: int = 0) -> Visit:
+    def visit(self, tag: str, turns: int = 0, meanwhile: Callable[[], None] | None = None) -> Visit:
+        """`meanwhile` happens on another device while the book is open here,
+        so closing the book must not send this page. Its page then says
+        nothing about the position, so none is given back for `closed`."""
         visit = Visit()
         folder = self.out / f"x3-{self.x3.session + 1:02d}-{tag}"
 
@@ -206,7 +220,10 @@ class Reader(Device):
         else:
             start = [f"screen {book.TITLE} 40", "key ENTER"]
         self.visits += 1
-        self.x3.run(tag, [*start, self.use_server, look("opened"), *[self.turn] * turns, look("closed"), self.close])
+        self.x3.run(tag, [*start, self.use_server, look("opened"), *[self.turn] * turns, look("closed"),
+                          *([lambda _sim: meanwhile()] if meanwhile else []), self.close])
+        if meanwhile:
+            visit.closed = []
         return visit
 
 
