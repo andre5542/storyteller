@@ -111,7 +111,7 @@ async function download(
 }
 
 async function addVersion(bookUuid: UUID, files: string[]) {
-  const uuid = randomUUID() as UUID
+  const uuid = randomUUID()
   await insertAudiobookVersion({
     uuid,
     bookUuid,
@@ -276,9 +276,7 @@ describe.skipIf(process.platform !== "linux")("open files", () => {
 
     controller.abort()
 
-    await expect
-      .poll(() => openHandles(ebook), { timeout: 2_000 })
-      .toBe(0)
+    await expect.poll(() => openHandles(ebook), { timeout: 2_000 }).toBe(0)
   })
 
   it("leaves no file open after a HEAD request", async () => {
@@ -287,9 +285,7 @@ describe.skipIf(process.platform !== "linux")("open files", () => {
     expect(response.status).toBe(200)
     expect(response.headers.get("Content-Length")).toBe(String(EBOOK.length))
     expect(response.body).toBeNull()
-    await expect
-      .poll(() => openHandles(ebook), { timeout: 2_000 })
-      .toBe(0)
+    await expect.poll(() => openHandles(ebook), { timeout: 2_000 }).toBe(0)
   })
 
   it("closes the file once a download is complete", async () => {
@@ -297,8 +293,6 @@ describe.skipIf(process.platform !== "linux")("open files", () => {
 
     const body = Buffer.from(await response.arrayBuffer())
     expect(body.equals(EBOOK)).toBe(true)
-    await expect
-      .poll(() => openHandles(ebook), { timeout: 2_000 })
-      .toBe(0)
+    await expect.poll(() => openHandles(ebook), { timeout: 2_000 }).toBe(0)
   })
 })
