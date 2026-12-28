@@ -20,8 +20,16 @@ try:
         errors = []
         t.on("pageerror", lambda e: errors.append(str(e)))
         t.on("console", lambda m: errors.append(m.text) if m.type == "error" else None)
+        def clear():
+            for name in ("Got it",):
+                for _ in range(4):
+                    g = t.get_by_role("button", name=name)
+                    if not g.count(): break
+                    g.first.click(); t.wait_for_timeout(1200)
+            t.add_style_tag(content="[data-sonner-toaster], .Toastify {display:none !important}")
+            print("dialogs left:", t.locator("[role=dialog]").count())
         t.goto(f"{s.base}/v3/books/{s.book_uuid}", wait_until="networkidle", timeout=90000)
-        t.wait_for_timeout(3000)
+        t.wait_for_timeout(3000); clear()
         t.screenshot(path=str(out / "book.png"), full_page=True)
         t.evaluate("""() => { const h=[...document.querySelectorAll('*')].find(e=>e.children.length===0&&/plot/i.test(e.textContent)); h&&h.scrollIntoView({block:'center'}) }""")
         t.wait_for_timeout(1000)
@@ -29,7 +37,7 @@ try:
         print("radar polygons:", t.locator(".recharts-radar-polygon path, .recharts-polar-grid *").count())
         print("recharts surfaces:", t.locator(".recharts-surface").count(), "errors:", errors[:5])
         t.goto(f"{s.base}/v3/settings?tab=files&section=scanning", wait_until="networkidle", timeout=90000)
-        t.wait_for_timeout(5000)
+        t.wait_for_timeout(5000); clear()
         t.screenshot(path=str(out / "settings-start.png"))
         f = t.locator("#scanIntervalMinutes")
         for _ in range(5):
