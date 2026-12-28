@@ -1,0 +1,49 @@
+name: Scratch pictures
+on:
+  push:
+    branches: ["claude/scratch-web-pictures"]
+permissions:
+  contents: read
+jobs:
+  shots:
+    runs-on: ubuntu-latest
+    timeout-minutes: 40
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { name: before, ref: main }
+          - { name: after, ref: fix/upstream-small-web-fixes }
+    steps:
+      - uses: actions/checkout@v6
+        with: { lfs: false, path: scratch-src }
+      - uses: actions/checkout@v6
+        with: { lfs: false, path: app, ref: "${{ matrix.ref }}" }
+      - run: |
+          cd app && git lfs install --local && git lfs pull --include="libraries/align/prebuilds/linux-x64/**"
+      - uses: docker/setup-buildx-action@v3
+      - uses: docker/build-push-action@v6
+        with:
+          context: app
+          file: app/Dockerfile
+          platforms: linux/amd64
+          build-args: |
+            BASE_TAG=main
+            CI_COMMIT_TAG=scratch
+          load: true
+          push: false
+          tags: storyteller-scratch:local
+          cache-from: type=gha
+          provenance: false
+      - uses: actions/setup-python@v6
+        with: { python-version: "3.12" }
+      - run: python3 -m pip install argon2-cffi pyyaml pillow playwright
+      - run: python3 scratch-src/scratch/shots.py storyteller-scratch:local out
+      - uses: actions/upload-artifact@v7
+        if: always()
+        with:
+          name: shots-${{ matrix.name }}
+          path: |
+            out/*.png
+            out/server.log
+          retention-days: 7

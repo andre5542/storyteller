@@ -1,0 +1,47 @@
+import sys, time
+from pathlib import Path
+R = Path(__file__).resolve().parent.parent
+sys.path[:0] = [str(R / "e2e/position-relay"), str(R / "e2e/annotation-sync")]
+import relay_book as book
+from server import Server
+from playwright.sync_api import sync_playwright
+out = Path(sys.argv[2]).resolve(); out.mkdir(parents=True, exist_ok=True)
+s = Server(sys.argv[1], out / "server-data"); s.start()
+try:
+    s.create_admin(); s.login(); s.import_book(book.make_book(out / f"{book.TITLE}.epub"))
+    s.request("PUT", f"/api/v2/books/{s.book_uuid}/rating",
+              {"rating": 3.6, "dimensions": {"plot": 4, "personal": 3, "pleasure": 5, "purpose": 2, "prose": 4}})
+    with sync_playwright() as p:
+        b = p.chromium.launch(channel="chrome")
+        c = b.new_context(viewport={"width": 1100, "height": 900})
+        c.add_init_script("localStorage.setItem('storyteller_dismissed_changelog_version', '9999.0.0')")
+        c.add_cookies([{"name": "st_token", "value": s.token, "url": s.base}])
+        t = c.new_page()
+        errors = []
+        t.on("pageerror", lambda e: errors.append(str(e)))
+        t.on("console", lambda m: errors.append(m.text) if m.type == "error" else None)
+        t.goto(f"{s.base}/v3/books/{s.book_uuid}", wait_until="networkidle", timeout=90000)
+        t.wait_for_timeout(3000)
+        t.screenshot(path=str(out / "book.png"), full_page=True)
+        t.evaluate("""() => { const h=[...document.querySelectorAll('*')].find(e=>e.children.length===0&&/plot/i.test(e.textContent)); h&&h.scrollIntoView({block:'center'}) }""")
+        t.wait_for_timeout(1000)
+        t.screenshot(path=str(out / "ratings.png"))
+        print("radar polygons:", t.locator(".recharts-radar-polygon path, .recharts-polar-grid *").count())
+        print("recharts surfaces:", t.locator(".recharts-surface").count(), "errors:", errors[:5])
+        t.goto(f"{s.base}/v3/settings?tab=files&section=scanning", wait_until="networkidle", timeout=90000)
+        t.wait_for_timeout(2500)
+        if not t.locator("#scanIntervalMinutes").count():
+            t.locator("#enableScheduledScans").click(); t.wait_for_timeout(800)
+        f = t.locator("#scanIntervalMinutes"); f.scroll_into_view_if_needed()
+        print("starts as", f.input_value())
+        f.click(); f.press("Control+a"); f.press("Backspace"); t.wait_for_timeout(300)
+        print("after clearing:", repr(f.input_value()))
+        t.keyboard.type("14", delay=150); t.wait_for_timeout(500)
+        print("after typing 14:", repr(f.input_value()))
+        t.screenshot(path=str(out / "interval-14.png"))
+        f.press("Control+a"); f.press("Backspace"); t.keyboard.type("120", delay=150); t.wait_for_timeout(500)
+        print("after typing 120:", repr(f.input_value()))
+        t.screenshot(path=str(out / "interval-120.png"))
+        b.close()
+finally:
+    s.dump_logs(out / "server.log"); s.stop()
