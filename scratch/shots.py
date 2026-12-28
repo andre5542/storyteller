@@ -29,19 +29,23 @@ try:
         print("radar polygons:", t.locator(".recharts-radar-polygon path, .recharts-polar-grid *").count())
         print("recharts surfaces:", t.locator(".recharts-surface").count(), "errors:", errors[:5])
         t.goto(f"{s.base}/v3/settings?tab=files&section=scanning", wait_until="networkidle", timeout=90000)
-        t.wait_for_timeout(2500)
-        if not t.locator("#scanIntervalMinutes").count():
-            t.locator("#enableScheduledScans").click(); t.wait_for_timeout(800)
-        f = t.locator("#scanIntervalMinutes"); f.scroll_into_view_if_needed()
-        print("starts as", f.input_value())
-        f.click(); f.press("Control+a"); f.press("Backspace"); t.wait_for_timeout(300)
-        print("after clearing:", repr(f.input_value()))
-        t.keyboard.type("14", delay=150); t.wait_for_timeout(500)
-        print("after typing 14:", repr(f.input_value()))
-        t.screenshot(path=str(out / "interval-14.png"))
-        f.press("Control+a"); f.press("Backspace"); t.keyboard.type("120", delay=150); t.wait_for_timeout(500)
-        print("after typing 120:", repr(f.input_value()))
-        t.screenshot(path=str(out / "interval-120.png"))
+        t.wait_for_timeout(5000)
+        t.screenshot(path=str(out / "settings-start.png"))
+        f = t.locator("#scanIntervalMinutes")
+        for _ in range(5):
+            if f.count(): break
+            t.locator("#enableScheduledScans").click(); t.wait_for_timeout(3000)
+        for name, text in (("14", "14"), ("120", "120"), ("7", "7")):
+            try:
+                f.scroll_into_view_if_needed(timeout=5000)
+                f.click(timeout=5000); f.press("Control+a", timeout=5000); t.keyboard.press("Backspace")
+                t.wait_for_timeout(500)
+                print(name, "after clearing:", f.count() and repr(f.input_value()))
+                t.keyboard.type(text, delay=200); t.wait_for_timeout(700)
+                print(name, "after typing:", f.count() and repr(f.input_value()))
+            except Exception as e:
+                print(name, "stopped:", str(e).splitlines()[0])
+            t.screenshot(path=str(out / f"interval-{name}.png"))
         b.close()
 finally:
     s.dump_logs(out / "server.log"); s.stop()
