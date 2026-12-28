@@ -35,7 +35,9 @@ afterEach(async () => {
 async function audioCovers(epub: Epub) {
   const manifest = await epub.getManifest()
   return Object.values(manifest)
-    .filter((item) => item.properties?.includes("storyteller:audio-cover-image"))
+    .filter((item) =>
+      item.properties?.includes("storyteller:audio-cover-image"),
+    )
     .map((item) => item.href)
 }
 
