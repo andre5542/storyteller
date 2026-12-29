@@ -79,11 +79,17 @@ def launcher(): return adb("shell", "cmd", "package", "resolve-activity", "--bri
 def open_app(): adb("shell", "am", "start", "-n", launcher())
 def link(u): adb("shell", "am", "start", "-a", "android.intent.action.VIEW", "-d", f"'{u}'", PKG)
 
-PHRASES = {"no books message": r"any books|connect to a Story", "library says none": r"No books yet|No authors yet|No matching", "zero count": r"(?<![\d,])0 (books|authors)",
-           "loading": r"Loading your", "books shown": r"Recently added|5,?000 books|100 authors|[1-9][\d,]* authors", "signed in": r"E2E signed in"}
+PHRASES = {"no books message": r"any boo|connect to a|download some", "library says none": r"No books yet|No authors yet|No matching", "zero count": r"(?<![\d,])0 (books|authors)",
+           "loading": r"Loading your", "books shown": r"Currently reading|Start reading|5,?000 books|100 authors|[1-9][\d,]* authors", "signed in": r"E2E signed in"}
 results = {}
 ENV = dict(os.environ, OMP_THREAD_LIMIT="1")
-def ocr(f): return subprocess.run(["tesseract", str(f), "-", "--psm", "11"], capture_output=True, text=True, env=ENV).stdout
+def ocr(f):
+    """The top third, twice the size, read two ways: the message sits on a grey
+    box with the refresh spinner over it, which one pass alone can miss."""
+    big = str(f) + ".big.png"; im = Image.open(f).convert("L"); im = im.crop((0, 0, im.width, im.height // 3))
+    im.resize((1080, 1080 * im.height // im.width)).save(big)
+    t = "".join(subprocess.run(["tesseract", big, "-", "--psm", m], capture_output=True, text=True, env=ENV).stdout for m in ("6", "11"))
+    os.unlink(big); return t
 def ocr_all(frames):
     """Each different picture is read once: most frames repeat the one before."""
     keys = [hashlib.md5(Image.open(f).convert("L").resize((90, 200)).point(lambda v: v // 16).tobytes()).hexdigest() for f in frames]
@@ -122,8 +128,9 @@ def cold(u): return lambda: (adb("shell", "am", "force-stop", PKG), time.sleep(1
 def reset(): adb("shell", "pm", "clear", PKG); adb("shell", "pm", "grant", PKG, "android.permission.POST_NOTIFICATIONS")
 def sign_in():
     link("storyteller://e2e-login?server=" + urllib.parse.quote("http://10.0.2.2:8001/", safe="") + "&device_code=x")
-    for _ in range(40):
+    for n in range(60):
         time.sleep(1.5)
+        if n and n % 15 == 0: link("storyteller://e2e-login?server=" + urllib.parse.quote("http://10.0.2.2:8001/", safe="") + "&device_code=x")
         (OUT / "s.png").write_bytes(subprocess.run(["adb", "exec-out", "screencap", "-p"], capture_output=True).stdout)
         if "signed in" in (t := ocr(OUT / "s.png")): return
     raise SystemExit("sign-in did not finish: " + t)
@@ -132,7 +139,7 @@ adb("shell", "settings", "put", "global", "hide_error_dialogs", "1")
 adb("install", "-r", "-g", a.apk, check=True); BOOKS = make_books(a.n); start()
 def server_up(books, delay=0.0): State.books, State.delay, State.hang = books, delay, False
 try:
-    server_up(BOOKS); open_app(); time.sleep(5); sign_in(); link("storyteller:///"); time.sleep(100)
+    server_up(BOOKS); open_app(); time.sleep(15); sign_in(); link("storyteller:///"); time.sleep(100)
     if a.part == 1:
         for i in "abcd": record(f"3{i}-launch-with-books", relaunch, 14)
     if a.part == 2:
