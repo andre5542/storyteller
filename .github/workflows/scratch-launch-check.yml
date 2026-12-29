@@ -10,9 +10,10 @@ jobs:
   apk:
     runs-on: ubuntu-latest
     strategy:
+      fail-fast: false
       matrix:
         include:
-          - { name: before, ref: d7c2d72 }
+          - { name: before, ref: d7c2d72e4f3f2b8900c5967f79823d67fefc6a88 }
           - { name: after, ref: fix/no-false-empty-library }
     timeout-minutes: 120
     defaults:
