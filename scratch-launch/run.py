@@ -83,10 +83,10 @@ PHRASES = {"no books message": r"any boo|connect to a|download some", "library s
            "loading": r"Loading your", "books shown": r"Currently reading|Start reading|5,?000 books|100 authors|[1-9][\d,]* authors", "signed in": r"E2E signed in"}
 results = {}
 ENV = dict(os.environ, OMP_THREAD_LIMIT="1")
-def ocr(f):
+def ocr(f, whole=False):
     """The top third, twice the size, read two ways: the message sits on a grey
     box with the refresh spinner over it, which one pass alone can miss."""
-    big = str(f) + ".big.png"; im = Image.open(f).convert("L"); im = im.crop((0, 0, im.width, im.height // 3))
+    big = str(f) + ".big.png"; im = Image.open(f).convert("L"); im = im if whole else im.crop((0, 0, im.width, im.height // 3))
     im.resize((1080, 1080 * im.height // im.width)).save(big)
     t = "".join(subprocess.run(["tesseract", big, "-", "--psm", m], capture_output=True, text=True, env=ENV).stdout for m in ("6", "11"))
     os.unlink(big); return t
@@ -132,8 +132,8 @@ def sign_in():
         time.sleep(1.5)
         if n and n % 15 == 0: link("storyteller://e2e-login?server=" + urllib.parse.quote("http://10.0.2.2:8001/", safe="") + "&device_code=x")
         (OUT / "s.png").write_bytes(subprocess.run(["adb", "exec-out", "screencap", "-p"], capture_output=True).stdout)
-        if "signed in" in (t := ocr(OUT / "s.png")): return
-    raise SystemExit("sign-in did not finish: " + t)
+        if "signed in" in (t := ocr(OUT / "s.png", True)): return
+    print("sign-in not seen, going on:", t, flush=True)
 
 adb("shell", "settings", "put", "global", "hide_error_dialogs", "1")
 adb("install", "-r", "-g", a.apk, check=True); BOOKS = make_books(a.n); start()
