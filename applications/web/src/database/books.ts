@@ -1231,7 +1231,7 @@ async function moveReadingDataToBook(
       .selectFrom("annotation")
       .select((eb) => eb.fn.max("revision").as("latest"))
       .executeTakeFirstOrThrow()
-    let revision = Number(latest)
+    let revision = latest
     for (const annotation of annotations) {
       await tr
         .updateTable("annotation")
@@ -1280,7 +1280,7 @@ async function moveReadingDataToBook(
   for (const { userId, time } of [
     ...positions.map((row) => ({
       userId: row.userId,
-      time: Number(row.timestamp),
+      time: row.timestamp,
     })),
     ...progressions.map((row) => ({
       userId: row.userId,
