@@ -1,0 +1,30 @@
+{
+ "3a-launch-with-books": {
+  "books shown": {
+   "seconds": 6.4,
+   "first": 0.0,
+   "last": 10.9
+  }
+ },
+ "3b-launch-with-books": {
+  "books shown": {
+   "seconds": 3.9,
+   "first": 0.0,
+   "last": 8.7
+  }
+ },
+ "3c-launch-with-books": {
+  "books shown": {
+   "seconds": 5.6,
+   "first": 0.0,
+   "last": 9.9
+  }
+ },
+ "3d-launch-with-books": {
+  "books shown": {
+   "seconds": 4.7,
+   "first": 0.0,
+   "last": 10.0
+  }
+ }
+}
