@@ -1,0 +1,62 @@
+{
+ "1-new-phone-no-server": {
+  "no books message": {
+   "seconds": 8.0,
+   "first": 7.9,
+   "last": 15.8
+  },
+  "loading": {
+   "seconds": 0.2,
+   "first": 7.7,
+   "last": 7.8
+  }
+ },
+ "2-first-sync": {
+  "loading": {
+   "seconds": 5.6,
+   "first": 2.0,
+   "last": 7.4
+  },
+  "books shown": {
+   "seconds": 30.6,
+   "first": 7.6,
+   "last": 38.0
+  },
+  "signed in": {
+   "seconds": 2.0,
+   "first": 0.0,
+   "last": 1.8
+  }
+ },
+ "3a-launch-with-books": {
+  "loading": {
+   "seconds": 0.5,
+   "first": 6.5,
+   "last": 6.9
+  },
+  "books shown": {
+   "seconds": 7.1,
+   "first": 0.0,
+   "last": 10.5
+  }
+ },
+ "3b-launch-with-books": {
+  "loading": {
+   "seconds": 1.1,
+   "first": 6.2,
+   "last": 7.2
+  },
+  "books shown": {
+   "seconds": 3.8,
+   "first": 0.0,
+   "last": 9.3
+  }
+ },
+ "3c-launch-with-books": {
+  "books shown": {
+   "seconds": 3.6,
+   "first": 0.0,
+   "last": 9.0
+  }
+ }
+}
