@@ -1,0 +1,38 @@
+{
+ "9-server-without-books": {
+  "no books message": {
+   "seconds": 10.8,
+   "first": 1.6,
+   "last": 12.3
+  },
+  "signed in": {
+   "seconds": 1.6,
+   "first": 0.0,
+   "last": 1.5
+  }
+ },
+ "9b-relaunch-without-books": {
+  "no books message": {
+   "seconds": 2.6,
+   "first": 0.0,
+   "last": 2.5
+  }
+ },
+ "10-no-books-server-hangs": {
+  "no books message": {
+   "seconds": 1.5,
+   "first": 15.5,
+   "last": 16.5
+  },
+  "loading": {
+   "seconds": 13.0,
+   "first": 2.5,
+   "last": 15.0
+  },
+  "signed in": {
+   "seconds": 2.5,
+   "first": 0.0,
+   "last": 2.0
+  }
+ }
+}
