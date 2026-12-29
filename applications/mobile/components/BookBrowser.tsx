@@ -17,6 +17,7 @@ import { withUniwind } from "uniwind"
 
 import { type BookWithRelations } from "@/database/books"
 import { useAudiobookKinds } from "@/hooks/useAudiobookKinds"
+import { useLibraryLoading } from "@/hooks/useLibraryLoading"
 import { useLibraryPref } from "@/hooks/useLibraryPrefs"
 import { useListAllServerBooks } from "@/hooks/useListAllServerBooks"
 import {
@@ -42,6 +43,7 @@ import { cn } from "@/lib/utils"
 import { BookRow, useBookRowHeight } from "./BookRow"
 import { BookThumbnail, THUMBNAIL_HEIGHT_RATIO } from "./BookThumbnail"
 import { LETTER_RAIL_WIDTH, LetterRail } from "./LetterRail"
+import { LibraryLoading } from "./LibraryLoading"
 import { calculateBookGridLayout } from "./bookGridLayout"
 import { Button } from "./ui/button"
 import { Icon } from "./ui/icon"
@@ -148,6 +150,7 @@ export function BookBrowser({
   const rowHeight = useBookRowHeight()
 
   const { isLoading, refetch } = useListAllServerBooks()
+  const isLibraryLoading = useLibraryLoading()
 
   const [view, setView] = useLibraryPref("view", VIEWS, "grid")
   const [savedSort, setSavedSort] = useLibraryPref(
@@ -228,9 +231,11 @@ export function BookBrowser({
     <View className="gap-2 pb-2">
       <View className="px-safe-or-3 flex-row items-center gap-1">
         <Text className="text-muted-foreground mr-auto text-sm">
-          {shown.length === books.length
-            ? formatCount(books.length)
-            : `${shown.length.toLocaleString()} of ${formatCount(books.length)}`}
+          {isLibraryLoading
+            ? null
+            : shown.length === books.length
+              ? formatCount(books.length)
+              : `${shown.length.toLocaleString()} of ${formatCount(books.length)}`}
         </Text>
         {sorts.length > 1 && (
           <Menu actions={sortActions} title="Sort by">
@@ -362,9 +367,13 @@ export function BookBrowser({
               ) : undefined
             }
             ListEmptyComponent={
-              <Text className="text-muted-foreground px-safe-or-3 py-8 text-center">
-                {books.length ? "No books match these filters." : emptyText}
-              </Text>
+              isLibraryLoading ? (
+                <LibraryLoading />
+              ) : (
+                <Text className="text-muted-foreground px-safe-or-3 py-8 text-center">
+                  {books.length ? "No books match these filters." : emptyText}
+                </Text>
+              )
             }
             numColumns={columns}
             keyExtractor={(book) => book.uuid}
@@ -385,7 +394,7 @@ export function BookBrowser({
             refreshControl={
               refreshable ? (
                 <RefreshControl
-                  refreshing={isLoading}
+                  refreshing={isLoading && !isLibraryLoading}
                   onRefresh={() => {
                     refetch()
                   }}
