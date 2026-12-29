@@ -1,0 +1,50 @@
+{
+ "3a-launch-with-books": {
+  "loading": {
+   "seconds": 1.0,
+   "first": 5.9,
+   "last": 6.8
+  },
+  "books shown": {
+   "seconds": 5.5,
+   "first": 0.0,
+   "last": 10.4
+  }
+ },
+ "3b-launch-with-books": {
+  "loading": {
+   "seconds": 1.3,
+   "first": 6.1,
+   "last": 7.3
+  },
+  "books shown": {
+   "seconds": 4.9,
+   "first": 0.0,
+   "last": 10.4
+  }
+ },
+ "3c-launch-with-books": {
+  "loading": {
+   "seconds": 0.5,
+   "first": 5.7,
+   "last": 6.1
+  },
+  "books shown": {
+   "seconds": 5.9,
+   "first": 0.0,
+   "last": 10.2
+  }
+ },
+ "3d-launch-with-books": {
+  "loading": {
+   "seconds": 0.6,
+   "first": 6.1,
+   "last": 6.6
+  },
+  "books shown": {
+   "seconds": 9.4,
+   "first": 0.0,
+   "last": 14.3
+  }
+ }
+}
