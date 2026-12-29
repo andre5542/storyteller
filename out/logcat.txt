@@ -1,0 +1,12 @@
+12-29 14:33:08.445  1017  1017 I AndroidRuntime: VM exiting with result code 0, cleanup skipped.
+12-29 14:33:26.470  3319  3473 I ReactNativeJS: Running "main"
+12-29 14:33:26.492  3319  3473 E ReactNativeJS: [Error: Exception in HostFunction: [op-sqlite] SQL prepare statement error: no such table: server]
+12-29 14:33:27.332  3319  3473 W ReactNativeJS: `new NativeEventEmitter()` was called with a non-null argument without the required `addListener` method.
+12-29 14:33:27.332  3319  3473 W ReactNativeJS: `new NativeEventEmitter()` was called with a non-null argument without the required `removeListeners` method.
+12-29 14:33:49.452  4965  5011 I ReactNativeJS: Running "main"
+12-29 14:33:49.643  4965  5011 W ReactNativeJS: `new NativeEventEmitter()` was called with a non-null argument without the required `addListener` method.
+12-29 14:33:49.643  4965  5011 W ReactNativeJS: `new NativeEventEmitter()` was called with a non-null argument without the required `removeListeners` method.
+12-29 14:34:03.180  5578  5640 I ReactNativeJS: Running "main"
+12-29 14:34:03.198  5578  5640 E ReactNativeJS: [Error: Exception in HostFunction: [op-sqlite] SQL prepare statement error: no such table: server]
+12-29 14:34:03.800  5578  5640 W ReactNativeJS: `new NativeEventEmitter()` was called with a non-null argument without the required `addListener` method.
+12-29 14:34:03.801  5578  5640 W ReactNativeJS: `new NativeEventEmitter()` was called with a non-null argument without the required `removeListeners` method.
