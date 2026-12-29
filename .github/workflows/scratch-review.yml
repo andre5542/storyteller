@@ -1,0 +1,40 @@
+name: Scratch review
+on:
+  push:
+    branches: [claude/scratch-review]
+permissions:
+  contents: read
+jobs:
+  tests:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          fetch-depth: 0
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 24
+      - run: |
+          npm install -g corepack
+          corepack enable
+      - uses: actions/cache@v6
+        with:
+          path: ~/.yarn/berry/cache
+          key: yarn-checks-${{ runner.os }}-${{ hashFiles('yarn.lock') }}
+          restore-keys: yarn-checks-${{ runner.os }}-
+      - run: sudo apt-get update && sudo apt-get install -y --no-install-recommends ffmpeg
+      - run: yarn install --immutable
+      - name: Format
+        if: always()
+        run: yarn check:format
+      - name: With the fixes
+        if: always()
+        working-directory: applications/web
+        run: yarn vitest run src/database/__tests__/updateBook.test.ts src/watch src/app/api/v2/books/merge src/database/__tests__/scratchFutureClock.test.ts
+      - name: The same tests on main's code
+        if: always()
+        working-directory: applications/web
+        run: |
+          git checkout origin/main -- src/database/books.ts src/watch/routes.ts
+          yarn vitest run src/database/__tests__/updateBook.test.ts src/watch
