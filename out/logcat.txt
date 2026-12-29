@@ -1,0 +1,20 @@
+12-29 14:38:30.890   968   968 I AndroidRuntime: VM exiting with result code 0, cleanup skipped.
+12-29 14:38:54.765  3258  3370 I ReactNativeJS: Running "main"
+12-29 14:38:54.935  3258  3370 E ReactNativeJS: [Error: Exception in HostFunction: [op-sqlite] SQL prepare statement error: no such table: server]
+12-29 14:38:56.272  3258  3370 W ReactNativeJS: `new NativeEventEmitter()` was called with a non-null argument without the required `addListener` method.
+12-29 14:38:56.272  3258  3370 W ReactNativeJS: `new NativeEventEmitter()` was called with a non-null argument without the required `removeListeners` method.
+12-29 14:40:06.511  5846  5880 I ReactNativeJS: Running "main"
+12-29 14:40:07.054  5846  5880 W ReactNativeJS: `new NativeEventEmitter()` was called with a non-null argument without the required `addListener` method.
+12-29 14:40:07.054  5846  5880 W ReactNativeJS: `new NativeEventEmitter()` was called with a non-null argument without the required `removeListeners` method.
+12-29 14:40:29.914  6190  6225 I ReactNativeJS: Running "main"
+12-29 14:40:30.298  6190  6225 W ReactNativeJS: `new NativeEventEmitter()` was called with a non-null argument without the required `addListener` method.
+12-29 14:40:30.298  6190  6225 W ReactNativeJS: `new NativeEventEmitter()` was called with a non-null argument without the required `removeListeners` method.
+12-29 14:40:51.390  6431  6476 I ReactNativeJS: Running "main"
+12-29 14:40:51.646  6431  6476 W ReactNativeJS: `new NativeEventEmitter()` was called with a non-null argument without the required `addListener` method.
+12-29 14:40:51.646  6431  6476 W ReactNativeJS: `new NativeEventEmitter()` was called with a non-null argument without the required `removeListeners` method.
+12-29 14:41:07.712  6701  6736 I ReactNativeJS: Running "main"
+12-29 14:41:08.027  6701  6736 W ReactNativeJS: `new NativeEventEmitter()` was called with a non-null argument without the required `addListener` method.
+12-29 14:41:08.029  6701  6736 W ReactNativeJS: `new NativeEventEmitter()` was called with a non-null argument without the required `removeListeners` method.
+12-29 14:41:23.520  6936  6974 I ReactNativeJS: Running "main"
+12-29 14:41:23.765  6936  6974 W ReactNativeJS: `new NativeEventEmitter()` was called with a non-null argument without the required `addListener` method.
+12-29 14:41:23.765  6936  6974 W ReactNativeJS: `new NativeEventEmitter()` was called with a non-null argument without the required `removeListeners` method.
