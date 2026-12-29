@@ -1,0 +1,14 @@
+{
+ "1-new-phone-no-server": {
+  "no books message": {
+   "seconds": 13.4,
+   "first": 7.4,
+   "last": 20.7
+  },
+  "loading": {
+   "seconds": 1.1,
+   "first": 6.3,
+   "last": 7.3
+  }
+ }
+}
