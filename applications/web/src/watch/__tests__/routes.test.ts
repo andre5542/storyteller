@@ -362,4 +362,45 @@ describe("watch API", () => {
       String(progress.currentTime),
     )
   })
+
+  it("lists the new tracks as soon as the book's audio changes", async () => {
+    const { ctx, token, bookId } = await setup()
+    using _ = ctx
+    const durations = async () => {
+      const body = (await (
+        await get("files", { item: bookId, token })
+      ).json()) as { files: { duration: number }[] }
+      return body.files.map((f) => Math.round(f.duration))
+    }
+    assert.deepStrictEqual(await durations(), [20, 12])
+
+    ctx.sqlite
+      .prepare(`UPDATE audiobook SET filepath = ? WHERE book_uuid = ?`)
+      .run(m4bDir, bookId)
+    assert.deepStrictEqual(await durations(), [10, 8])
+  })
+
+  it("hides a book's tracks once the reader can't see the book", async () => {
+    const { ctx, token, bookId } = await setup()
+    using _ = ctx
+    assert.strictEqual(
+      (await get("files", { item: bookId, token })).status,
+      200,
+    )
+
+    const collection = ctx.sqlite
+      .prepare(
+        `INSERT INTO collection (name, public) VALUES ('Private', 0) RETURNING uuid`,
+      )
+      .get() as { uuid: string }
+    ctx.sqlite
+      .prepare(
+        `INSERT INTO book_to_collection (book_uuid, collection_uuid) VALUES (?, ?)`,
+      )
+      .run(bookId, collection.uuid)
+    assert.strictEqual(
+      (await get("files", { item: bookId, token })).status,
+      404,
+    )
+  })
 })
