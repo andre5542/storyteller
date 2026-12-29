@@ -1570,6 +1570,7 @@ declare const messages: {
     "language": "Taal",
     "localeChanger": {
       "en": "Engels",
+      "fr": "Frans",
       "nl": "Nederlands"
     },
     "switchToNew": "Nieuwe interface proberen",

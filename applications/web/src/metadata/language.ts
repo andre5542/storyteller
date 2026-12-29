@@ -92,7 +92,7 @@ const COMMON_LOCALES = [
 ]
 
 // French so names like "Français" or "Anglais" are recognised too
-const DISPLAY_LOCALES = ["en", "nl", "fr"]
+const DISPLAY_LOCALES = ["en", "fr", "nl"]
 
 let reverseIndex: Map<string, string> | null = null
 
