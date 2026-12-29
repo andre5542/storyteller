@@ -158,6 +158,9 @@ encrypting saved passwords and API keys.
   swaps one in as the main audiobook, keeping one read-aloud per version.
   Merging two books that both have audio keeps the second as a version. Older
   apps, OPDS, e-readers and upstream Storyteller see only the main audiobook.
+- **Merging keeps highlights and reading time**: merging books moves their
+  highlights, notes, bookmarks and reading and listening time to the book that
+  stays. Upstream has none of these, so its merge would delete them.
 - **Reading profile for AI recommendations** (Reading stats > **Download for
   AI**, or `GET /api/v3/export/llm?timeZone=America/Toronto`): one Markdown file
   to upload to Claude, Gemini or ChatGPT and ask for book recommendations. It
