@@ -136,12 +136,23 @@ async function books(request: NextRequest) {
 
 const manifestCache = new Map<
   string,
-  { at: number; tracks: WatchTrack[]; manifest: unknown }
+  { at: number; audio: string; tracks: WatchTrack[]; manifest: unknown }
 >()
 
-async function tracks(request: NextRequest, bookId: string) {
+async function tracks(request: NextRequest, bookId: string, userId: UUID) {
+  // The list is shared by everyone who can see the book, and only good for
+  // the audio it was made from.
+  const book = await getBook(bookId as UUID, userId)
+  if (!book?.audiobook) throw new UpstreamError(404)
+  const { uuid, filepath, updatedAt, duration, fileSize } = book.audiobook
+  const audio = [uuid, filepath, updatedAt, duration, fileSize].join("|")
   const cached = manifestCache.get(bookId)
-  if (cached && Date.now() - cached.at < MANIFEST_TTL_MS) return cached
+  if (
+    cached?.audio === audio &&
+    Date.now() - cached.at < MANIFEST_TTL_MS
+  ) {
+    return cached
+  }
   const manifest = await jsonFrom(
     await callRoute(
       listenGET,
@@ -155,6 +166,7 @@ async function tracks(request: NextRequest, bookId: string) {
   )
   const entry = {
     at: Date.now(),
+    audio,
     manifest,
     tracks: filesFromManifest(manifest, watchAudioKbps).tracks,
   }
@@ -316,7 +328,7 @@ async function authedRoute(
   if ((path === "files" || path === "progress") && get) {
     const item = idParam(request, "item")
     if (!item) return fail(400, "bad params")
-    const t = await tracks(request, item)
+    const t = await tracks(request, item, userId)
     const progress = await savedProgress(request, item, t.tracks)
     if (path === "progress") return json(progress ?? {})
     const book = await getBook(item as UUID, userId)
@@ -343,7 +355,7 @@ async function authedRoute(
     ) {
       return fail(400, "bad body")
     }
-    const t = await tracks(request, b.itemId)
+    const t = await tracks(request, b.itemId, userId)
     const m4b = t.tracks.every((x) => isChapterHref(x.href))
       ? await m4bHref(b.itemId, userId)
       : null
@@ -392,7 +404,7 @@ async function authedRoute(
     ) {
       return fail(400, "bad range")
     }
-    const t = await tracks(request, item)
+    const t = await tracks(request, item, userId)
     const track = t.tracks[Number(file)]
     if (!track) return fail(404, "audio file not found")
     const source = await trackSource(item, userId, track)
