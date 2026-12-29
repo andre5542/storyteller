@@ -1,0 +1,57 @@
+{
+ "4-launch-slow-server": {
+  "loading": {
+   "seconds": 1.2,
+   "first": 9.2,
+   "last": 10.3
+  },
+  "books shown": {
+   "seconds": 8.5,
+   "first": 0.0,
+   "last": 16.2
+  }
+ },
+ "5-launch-server-hangs": {
+  "loading": {
+   "seconds": 0.8,
+   "first": 7.1,
+   "last": 7.8
+  },
+  "books shown": {
+   "seconds": 3.7,
+   "first": 0.0,
+   "last": 9.7
+  }
+ },
+ "6-launch-server-off": {
+  "loading": {
+   "seconds": 1.5,
+   "first": 6.7,
+   "last": 8.1
+  },
+  "books shown": {
+   "seconds": 3.7,
+   "first": 0.0,
+   "last": 10.0
+  }
+ },
+ "7-open-library": {
+  "books shown": {
+   "seconds": 6.5,
+   "first": 0.0,
+   "last": 10.7
+  }
+ },
+ "8-open-authors": {
+  "loading": {
+   "seconds": 1.2,
+   "first": 5.3,
+   "last": 6.4
+  },
+  "books shown": {
+   "seconds": 3.6,
+   "first": 0.0,
+   "last": 8.3
+  }
+ }
+}
