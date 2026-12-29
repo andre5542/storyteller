@@ -1,6 +1,6 @@
 """Scratch check, not for merging: records the app's launch in an emulator
 against a made-up server and reads each frame, to time what the screen says."""
-import argparse, hashlib, io, json, re, subprocess, sys, threading, time, urllib.parse, uuid
+import argparse, os, hashlib, io, json, re, subprocess, sys, threading, time, urllib.parse, uuid
 from concurrent.futures import ThreadPoolExecutor
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
@@ -68,7 +68,7 @@ def start():
 def stop():
     srv.shutdown(); srv.server_close()
 
-ap = argparse.ArgumentParser(); ap.add_argument("--apk"); ap.add_argument("--out"); ap.add_argument("--n", type=int, default=1500)
+ap = argparse.ArgumentParser(); ap.add_argument("--apk"); ap.add_argument("--out"); ap.add_argument("--part", type=int, default=0); ap.add_argument("--n", type=int, default=1500)
 a = ap.parse_args(); OUT = Path(a.out); OUT.mkdir(parents=True, exist_ok=True)
 PKG = "io.github.andre5542.storyteller"
 def adb(*c, check=False, timeout=300):
@@ -82,7 +82,16 @@ def link(u): adb("shell", "am", "start", "-a", "android.intent.action.VIEW", "-d
 PHRASES = {"no books message": r"any books|connect to a Story", "library says none": r"No books yet|No authors yet|No matching", "zero count": r"(?<![\d,])0 (books|authors)",
            "loading": r"Loading your", "books shown": r"Recently added|1,?500 books|100 authors|[1-9][\d,]* authors", "signed in": r"E2E signed in"}
 results = {}
-def ocr(f): return subprocess.run(["tesseract", str(f), "-", "--psm", "11"], capture_output=True, text=True).stdout
+ENV = dict(os.environ, OMP_THREAD_LIMIT="1")
+def ocr(f): return subprocess.run(["tesseract", str(f), "-", "--psm", "11"], capture_output=True, text=True, env=ENV).stdout
+def ocr_all(frames):
+    """Each different picture is read once: most frames repeat the one before."""
+    keys = [hashlib.md5(Image.open(f).convert("L").resize((90, 200)).point(lambda v: v // 16).tobytes()).hexdigest() for f in frames]
+    first = {}
+    for k, f in zip(keys, frames): first.setdefault(k, f)
+    print("   ", len(frames), "frames,", len(first), "different", flush=True)
+    with ThreadPoolExecutor(4) as ex: read = dict(zip(first, ex.map(ocr, first.values())))
+    return [read[k] for k in keys]
 def record(name, action, secs, fps=10):
     print("==", name, flush=True)
     adb("shell", "rm", "-f", "/sdcard/r.mp4")
@@ -91,7 +100,7 @@ def record(name, action, secs, fps=10):
     d = OUT / name; d.mkdir(exist_ok=True); adb("pull", "/sdcard/r.mp4", str(d / "r.mp4"))
     subprocess.run(["ffmpeg", "-loglevel", "error", "-i", str(d / "r.mp4"), "-vf", f"fps={fps}", str(d / "f%04d.png")])
     fr = sorted(d.glob("f*.png"))
-    with ThreadPoolExecutor(4) as ex: texts = list(ex.map(ocr, fr))
+    texts = ocr_all(fr)
     seen = {k: [i for i, t in enumerate(texts) if re.search(rx, t)] for k, rx in PHRASES.items()}
     res = {k: dict(seconds=round(len(v) / fps, 1), first=round(v[0] / fps, 1), last=round(v[-1] / fps, 1)) for k, v in seen.items() if v}
     keep = {v[len(v) // 2] for v in seen.values() if v} | ({len(fr) - 1} if fr else set())
@@ -116,20 +125,24 @@ def sign_in():
 
 adb("shell", "settings", "put", "global", "hide_error_dialogs", "1")
 adb("install", "-r", "-g", a.apk, check=True); BOOKS = make_books(a.n); start()
+def server_up(books, delay=0.0): State.books, State.delay, State.hang = books, delay, False
 try:
-    record("1-new-phone-no-server", open_app, 20)
-    State.books, State.delay = BOOKS, 0.4
-    sign_in(); record("2-first-sync", lambda: link("storyteller:///"), 60, 5)
-    time.sleep(20); State.delay = 0
-    for i in "abc": record(f"3{i}-launch-with-books", relaunch, 15)
-    State.delay = 8; record("4-launch-slow-server", relaunch, 20)
-    State.delay = 0; State.hang = True; record("5-launch-server-hangs", relaunch, 20); State.hang = False
-    stop(); record("6-launch-server-off", relaunch, 15); start()
-    record("7-open-library", cold("storyteller://library"), 15)
-    record("8-open-authors", cold("storyteller://library?tab=author"), 15)
-    State.books = []; reset(); sign_in(); record("9-server-without-books", lambda: link("storyteller:///"), 12)
-    record("9b-relaunch-without-books", relaunch, 12)
-    reset(); sign_in(); State.hang = True; record("10-no-books-server-hangs", lambda: link("storyteller:///"), 60, 2)
+    if a.part == 1:
+        record("1-new-phone-no-server", open_app, 12)
+        server_up(BOOKS, 0.4); sign_in(); record("2-first-sync", lambda: link("storyteller:///"), 45, 5)
+        time.sleep(15); server_up(BOOKS)
+        for i in "abc": record(f"3{i}-launch-with-books", relaunch, 10)
+    if a.part == 2:
+        server_up(BOOKS); open_app(); time.sleep(5); sign_in(); link("storyteller:///"); time.sleep(60)
+        State.delay = 8; record("4-launch-slow-server", relaunch, 14)
+        State.delay = 0; State.hang = True; record("5-launch-server-hangs", relaunch, 14); State.hang = False
+        stop(); record("6-launch-server-off", relaunch, 10); start()
+        record("7-open-library", cold("storyteller://library"), 10)
+        record("8-open-authors", cold("storyteller://library?tab=author"), 10)
+    if a.part == 3:
+        server_up([]); open_app(); time.sleep(5); sign_in(); record("9-server-without-books", lambda: link("storyteller:///"), 10)
+        record("9b-relaunch-without-books", relaunch, 10)
+        reset(); sign_in(); State.hang = True; record("10-no-books-server-hangs", lambda: link("storyteller:///"), 45, 2)
 finally:
     (OUT / "requests.txt").write_text("\n".join(map(str, State.log[-3000:])))
     (OUT / "logcat.txt").write_text("\n".join(l for l in adb("logcat", "-d").splitlines() if "ReactNativeJS" in l or "AndroidRuntime" in l)[-200000:])
