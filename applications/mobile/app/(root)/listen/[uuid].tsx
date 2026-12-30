@@ -9,7 +9,7 @@ import {
   SkipForward,
 } from "lucide-react-native"
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from "react"
-import { TouchableOpacity, View } from "react-native"
+import { Platform, TouchableOpacity, View } from "react-native"
 import { useSafeAreaInsets } from "react-native-safe-area-context"
 
 import { AudiobookCover } from "@/components/AudiobookCover"
@@ -35,9 +35,10 @@ import {
   type ReadiumLink,
   type StorytellerTrack,
 } from "@/modules/readium/src/Readium.types"
-import { playerPositionSeeked } from "@/store/actions"
+import { playerChapterJumped, playerPositionSeeked } from "@/store/actions"
 import { useAppDispatch, useAppSelector } from "@/store/appState"
 import { useGetBookBookmarksQuery, useGetBookQuery } from "@/store/localApi"
+import { type AudioPlace, previousTrackPlace } from "@/store/seekReturn"
 import {
   formatTime,
   getCurrentTrackDuration,
@@ -245,10 +246,15 @@ export default function PlayerScreen() {
 
   const singleTrack = tracks.length === 1
 
+  const noteChapterJump = (to: AudioPlace) => {
+    dispatch(playerChapterJumped({ to, timestamp: Date.now() }))
+  }
+
   const seekToChapter = (chapter: ReadiumLink) => {
     const [relativeUri, fragment] = chapter.href.split("#t=")
     const target = parseFloat(fragment ?? "0")
     setEagerProgress(target)
+    noteChapterJump({ trackIndex: currentTrackIndex, position: target })
     dispatch(bookshelfSlice.actions.audioPositionChanged({ position: target }))
     Storyteller.seekTo(relativeUri!, target)
   }
@@ -362,6 +368,12 @@ export default function PlayerScreen() {
                     seekToChapter(current)
                   }
                 } else {
+                  noteChapterJump(
+                    previousTrackPlace(
+                      { trackIndex: currentTrackIndex, position },
+                      Platform.OS === "android",
+                    ),
+                  )
                   Storyteller.prev()
                 }
               }}
@@ -401,6 +413,12 @@ export default function PlayerScreen() {
                 ) {
                   seekToChapter(chapters[currentChapterIndex + 1]!)
                 } else {
+                  if (currentTrackIndex < tracks.length - 1) {
+                    noteChapterJump({
+                      trackIndex: currentTrackIndex + 1,
+                      position: 0,
+                    })
+                  }
                   Storyteller.next()
                 }
               }}
