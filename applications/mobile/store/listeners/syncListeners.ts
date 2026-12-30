@@ -1,5 +1,7 @@
 import { isAnyOf } from "@reduxjs/toolkit"
 
+import { getOverlayClipsForBook } from "@/database/books"
+import { logger } from "@/logger"
 import {
   Storyteller,
   buildAudiobookLocator,
@@ -10,8 +12,6 @@ import {
   type ReadiumLocator,
   type StorytellerTrack,
 } from "@/modules/readium/src/Readium.types"
-import { getOverlayClipsForBook } from "@/database/books"
-import { logger } from "@/logger"
 import {
   backgroundPlaybackTick,
   bookDoubleTapped,
@@ -27,6 +27,7 @@ import {
   positionRestored,
   prevTrackPressed,
   returnToPreviousPosition,
+  seekReturnPressed,
   serverPositionUpdated,
 } from "@/store/actions"
 import { type AppDispatch, type RootState } from "@/store/appState"
@@ -246,6 +247,51 @@ async function getLocatorFromTrackPosition(
   const tracks = await Storyteller.getTracks()
   return buildAudiobookLocator(tracks, track, position)
 }
+
+/**
+ * "Back to 3:12:40". The place is saved with the time of the press: newer than
+ * anything saved after the jump, so it is also what the other devices get.
+ */
+startAppListening({
+  actionCreator: seekReturnPressed,
+  effect: async (_, listenerApi) => {
+    // The press itself takes the offer down
+    const { seekReturn, tracks, currentlyPlayingFormat } =
+      listenerApi.getOriginalState().bookshelf
+    const track = seekReturn && tracks[seekReturn.from.trackIndex]
+    if (!track || !currentlyPlayingFormat) return
+
+    const { bookUuid, from } = seekReturn
+    await Storyteller.seekTo(track.relativeUri, from.position, true)
+    // Moves the sliders when paused, when the player may not report it
+    if (
+      from.trackIndex === listenerApi.getState().bookshelf.currentTrackIndex
+    ) {
+      listenerApi.dispatch(
+        bookshelfSlice.actions.audioPositionChanged({
+          position: from.position,
+        }),
+      )
+    }
+
+    const locator = await getLocatorFromTrackPosition(
+      bookUuid,
+      currentlyPlayingFormat,
+      track,
+      from.position,
+    )
+    if (!locator) return
+
+    await listenerApi
+      .dispatch(
+        localApi.endpoints.updatePosition.initiate(
+          { bookUuid, locator, timestamp: Date.now(), cause: "return" },
+          { track: false },
+        ),
+      )
+      .unwrap()
+  },
+})
 
 /**
  * Reads the player's current position and saves it as the local position of
