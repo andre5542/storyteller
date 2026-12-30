@@ -398,6 +398,14 @@ class Web(Device):
             last = now
         return last
 
+    def open_tab(self, browser):
+        """A new tab, signed in."""
+        context = browser.new_context(viewport={"width": 1000, "height": 800})
+        context.add_init_script(
+            "localStorage.setItem('storyteller_dismissed_changelog_version', '9999.0.0')")
+        context.add_cookies([{"name": "st_token", "value": self.server.token, "url": self.server.base}])
+        return context.new_page()
+
     def visit(self, tag: str, turns: int = 0, meanwhile: Callable[[], None] | None = None) -> Visit:
         """`meanwhile` happens on another device while the book stays open
         here. The next page turn must then ask which place to keep; this takes
@@ -410,11 +418,7 @@ class Web(Device):
         with sync_playwright() as p:
             browser = p.chromium.launch(channel="chrome")
             try:
-                context = browser.new_context(viewport={"width": 1000, "height": 800})
-                context.add_init_script(
-                    "localStorage.setItem('storyteller_dismissed_changelog_version', '9999.0.0')")
-                context.add_cookies([{"name": "st_token", "value": self.server.token, "url": base}])
-                tab = context.new_page()
+                tab = self.open_tab(browser)
                 tab.goto(f"{base}/v3/books/{self.server.book_uuid}/read?mode=epub", wait_until="networkidle",
                          timeout=90000)
                 opened = self.settled_page(tab)
