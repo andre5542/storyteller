@@ -9,7 +9,7 @@ and send their reading time:
    the book through the plugin, turns four pages 30 seconds apart, sends the
    session, and opens the plugin's menu for a picture.
 2. **X3** (CrossInk simulator, driven by `tools/regression/run.py` from the
-   CrossInk repo, with `Include Stats` on): a picture of `Sync Server`, then it
+   CrossInk repo, with `Reading Stats` on): a picture of `Sync Server`, then it
    downloads the book, reads four pages 30 seconds apart and closes it, which
    syncs and sends the session.
 3. **App** (x86_64 build with `EXPO_PUBLIC_E2E=1` in an Android emulator, driven
