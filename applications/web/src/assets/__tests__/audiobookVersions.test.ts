@@ -10,6 +10,7 @@ import {
   addAudiobookVersionFromDirectory,
   getAudiobookVersionFilepath,
   moveAudiobookIntoVersion,
+  moveAudiobookVersions,
   removeAudiobookVersion,
   swapAudiobookVersionWithMain,
 } from "@/assets/audiobookVersions"
@@ -102,6 +103,55 @@ describe("audiobook versions", () => {
     assert.strictEqual(
       await getAudiobookVersionFilepath(updatedTarget, versionUuid),
       versionDir,
+    )
+
+    await rm(ASSETS_DIR, { recursive: true, force: true })
+  })
+
+  it("moves another book's versions and their read-alouds", async () => {
+    using ctx = setupTestDb()
+    await rm(ASSETS_DIR, { recursive: true, force: true })
+    const sourceDir = await seedAudioFolder("Audio", "01.mp3")
+    const otherDir = await seedAudioFolder("Other", "01.m4b")
+    const [targetUuid, sourceUuid, otherUuid] = seedBooks(ctx, [
+      { title: "Text", ebook: join(ASSETS_DIR, "Text", "Text.epub") },
+      { title: "Audio", audiobook: sourceDir },
+      { title: "Other", audiobook: otherDir },
+    ])
+    const target = await getBookOrThrow(targetUuid as UUID)
+    const source = await getBookOrThrow(sourceUuid as UUID)
+    const versionUuid = await moveAudiobookIntoVersion(
+      source,
+      await getBookOrThrow(otherUuid as UUID),
+      { label: "Kokoro", kind: "tts" },
+    )
+    const keptReadaloud = getAudiobookVersionReadaloudFilepath(
+      source,
+      versionUuid,
+    )
+    await mkdir(join(keptReadaloud, ".."), { recursive: true })
+    await writeFile(keptReadaloud, "read-aloud")
+
+    await moveAudiobookVersions(target, source)
+
+    assert.ok(
+      await exists(
+        join(getAudiobookVersionDirectory(target, versionUuid), "01.m4b"),
+      ),
+    )
+    assert.strictEqual(
+      await readFile(
+        getAudiobookVersionReadaloudFilepath(target, versionUuid),
+        "utf8",
+      ),
+      "read-aloud",
+    )
+    assert.ok(!(await exists(keptReadaloud)))
+    assert.deepStrictEqual(
+      ctx.sqlite
+        .prepare(`SELECT book_uuid, label, kind FROM audiobook_version`)
+        .all(),
+      [{ book_uuid: targetUuid, label: "Kokoro", kind: "tts" }],
     )
 
     await rm(ASSETS_DIR, { recursive: true, force: true })

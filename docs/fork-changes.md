@@ -156,8 +156,9 @@ encrypting saved passwords and API keys.
 - **Audio versions**: a book can hold several audiobooks. The web book page
   lists them, uploads another with **Add audio version**, and **Make main**
   swaps one in as the main audiobook, keeping one read-aloud per version.
-  Merging two books that both have audio keeps the second as a version. Older
-  apps, OPDS, e-readers and upstream Storyteller see only the main audiobook.
+  Merging two books that both have audio keeps the second as a version, and
+  versions a book already had move with it. Older apps, OPDS, e-readers and
+  upstream Storyteller see only the main audiobook.
 - **Reading profile for AI recommendations** (Reading stats > **Download for
   AI**, or `GET /api/v3/export/llm?timeZone=America/Toronto`): one Markdown file
   to upload to Claude, Gemini or ChatGPT and ask for book recommendations. It
