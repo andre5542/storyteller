@@ -191,6 +191,40 @@ describe("POST /api/v2/books/merge", () => {
     ).toEqual({ count: 0 })
   })
 
+  it("keeps the audiobook's label and its extra audio versions", async () => {
+    ctx.sqlite
+      .prepare(
+        `INSERT INTO audiobook_primary_info (book_uuid, label, kind) VALUES (?, 'Audible', 'narrated')`,
+      )
+      .run(books[1])
+    ctx.sqlite
+      .prepare(
+        `INSERT INTO audiobook_version (book_uuid, label, kind) VALUES (?, 'Kokoro', 'tts')`,
+      )
+      .run(books[1])
+
+    const response = await merge({
+      update: {},
+      relations: {},
+      from: books,
+    })
+
+    expect(response?.status).toBe(200)
+    const merged = (await response?.json()) as {
+      audiobooks: { primary: boolean; label: string; kind: string }[]
+    }
+    expect(
+      merged.audiobooks.map(({ primary, label, kind }) => [
+        primary,
+        label,
+        kind,
+      ]),
+    ).toEqual([
+      [true, "Audible", "narrated"],
+      [false, "Kokoro", "tts"],
+    ])
+  })
+
   it.each([
     ["a body that is not JSON", "{"],
     ["a missing book list", { update: {}, relations: {} }],

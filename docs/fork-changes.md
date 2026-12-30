@@ -94,8 +94,9 @@ because those versions cannot read a database from Storyteller 3.
 ### Books
 
 - A book can have several audiobooks, and each one keeps its own read-aloud. If
-  you merge two books that both have audio, the server keeps both. E-readers,
-  older apps, and upstream Storyteller only see the main one.
+  you merge two books that both have audio, the server keeps both, and the
+  versions that they already had. E-readers, older apps, and upstream
+  Storyteller only see the main one.
 - The server can search Project Gutenberg and add a book from it.
 - Uploaded books get their cover and manifest, and the server reports a step
   that fails.
