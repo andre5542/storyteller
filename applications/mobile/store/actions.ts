@@ -4,6 +4,7 @@ import {
   type ReadiumClip,
   type ReadiumLocator,
 } from "@/modules/readium/src/Readium.types"
+import { type AudioPlace } from "@/store/seekReturn"
 import { type UUID } from "@/uuid"
 
 /** The local database is migrated and ready for queries. */
@@ -155,10 +156,30 @@ export const playerPositionUpdated = createAction("playerPositionUpdated")
 
 export const playerPositionSeeked = createAction(
   "playerPositionSeeked",
-  (payload: { progress: number }) => ({
-    payload,
+  ({
+    progress,
+    timestamp = Date.now(),
+  }: {
+    progress: number
+    timestamp?: number
+  }) => ({
+    payload: { progress, timestamp },
   }),
 )
+
+/**
+ * A chapter button is about to move the audio. Only notes the place it leaves,
+ * the button itself moves the player.
+ */
+export const playerChapterJumped = createAction(
+  "playerChapterJumped",
+  (payload: { to: AudioPlace; timestamp: number }) => ({ payload }),
+)
+
+/** "Back to 3:12:40": return to the place from before the latest jump. */
+export const seekReturnPressed = createAction("seekReturnPressed")
+
+export const seekReturnDismissed = createAction("seekReturnDismissed")
 
 export const playerTotalPositionSeeked = createAction(
   "playerTotalPositionSeeked",
