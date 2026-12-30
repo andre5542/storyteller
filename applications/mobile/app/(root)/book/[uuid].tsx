@@ -21,6 +21,7 @@ import { LoadingView } from "@/components/LoadingView"
 import { MiniPlayerWidget } from "@/components/MiniPlayerWidget"
 import { ScreenBackButton } from "@/components/ScreenBackButton"
 import { SyncStatusLine } from "@/components/SyncStatusLine"
+import { TimeLeftLine } from "@/components/TimeLeftLine"
 import { Group } from "@/components/ui/Group"
 import { Stack } from "@/components/ui/Stack"
 import {
@@ -441,6 +442,16 @@ export default function BookDetailsScreen() {
                   </Text>
                 </Button>
               )}
+            {!!book.position && (
+              <TimeLeftLine
+                bookUuid={book.uuid}
+                serverUuid={book.serverUuid}
+                progression={
+                  book.position.locator.locations?.totalProgression ?? undefined
+                }
+                className="text-muted-foreground mb-2 text-sm"
+              />
+            )}
             {!!book.position && (
               <Group className="mb-4 flex-row items-center gap-2 self-stretch">
                 <SyncStatusLine

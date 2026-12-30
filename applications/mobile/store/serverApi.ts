@@ -377,6 +377,20 @@ export const serverApi = createApi({
         timeout: SYNC_REQUEST_TIMEOUT_MS,
       }),
     }),
+    // Fork servers only: minutes the rest of a book takes at the reader's own
+    // pace, from where this phone is in it
+    getTimeLeft: build.query<
+      { read: number | null; listen: number | null },
+      { serverUuid: UUID; bookUuid: UUID; progression: number }
+    >({
+      query: ({ serverUuid, bookUuid, progression }) => ({
+        url: "/stats/time-left",
+        apiVersion: "v3",
+        serverUuid,
+        params: { book: bookUuid, progression },
+        timeout: SYNC_REQUEST_TIMEOUT_MS,
+      }),
+    }),
     // Fork servers only: one Markdown file about the reader and their
     // library, to share with an AI assistant for book recommendations. A
     // mutation so the file isn't kept in the store's cache.
@@ -443,6 +457,7 @@ export const {
   useImportFromCatalogMutation,
   useListAnnotationsQuery,
   useGetStatsSummaryQuery,
+  useGetTimeLeftQuery,
   useGetLlmExportMutation,
 } = serverApi
 

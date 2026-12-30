@@ -18,8 +18,10 @@ and send their reading time:
 4. **Server**: each device's session is in the database with about the time
    read, and the summary (`/api/v3/stats/summary`) lists all three devices,
    today's time and the book.
-5. **Pictures**: the web Stats page and the app's Stats screen (and its home
-   menu entry).
+5. **Time left**: nothing on a few pages, then about right once three made-up
+   evenings are added, with a jump through the book left out.
+6. **Pictures**: the web Stats page, the app's Stats screen (and its home menu
+   entry), and the book's page in both, with the time left.
 
 Every picture is copied into `screens/` in the output folder, and the report is
 written to `report.md` and the CI run's summary. A failed check doesn't stop the

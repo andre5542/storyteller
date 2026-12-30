@@ -14,6 +14,7 @@ import {
 } from "@v3/_/components/books/AuthorEditor"
 import { useBookForm } from "@v3/_/components/books/BookDetails/BookFormProvider"
 import { CoverEditor } from "@v3/_/components/books/BookDetails/CoverEditor"
+import { TimeLeft } from "@v3/_/components/books/BookDetails/TimeLeft"
 import { useProcessingRun } from "@v3/_/components/books/BookDetails/useProcessingRun"
 import {
   ProgressDisplayBar,
@@ -414,6 +415,14 @@ export function HeroSection({
                 </p>
               )
             })()}
+
+            <TimeLeft
+              book={book}
+              className={cn(
+                "text-tinted flex flex-wrap items-center gap-x-3 gap-y-1 text-xs",
+                alignRow,
+              )}
+            />
 
             <div className="mt-1">
               {hasDimensions && !ratingOverrideActive ? (

@@ -14,6 +14,7 @@ import {
   sessionPayload,
   settledUuids,
   tickSession,
+  tracksProgression,
   turnPage,
 } from "./readingSessionTracker"
 
@@ -49,6 +50,35 @@ describe("tickSession", () => {
   it("ignores a tick from the past", () => {
     const session = openSession(BOOK, "audiobook", START, SESSION)
     expect(tickSession(session, START - 1000)).toBe(session)
+  })
+
+  it("keeps the first and the last place it hears of", () => {
+    let session = openSession(BOOK, "audiobook", START, SESSION)
+    session = tickSession(session, START + 1_000, 0.2)
+    session = tickSession(session, START + 60_000, 0.21)
+    // Another book took over the player: its place isn't this one's
+    session = tickSession(session, START + 61_000, null)
+    expect(sessionPayload(session, DEVICE)).toMatchObject({
+      startProgression: 0.2,
+      endProgression: 0.21,
+      seconds: 61,
+    })
+  })
+})
+
+describe("tracksProgression", () => {
+  const tracks = [{ duration: 100 }, { duration: 300 }]
+
+  it("is the place in all the tracks together", () => {
+    expect(tracksProgression(tracks, 0, 50)).toBe(0.125)
+    expect(tracksProgression(tracks, 1, 100)).toBe(0.5)
+    expect(tracksProgression(tracks, 1, 900)).toBe(1)
+  })
+
+  it("is unknown without tracks", () => {
+    expect(tracksProgression([], 0, 50)).toBeNull()
+    expect(tracksProgression(tracks, 2, 50)).toBeNull()
+    expect(tracksProgression([{ duration: 0 }], 0, 50)).toBeNull()
   })
 })
 

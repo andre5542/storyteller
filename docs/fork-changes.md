@@ -125,6 +125,10 @@ _Reading stats, with made-up data._
 
 - Reading stats shows the days that you read, your streaks, a calendar of 12
   months, and the time for each device and book.
+- **Time left**: the page of a book says how long the rest takes at your own
+  pace, on the web and in the app. It appears after 2 sessions and 15 minutes in
+  that book. CrossInk does not send its place in the book with the time yet, so
+  reading on the X3 does not count here.
 - `Download for AI` in Reading stats makes a Markdown file that you can give to
   an AI assistant to get book recommendations. It has your library, ratings,
   reviews, highlights, and reading time. It does not have your email address,
