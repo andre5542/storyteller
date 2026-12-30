@@ -13,6 +13,7 @@ import {
   View,
 } from "react-native"
 
+import { LibraryLoading } from "@/components/LibraryLoading"
 import { MiniPlayerWidget } from "@/components/MiniPlayerWidget"
 import { ServerConnectionIndicator } from "@/components/ServerConnectionIndicator"
 import { Shelf } from "@/components/Shelf"
@@ -26,6 +27,7 @@ import { type BookWithRelations } from "@/database/books"
 import { type Collection } from "@/database/collections"
 import { useCatalogServer } from "@/hooks/useCatalogServer"
 import { useIsFocused } from "@/hooks/useIsFocused"
+import { useLibraryLoading } from "@/hooks/useLibraryLoading"
 import { preloadLibraryPrefs } from "@/hooks/useLibraryPrefs"
 import { useListAllServerBooks } from "@/hooks/useListAllServerBooks"
 import { groupBooks } from "@/lib/library"
@@ -74,16 +76,23 @@ export default function Home() {
   const { data: liveBooks = EMPTY_BOOKS } = useListLocalBooksQuery()
   const { data: collections = EMPTY_COLLECTIONS } = useListCollectionsQuery()
 
-  const staleBooksRef = useRef<BookWithRelations[]>(liveBooks)
+  const isLibraryLoading = useLibraryLoading()
+
+  // Both stay as they were while another screen is on top, so the books and
+  // the loading state always match
+  const staleRef = useRef({ books: liveBooks, isLibraryLoading })
 
   const isFocused = useIsFocused()
-  const books = isFocused ? liveBooks : staleBooksRef.current
+  const books = isFocused ? liveBooks : staleRef.current.books
+  const showLoading = isFocused
+    ? isLibraryLoading
+    : staleRef.current.isLibraryLoading
 
   useEffect(() => {
     if (isFocused) {
-      staleBooksRef.current = liveBooks
+      staleRef.current = { books: liveBooks, isLibraryLoading }
     }
-  }, [isFocused, liveBooks])
+  }, [isFocused, liveBooks, isLibraryLoading])
 
   const onDevice = useMemo(() => {
     return books
@@ -218,7 +227,7 @@ export default function Home() {
         ref={scrollViewRef}
         refreshControl={
           <RefreshControl
-            refreshing={isLoading}
+            refreshing={isLoading && !showLoading}
             onRefresh={() => {
               refetch()
             }}
@@ -294,7 +303,8 @@ export default function Home() {
             }}
           />
         ))}
-        {books.length === 0 && (
+        {showLoading && <LibraryLoading />}
+        {books.length === 0 && !showLoading && (
           <View className="bg-border mr-5 gap-4 rounded p-4">
             <Text>You don’t have any books available, yet!</Text>
             <Text>
