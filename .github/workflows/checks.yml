@@ -89,6 +89,11 @@ jobs:
           src/progress/__tests__/references.test.ts --exclude
           src/utils/__tests__/audioManifest.test.ts
 
+      # The step above leaves out every test in a nested folder.
+      - name: Download route tests
+        working-directory: applications/web
+        run: yarn vitest run "books/[bookId]/files"
+
       # Left out: most of align, audiobooks and epub need LFS fixtures;
       # ghost-story's emission-server tests fail on Node 24 (undici).
       - name: Library tests
@@ -100,4 +105,6 @@ jobs:
           done
           echo "::group::align (without LFS fixtures)"
           yarn workspace @storyteller/align test emitWithFallback reuseServerEmissions
+          # One markup test reads an LFS fixture.
+          yarn workspace @storyteller/align test src/markup -t '^(?!.*reasonable amount of time)'
           echo "::endgroup::"
