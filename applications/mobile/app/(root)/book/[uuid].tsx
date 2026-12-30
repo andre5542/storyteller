@@ -442,7 +442,7 @@ export default function BookDetailsScreen() {
                   </Text>
                 </Button>
               )}
-            {!!book.position && (
+            {!!book.position && book.status?.name !== "Read" && (
               <TimeLeftLine
                 bookUuid={book.uuid}
                 serverUuid={book.serverUuid}

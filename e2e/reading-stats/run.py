@@ -254,17 +254,23 @@ class StatsTest(annotation_run.Test):
         self.report.check("time left: nothing on a few pages", s.request("GET", path + "0.5")["read"] is None)
         def evening(day: int, start: float, end: float, seconds: int) -> dict:
             return {"uuid": str(uuid.uuid4()), "book": s.book_uuid, "kind": "read", "format": "ebook",
-                    "device": {"id": "e2e-made-up", "name": "Made-up e-reader"},
+                    "device": {"id": "urn:uuid:00000000-0000-4000-8000-0000000000e2", "name": "Made-up e-reader"},
                     "started": f"2026-01-0{day}T20:00:00.000Z", "ended": f"2026-01-0{day}T21:00:00.000Z",
                     "seconds": seconds, "utcOffset": 0, "startProgression": start, "endProgression": end}
-        s.request("PUT", "/api/v3/stats/sessions", {"sessions": [
+        sent = s.request("PUT", "/api/v3/stats/sessions", {"sessions": [
             evening(1, 0.0, 0.1, 1440), evening(2, 0.1, 0.2, 1440), evening(3, 0.2, 0.3, 1440),
             # A jump to the last pages, that must not count
             evening(4, 0.3, 0.95, 300)]})
+        self.report.check("time left: the made-up evenings are stored",
+                          [r["status"] for r in sent["results"]] == ["created"] * 4, json.dumps(sent)[:600])
         got = s.request("GET", path + "0.5")
         # The devices' own minutes, on a book of a few pages, may move it a little.
         self.report.check("time left: about two hours at the middle", 60 <= (got["read"] or 0) <= 130, json.dumps(got))
         self.report.check("time left: reading only", got["listen"] is None, json.dumps(got))
+        # A device got to the last page, which marks the book as read. For the
+        # pictures it is being read again.
+        reading = next(x["uuid"] for x in s.request("GET", "/api/v2/statuses") if x["name"] == "Reading")
+        s.request("PUT", f"/api/v2/books/{s.book_uuid}/status", {"status": reading})
 
     # -- pictures ------------------------------------------------------------------
     def pictures(self) -> None:
@@ -326,7 +332,12 @@ class StatsTest(annotation_run.Test):
         self.show(app.screenshot("app-stats-books"))
         # The book's own page, with the time left at this pace.
         app.open_link(f"storyteller://book/{self.server.book_uuid}")
-        app.flow("book-page", [{"extendedWaitUntil": {"visible": ".*left to read, at your pace", "timeout": 30000}}])
+        app.flow("book-page", [
+            {"extendedWaitUntil": {"visible": "Remove ebook", "timeout": 30000}},
+            # Pull to refresh, for the status set above
+            {"swipe": {"start": "50%, 25%", "end": "50%, 80%", "duration": 600}},
+            {"extendedWaitUntil": {"visible": ".*left to read, at your pace", "timeout": 30000}},
+        ])
         self.show(app.screenshot("app-book"))
         # Also reachable from the home menu.
         app.open_link("storyteller:///")
