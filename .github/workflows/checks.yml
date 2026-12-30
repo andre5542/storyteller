@@ -100,4 +100,6 @@ jobs:
           done
           echo "::group::align (without LFS fixtures)"
           yarn workspace @storyteller/align test emitWithFallback reuseServerEmissions
+          # One markup test reads an LFS fixture.
+          yarn workspace @storyteller/align test src/markup -t '^(?!.*reasonable amount of time)'
           echo "::endgroup::"

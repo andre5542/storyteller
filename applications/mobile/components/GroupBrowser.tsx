@@ -10,12 +10,14 @@ import {
 import { useSafeAreaInsets } from "react-native-safe-area-context"
 import { withUniwind } from "uniwind"
 
+import { useLibraryLoading } from "@/hooks/useLibraryLoading"
 import { type BookGroup, type GroupKind, letterOffsets } from "@/lib/library"
 import { usesSystemHeader } from "@/lib/nativeChrome"
 
 import { AudiobookCover } from "./AudiobookCover"
 import { EbookCover } from "./EbookCover"
 import { LETTER_RAIL_WIDTH, LetterRail } from "./LetterRail"
+import { LibraryLoading } from "./LibraryLoading"
 import { Icon } from "./ui/icon"
 import { Text } from "./ui/text"
 
@@ -128,6 +130,7 @@ export function GroupBrowser({ groups, kind, header, emptyText }: Props) {
   const insets = useSafeAreaInsets()
   const listRef = useRef<LegendListRef>(null)
   const rowHeight = useGroupRowHeight()
+  const isLibraryLoading = useLibraryLoading()
 
   const offsets = useMemo(
     () =>
@@ -138,7 +141,7 @@ export function GroupBrowser({ groups, kind, header, emptyText }: Props) {
   )
   const showRail = offsets.length > 1
 
-  const count = (
+  const count = isLibraryLoading ? null : (
     <Text className="text-muted-foreground px-safe-or-3 pb-2 text-sm">
       {groups.length.toLocaleString()}{" "}
       {
@@ -184,9 +187,13 @@ export function GroupBrowser({ groups, kind, header, emptyText }: Props) {
               ) : undefined
             }
             ListEmptyComponent={
-              <Text className="text-muted-foreground px-safe-or-3 py-8 text-center">
-                {emptyText}
-              </Text>
+              isLibraryLoading ? (
+                <LibraryLoading />
+              ) : (
+                <Text className="text-muted-foreground px-safe-or-3 py-8 text-center">
+                  {emptyText}
+                </Text>
+              )
             }
             keyExtractor={(group) => group.uuid}
             estimatedItemSize={rowHeight}
