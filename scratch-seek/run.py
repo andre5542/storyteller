@@ -94,7 +94,7 @@ def nodes():
                 b = [int(v) for v in re.findall(r"\d+", n.get("bounds"))]
                 for k in ("text", "content-desc"):
                     if n.get(k): out.append((n.get(k), b))
-            anr = [b for t, b in out if t == "Close app"]
+            anr = [b for t, b in out if t == "Wait"]
             if anr and any("responding" in t for t, _ in out):
                 print("   closing", out[0][0], flush=True)
                 adb("shell", "input", "tap", str((anr[0][0] + anr[0][2]) // 2), str((anr[0][1] + anr[0][3]) // 2)); time.sleep(2); continue
@@ -112,6 +112,13 @@ def tap(rx, tries=5):
     x, y = (f[1][0] + f[1][2]) // 2, (f[1][1] + f[1][3]) // 2
     print("   tap", f, flush=True); adb("shell", "input", "tap", str(x), str(y)); return f
 results = []
+def go(u, rx, n=5):
+    for i in range(n):
+        link(u); time.sleep(6)
+        f = find(rx, 4)
+        if f: return f
+        print("   not there yet", rx, texts()[:20], flush=True)
+    shot("missing"); raise AssertionError(f"{rx} did not open")
 def check(name, ok, seen=None):
     results.append((bool(ok), name, str(seen)[:300])); print("PASS" if ok else "FAIL", name, seen, flush=True)
 def slider(rx):
@@ -129,18 +136,18 @@ BACK = r"^Back to \d"
 try:
     adb("shell", "settings", "put", "global", "hide_error_dialogs", "1")
     print(adb("install", "-r", "-g", a.apk), flush=True)
-    adb("shell", "wm", "size"); adb("shell", "monkey", "-p", PKG, "-c", "android.intent.category.LAUNCHER", "1"); time.sleep(20)
+    adb("shell", "input", "keyevent", "HOME"); time.sleep(45); nodes(); time.sleep(10); print("launcher", texts()[:8], flush=True); shot("00-launcher")
+    adb("shell", "monkey", "-p", PKG, "-c", "android.intent.category.LAUNCHER", "1"); time.sleep(20)
     link("storyteller://e2e-login?server=" + urllib.parse.quote("http://10.0.2.2:8001/", safe="") + "&device_code=x")
     print("sign-in", find("signed in", 30), flush=True)
     link("storyteller:///"); time.sleep(15); shot("00-home")
-    link(f"storyteller://book/{BOOK}"); time.sleep(6); nodes(); shot("00-book")
-    if not find(r"^(Download|Downloads)\b", 5): print(texts(), flush=True)
+    go(f"storyteller://book/{BOOK}", r"^Download"); shot("00-book")
     tap(r"^Download"); time.sleep(4); shot("00-downloading"); print(texts(), flush=True)
     for word in ("^Not now$", "^No thanks$", "^No$", "^Skip$"):
         f = find(word)
         if f: tap(word, 1); break
     f = find(r"^Listen to|^Remove", 40); print("downloaded", f, flush=True); shot("00-downloaded")
-    link(f"storyteller://listen/{BOOK}?format=audiobook"); time.sleep(8)
+    go(f"storyteller://listen/{BOOK}?format=audiobook", "^Playback position$"); time.sleep(5)
     check("the player opens", find("^Playback position$", 10)); shot("00-player"); print(texts(), flush=True)
 
     b = slider("^Playback position$")
