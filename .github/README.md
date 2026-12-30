@@ -12,6 +12,9 @@ your router. The Android app, Storyteller+, contains a Tailscale relay that
 connects to your server, and your e-readers can use it too. The server syncs
 highlights, notes, bookmarks, and reading time, not only your reading position.
 
+[ereader-setup](https://github.com/andre5542/ereader-setup) shows how the
+server, the app, and the e-readers fit together.
+
 The app also works with the original server. The features marked with \* need
 this fork's server.
 
