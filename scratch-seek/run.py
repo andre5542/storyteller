@@ -166,9 +166,14 @@ try:
     time.sleep(6); check("the server got the place before the brush", len(posts) > n and posts[-1]["href"] == "c1.mp3" and abs(float(posts[-1]["t"][0][2:]) - seconds(here)) <= 2, posts[-3:])
 
     # Next chapter while playing, then pause there so the jump itself is sent
-    tap("^Play$"); time.sleep(12); tap("^Pause$"); time.sleep(5); here = times(texts())[0]; tap("^Play$"); time.sleep(1)
-    tap("^Next track$"); time.sleep(2.5); shot("04-next-chapter"); f = find(BACK, 3); check("next chapter offers the way back, playing", f, f)
-    tap("^Pause$"); time.sleep(6); check("the server has the wrong chapter now", posts and posts[-1]["href"] == "c2.mp3", posts[-2:]); shot("04b-paused")
+    # The screen cannot be read while audio plays, so the places to press are read first
+    mid = lambda f: (str((f[1][0] + f[1][2]) // 2), str((f[1][1] + f[1][3]) // 2))
+    play, following = mid(find("^Play$", 5)), mid(find("^Next track$", 5))
+    press = lambda at: adb("shell", "input", "tap", *at)
+    press(play); time.sleep(12); press(play); time.sleep(5); here = times(texts())[0]; print("paused at", here, flush=True)
+    press(play); time.sleep(2); press(following); time.sleep(2.5); shot("04-next-chapter"); press(play); time.sleep(6)
+    f = find(BACK, 3); check("next chapter offers the way back, playing", f, f); print(texts(), flush=True)
+    check("the server has the wrong chapter now", posts and posts[-1]["href"] == "c2.mp3", posts[-2:]); shot("04b-paused")
     tap(BACK); time.sleep(3); shot("05-back-from-chapter"); ts = texts()
     check("back in the first chapter", abs(seconds(times(ts)[0]) - seconds(here)) <= 20 and "The long tide" in ts, (times(ts), here))
     time.sleep(6); check("the server has the first chapter again", posts[-1]["href"] == "c1.mp3", posts[-2:])
