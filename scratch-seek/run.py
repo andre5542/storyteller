@@ -103,8 +103,9 @@ def nodes():
     return []
 def find(rx, tries=1):
     for i in range(tries):
-        for t, b in nodes():
-            if re.search(rx, t): return t, b
+        # The mini player stays mounted under the player: take the banner on top
+        hits = [(t, b) for t, b in nodes() if re.search(rx, t)]
+        if hits: return min(hits, key=lambda h: h[1][1]) if rx.startswith(("^Back to", "^Dismiss")) else hits[0]
         if i < tries - 1: time.sleep(2)
 def tap(rx, tries=5):
     f = find(rx, tries)
