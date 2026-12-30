@@ -98,6 +98,9 @@ jobs:
       # ghost-story's emission-server tests fail on Node 24 (undici).
       - name: Library tests
         run: |
+          echo "::group::ghost-story (data folder)"
+          yarn workspace @storyteller/ghost-story vitest run test/file-system.test.ts
+          echo "::endgroup::"
           for suite in crengine-xpointer docs epubcfi fs mapping media-types nodekit opds uri-fragment; do
             echo "::group::$suite"
             yarn "test:$suite"
