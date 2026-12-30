@@ -26,6 +26,7 @@ from setup_server import import_all  # noqa: E402
 from x3 import X3  # noqa: E402
 
 PLACE = "began, rather timidly, as she did not at all know"
+SENTENCE = "Would you tell me, please, which way I ought to go from here?"
 FOOTER = '''{["disable_progress_bar"]=false,["chapter_progress_bar"]=false,["disabled"]=false,["all_at_once"]=true,["reclaim_height"]=false,["toc_markers"]=true,
 ["page_progress"]=true,["time"]=false,["pages_left"]=false,["battery"]=false,["percentage"]=true,["book_time_to_read"]=false,["chapter_time_to_read"]=false,
 ["book_chapter"]=true,["item_prefix"]="letters",["toc_markers_width"]=2,["text_font_size"]=16,["text_font_bold"]=false,["text_font_face"]="./fonts/noto/NotoSans-Regular.ttf",
@@ -65,14 +66,29 @@ def kindle_library(s):
     log = OUT / "libshot.log"
     with log.open("w") as f:
         proc = subprocess.Popen(["xvfb-run", "-a", "-s", "-screen 0 1072x1448x24", str(Path(A.koreader).resolve() / "AppRun"), str(home / "Books")],
-                                cwd=A.koreader, env=dict(os.environ, HOME=str(home), LIBSHOT=str(conf), KO_MULTIUSER="1"), stdout=f, stderr=subprocess.STDOUT, start_new_session=True)
+                                cwd=A.koreader, env={**{k: v for k, v in os.environ.items() if k != "XDG_CONFIG_HOME"}, "HOME": str(home), "LIBSHOT": str(conf), "KO_MULTIUSER": "1"}, stdout=f, stderr=subprocess.STDOUT, start_new_session=True)
         try: proc.wait(100)
         except subprocess.TimeoutExpired: os.killpg(proc.pid, 9)
     print("\n".join("   " + x[:200] for x in log.read_text(errors="replace").splitlines()[-12:]), flush=True)
 
 
+class PhotoPhone(Phone):
+    def sign_in_and_download(self):
+        app, server = self.android, self.server
+        code = server.device_code(); server.approve_device(code)
+        app.open_link(f"storyteller://e2e-login?server=http%3A%2F%2F10.0.2.2%3A{server.port}%2F&device_code={code}")
+        app.flow("sign-in", [{"extendedWaitUntil": {"visible": "E2E signed in as e2e", "timeout": 60000}}])
+        app.open_link("storyteller:///")
+        app.flow("download", [{"extendedWaitUntil": {"visible": f"Open details for {book.TITLE}", "timeout": 90000}}, {"tapOn": f"Open details for {book.TITLE}"},
+            {"extendedWaitUntil": {"visible": "Downloads", "timeout": 30000}}, {"tapOn": "Downloads"},
+            {"extendedWaitUntil": {"visible": "Download ebook", "timeout": 15000}}, {"tapOn": "Download ebook"}, {"waitForAnimationToEnd": {"timeout": 5000}}])
+        time.sleep(20); keep(app.screenshot("app-details"), "app-details")
+
+
 class PhotoReader(Reader):
     asked = None
+    def wait_for_page(self, sim):
+        super().wait_for_page(sim); time.sleep(8); sim.settle()
     def use_server(self, sim):
         prompt, done = re.compile("Progress found!"), re.compile("Clippings sync finished")
         sim.wait_for(lambda: (bool(sim.screens) and prompt.search(sim.screens[-1][1]) is not None) or any(done.search(x) for x in sim.lines), 120, "the open sync")
@@ -106,7 +122,7 @@ def x3_library(s):
         if f: recent.append({"path": "/" + str(f.relative_to(sd)), "title": b["title"], "author": b["author"], "coverBmpPath": "", "coverState": 0})
     print("   recent:", [r["path"] for r in recent], flush=True)
     (sd / ".crosspoint/recent.json").write_text(json.dumps({"books": recent}))
-    x.run("lib-grid", [shot("x3-home"), "key DOWN", "key DOWN", "key ENTER", shot("lib-x3-grid0"), "sleep 25", shot("lib-x3-grid")])
+    x.run("lib-grid", [shot("x3-home"), "key DOWN", "key DOWN", "key ENTER", shot("lib-x3-grid0"), "sleep 70", shot("lib-x3-grid")])
 
 
 def web(s, name, path, wait=6, after=None, size=(1100, 760)):
@@ -121,6 +137,9 @@ def web(s, name, path, wait=6, after=None, size=(1100, 760)):
             for label in ("Got it",):
                 g = t.get_by_role("button", name=label)
                 if g.count(): g.first.click(); t.wait_for_timeout(1500)
+            x = t.get_by_role("button", name="Close toast")
+            if x.count(): x.first.click(); t.wait_for_timeout(1500)
+            t.mouse.move(size[0] - 5, size[1] - 5); t.wait_for_timeout(1500)
             if after: after(t)
             t.screenshot(path=str(PH / f"{name}.png"))
         finally: b.close()
@@ -140,14 +159,19 @@ def main():
     def ask_watch(k, path): watch[k] = s.request("GET", "/api/watch/" + path)
     kindle = Kindle(OUT, s, Path(A.koreader).resolve(), Path(A.plugin).resolve()); kindle_settings(kindle)
     x3 = PhotoReader(OUT, s, Path(A.crossink).resolve(), Path(A.x3_program).resolve())
-    step("kindle goes to the place", kindle.visit, "1-kindle", goto=PLACE); step("server", server_place, s)
+    def first():
+        kindle.visits = 1
+        res = kindle.app.run("1-kindle", dict(kindle.auth, steps=[{"op": "goto", "text": PLACE}, {"op": "highlight", "text": SENTENCE}, {"op": "sync"}, {"op": "wait", "seconds": 3}, {"op": "goto", "text": PLACE},
+            {"op": "pushed", "seconds": 40}, {"op": "dismiss"}, {"op": "page"}, {"op": "shot", "path": str(PH / "read-kindle0.png")}]), open_book=False)
+        print("   ", [x for x in res["steps"] if x["op"] in ("sync", "highlight", "pushed")], flush=True)
+    step("kindle goes to the place", first); step("server", server_place, s)
     r = step("x3 opens", x3.visit, "2-x3"); step("server", server_place, s)
-    step("x3 picture", lambda: keep(OUT / "screens/2-x3-opened.png", "read-x3"))
+    step("x3 picture", lambda: (keep(OUT / "screens/2-x3-opened.png", "read-x3"), keep(OUT / "screens/2-x3-closed.png", "read-x3b")))
     app = None
     def phone():
         nonlocal app
-        app = Phone(OUT, s, Path(A.apk).resolve(), A.package)
-        app.android.adb("shell", "wm", "size", "1080x2280"); app.android.adb("shell", "wm", "density", "440"); app.width, app.height = 1080, 2280
+        app = PhotoPhone(OUT, s, Path(A.apk).resolve(), A.package)
+        app.android.adb("shell", "wm", "size", "1080x2160"); app.android.adb("shell", "wm", "density", "440"); app.width, app.height = 1080, 2160; time.sleep(15)
         app.android.adb("shell", "settings", "put", "global", "sysui_demo_allowed", "1")
         for x in (["enter"], ["clock", "-e", "hhmm", "0930"], ["battery", "-e", "level", "100", "-e", "plugged", "false"], ["network", "-e", "wifi", "show", "-e", "level", "4"], ["notifications", "-e", "visible", "false"]):
             app.android.adb("shell", "am", "broadcast", "-a", "com.android.systemui.demo", "-e", "command", *x, check=False)
@@ -160,6 +184,11 @@ def main():
     step("server", server_place, s)
     for k, path in (("continue", "continue"), ("list", "list"), ("libraries", "libraries"), ("progress", f"progress?item={s.book_uuid}"), ("files", f"files?item={s.book_uuid}")): step("watch " + k, ask_watch, k, path)
     print("WATCH " + json.dumps(watch), flush=True)
+    def nudge(t):
+        t.keyboard.press("ArrowRight"); t.wait_for_timeout(4000); t.keyboard.press("ArrowLeft"); t.wait_for_timeout(6000)
+    step("web reads, nudged", web, s, "read-web2", f"/v3/books/{s.book_uuid}/read?mode=epub", 14, nudge); step("server", server_place, s)
+    step("web highlights", web, s, "web-highlights", "/v3/highlights"); step("web highlights 2", web, s, "web-highlights2", "/v3/annotations")
+    step("web book", web, s, "web-book", f"/v3/books/{s.book_uuid}")
     step("web library", web, s, "lib-web", "/v3/books"); step("web home", web, s, "web-home", "/v3")
     step("kindle library", kindle_library, s)
     step("x3 library", x3_library, s)
