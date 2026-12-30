@@ -1208,6 +1208,103 @@ export async function getBookByAudiobookFilepathPrefix(
     .executeTakeFirst()
 }
 
+/**
+ * Fork addition. Moves what a merge would otherwise delete along with the
+ * merged books: highlights, notes and bookmarks, reading and listening
+ * sessions, the position log, and v3 progressions.
+ */
+async function moveReadingDataToBook(
+  tr: Transaction<DB>,
+  bookUuid: UUID,
+  fromBookUuids: UUID[],
+) {
+  // Devices ask for a book's changes since the last revision they saw, so
+  // each moved annotation needs a revision newer than any they have
+  const annotations = await tr
+    .selectFrom("annotation")
+    .select("uuid")
+    .where("bookUuid", "in", fromBookUuids)
+    .orderBy("revision")
+    .execute()
+  if (annotations.length) {
+    const { latest } = await tr
+      .selectFrom("annotation")
+      .select((eb) => eb.fn.max("revision").as("latest"))
+      .executeTakeFirstOrThrow()
+    let revision = latest
+    for (const annotation of annotations) {
+      await tr
+        .updateTable("annotation")
+        .set({ bookUuid, revision: ++revision })
+        .where("uuid", "=", annotation.uuid)
+        .execute()
+    }
+  }
+
+  await tr
+    .updateTable("readingSession")
+    .set({ bookUuid })
+    .where("bookUuid", "in", fromBookUuids)
+    .execute()
+
+  await tr
+    .updateTable("positionUpdateLog")
+    .set({ bookUuid })
+    .where("bookUuid", "in", fromBookUuids)
+    .execute()
+
+  // Both tables have a unique key that a book of the merge may already use.
+  // The target's own row wins; the other goes with its book.
+  const from = sql.join(fromBookUuids)
+  await sql`UPDATE OR IGNORE progression_history SET book_uuid = ${bookUuid} WHERE book_uuid IN (${from})`.execute(
+    tr,
+  )
+  await sql`UPDATE OR IGNORE progression SET book_uuid = ${bookUuid} WHERE book_uuid IN (${from})`.execute(
+    tr,
+  )
+
+  // The books' formats now share one place. Keep only each reader's newest,
+  // so that no format answers with where they were in the other book.
+  const positions = await tr
+    .selectFrom("position")
+    .select(["userId", "timestamp"])
+    .where("bookUuid", "=", bookUuid)
+    .execute()
+  const progressions = await tr
+    .selectFrom("progression")
+    .select(["uuid", "userId", "modified"])
+    .where("bookUuid", "=", bookUuid)
+    .execute()
+
+  const newest = new Map<string, number>()
+  for (const { userId, time } of [
+    ...positions.map((row) => ({
+      userId: row.userId,
+      time: row.timestamp,
+    })),
+    ...progressions.map((row) => ({
+      userId: row.userId,
+      time: row.modified.valueOf(),
+    })),
+  ]) {
+    newest.set(userId, Math.max(newest.get(userId) ?? 0, time))
+  }
+
+  const stale = progressions.filter(
+    (row) => row.modified.valueOf() < (newest.get(row.userId) ?? 0),
+  )
+  if (stale.length) {
+    await tr
+      .deleteFrom("progression")
+      .where(
+        "uuid",
+        "in",
+        stale.map((row) => row.uuid),
+      )
+      .execute()
+  }
+}
+
 export async function deleteBook(
   bookUuid: UUID,
   options?: {
@@ -1808,6 +1905,8 @@ export async function updateBook(
           )
           .execute()
       }
+
+      await moveReadingDataToBook(tr, uuid, relations.books)
 
       // copy the import rules to the target book
       await tr

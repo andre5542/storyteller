@@ -97,6 +97,8 @@ because those versions cannot read a database from Storyteller 3.
   you merge two books that both have audio, the server keeps both, and the
   versions that they already had. E-readers, older apps, and upstream
   Storyteller only see the main one.
+- **Merging keeps highlights and reading time**: when you merge books, their
+  highlights, notes, bookmarks and reading time move to the book that stays.
 - The server can search Project Gutenberg and add a book from it.
 - Uploaded books get their cover and manifest, and the server reports a step
   that fails.

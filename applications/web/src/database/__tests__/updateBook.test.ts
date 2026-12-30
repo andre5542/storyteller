@@ -233,3 +233,169 @@ describe("updateBook merge identifiers", () => {
     )
   })
 })
+
+describe("updateBook merge reading data", () => {
+  function seedProgression(
+    ctx: TestDbContext,
+    table: "progression" | "progression_history",
+    values: {
+      bookUuid: string | undefined
+      userId: UUID
+      format: string
+      modified: string
+      progression: number
+    },
+  ) {
+    const formatColumn = table === "progression" ? "format" : "source_format"
+    ctx.sqlite
+      .prepare(
+        `INSERT INTO ${table} (book_uuid, user_id, ${formatColumn}, modified, device_id, device_name, progression)
+         VALUES (?, ?, ?, ?, 'kindle', 'Kindle', ?)`,
+      )
+      .run(
+        values.bookUuid,
+        values.userId,
+        values.format,
+        values.modified,
+        values.progression,
+      )
+  }
+
+  it("keeps the highlights of the merged books and sends them to devices again", async () => {
+    using db = setupTestDb()
+    const userId = seedUser(db)
+    const [targetUuid, mergedUuid] = seedBooks(db, [
+      { title: "target" },
+      { title: "merged" },
+    ]) as [UUID, UUID]
+
+    const insert = db.sqlite.prepare(
+      `INSERT INTO annotation (uuid, user_id, book_uuid, kind, origin_format, quote, device_id, device_name, created, modified, revision)
+       VALUES (?, ?, ?, 'highlight', 'ebook', ?, 'kindle', 'Kindle', ?, ?, ?)`,
+    )
+    const time = "2026-12-01T10:00:00.000Z"
+    insert.run(randomUUID(), userId, mergedUuid, "first", time, time, 1)
+    insert.run(randomUUID(), userId, mergedUuid, "second", time, time, 2)
+    insert.run(randomUUID(), userId, targetUuid, "already here", time, time, 3)
+
+    await updateBook(targetUuid, null, { books: [mergedUuid] }, userId)
+
+    assert.deepStrictEqual(
+      db.sqlite
+        .prepare(
+          `SELECT quote, revision FROM annotation WHERE book_uuid = ? ORDER BY revision`,
+        )
+        .all(targetUuid),
+      [
+        { quote: "already here", revision: 3 },
+        { quote: "first", revision: 4 },
+        { quote: "second", revision: 5 },
+      ],
+    )
+  })
+
+  it("keeps the reading time and the position log of the merged books", async () => {
+    using db = setupTestDb()
+    const userId = seedUser(db)
+    const [targetUuid, mergedUuid] = seedBooks(db, [
+      { title: "target" },
+      { title: "merged" },
+    ]) as [UUID, UUID]
+
+    db.sqlite
+      .prepare(
+        `INSERT INTO reading_session (uuid, user_id, book_uuid, kind, format, device_id, device_name, started, ended, seconds)
+         VALUES (?, ?, ?, 'listen', 'audiobook', 'phone', 'Phone', '2026-12-01T10:00:00.000Z', '2026-12-01T11:00:00.000Z', 3600)`,
+      )
+      .run(randomUUID(), userId, mergedUuid)
+    db.sqlite
+      .prepare(
+        `INSERT INTO position_update_log (user_id, book_uuid, received_at, api, outcome)
+         VALUES (?, ?, '2026-12-01T11:00:00.000Z', 'v3', 'accepted')`,
+      )
+      .run(userId, mergedUuid)
+    const shared = "2026-12-01T11:00:00.000Z"
+    seedProgression(db, "progression_history", {
+      bookUuid: targetUuid,
+      userId,
+      format: "ebook",
+      modified: shared,
+      progression: 0.1,
+    })
+    seedProgression(db, "progression_history", {
+      bookUuid: mergedUuid,
+      userId,
+      format: "audiobook",
+      modified: shared,
+      progression: 0.2,
+    })
+    seedProgression(db, "progression_history", {
+      bookUuid: mergedUuid,
+      userId,
+      format: "audiobook",
+      modified: "2026-12-01T12:00:00.000Z",
+      progression: 0.3,
+    })
+
+    await updateBook(targetUuid, null, { books: [mergedUuid] }, userId)
+
+    const rows = (query: string) => db.sqlite.prepare(query).all(targetUuid)
+    assert.deepStrictEqual(
+      rows(`SELECT seconds FROM reading_session WHERE book_uuid = ?`),
+      [{ seconds: 3600 }],
+    )
+    assert.deepStrictEqual(
+      rows(`SELECT outcome FROM position_update_log WHERE book_uuid = ?`),
+      [{ outcome: "accepted" }],
+    )
+    assert.deepStrictEqual(
+      rows(
+        `SELECT progression FROM progression_history WHERE book_uuid = ? ORDER BY modified`,
+      ),
+      [{ progression: 0.1 }, { progression: 0.3 }],
+    )
+  })
+
+  it("keeps only each reader's newest v3 progression", async () => {
+    using db = setupTestDb()
+    const listener = seedUser(db)
+    const reader = seedUser(db)
+    const [targetUuid, mergedUuid] = seedBooks(db, [
+      { title: "target" },
+      { title: "merged" },
+    ]) as [UUID, UUID]
+
+    const older = "2026-12-01T10:00:00.000Z"
+    const newer = "2026-12-02T10:00:00.000Z"
+    for (const [userId, ebook, audiobook] of [
+      [listener, older, newer],
+      [reader, newer, older],
+    ] as const) {
+      seedProgression(db, "progression", {
+        bookUuid: targetUuid,
+        userId,
+        format: "ebook",
+        modified: ebook,
+        progression: 0.1,
+      })
+      seedProgression(db, "progression", {
+        bookUuid: mergedUuid,
+        userId,
+        format: "audiobook",
+        modified: audiobook,
+        progression: 0.9,
+      })
+    }
+
+    await updateBook(targetUuid, null, { books: [mergedUuid] }, listener)
+
+    const formats = (userId: UUID) =>
+      db.sqlite
+        .prepare(
+          `SELECT format FROM progression WHERE book_uuid = ? AND user_id = ?`,
+        )
+        .all(targetUuid, userId)
+    assert.deepStrictEqual(formats(listener), [{ format: "audiobook" }])
+    assert.deepStrictEqual(formats(reader), [{ format: "ebook" }])
+  })
+})
