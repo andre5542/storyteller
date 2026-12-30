@@ -1619,6 +1619,8 @@ declare const messages: {
       "oddShapeWarning": "Deze afbeelding is {width}x{height} en wijkt verder af van een normale omslagvorm dan we kunnen tonen. Hij wordt overal bijgesneden of met balken getoond.",
       "viewFullScreen": "Geef weer in volledig scherm"
     },
+    "leftToRead": "Nog ongeveer {time} te lezen, in jouw tempo",
+    "leftToListen": "Nog ongeveer {time} te luisteren, in jouw tempo",
     "narratedBy": "verteld door",
     "writtenBy": "door",
     "addAuthor": "Auteur toevoegen...",

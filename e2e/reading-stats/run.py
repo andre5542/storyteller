@@ -19,6 +19,7 @@ import sqlite3
 import sys
 import time
 import urllib.parse
+import uuid
 from pathlib import Path
 
 HERE = Path(__file__).resolve().parent
@@ -244,6 +245,33 @@ class StatsTest(annotation_run.Test):
                               (summary.get("streak") or {}).get("todayCounts") is True,
                               json.dumps(summary.get("streak")))
 
+    def time_left(self) -> None:
+        """How long the rest of the book takes at the reader's own pace. The
+        devices above read for a minute or two, too little to say, so three
+        made-up evenings of 10% in 24 minutes are added: 4 hours a book."""
+        s = self.server
+        path = f"/api/v3/stats/time-left?book={s.book_uuid}&progression="
+        self.report.check("time left: nothing on a few pages", s.request("GET", path + "0.5")["read"] is None)
+        def evening(day: int, start: float, end: float, seconds: int) -> dict:
+            return {"uuid": str(uuid.uuid4()), "book": s.book_uuid, "kind": "read", "format": "ebook",
+                    "device": {"id": "urn:uuid:00000000-0000-4000-8000-0000000000e2", "name": "Made-up e-reader"},
+                    "started": f"2026-01-0{day}T20:00:00.000Z", "ended": f"2026-01-0{day}T21:00:00.000Z",
+                    "seconds": seconds, "utcOffset": 0, "startProgression": start, "endProgression": end}
+        sent = s.request("PUT", "/api/v3/stats/sessions", {"sessions": [
+            evening(1, 0.0, 0.1, 1440), evening(2, 0.1, 0.2, 1440), evening(3, 0.2, 0.3, 1440),
+            # A jump to the last pages, that must not count
+            evening(4, 0.3, 0.95, 300)]})
+        self.report.check("time left: the made-up evenings are stored",
+                          [r["status"] for r in sent["results"]] == ["created"] * 4, json.dumps(sent)[:600])
+        got = s.request("GET", path + "0.5")
+        # The devices' own minutes, on a book of a few pages, may move it a little.
+        self.report.check("time left: about two hours at the middle", 60 <= (got["read"] or 0) <= 130, json.dumps(got))
+        self.report.check("time left: reading only", got["listen"] is None, json.dumps(got))
+        # A device got to the last page, which marks the book as read. For the
+        # pictures it is being read again.
+        reading = next(x["uuid"] for x in s.request("GET", "/api/v2/statuses") if x["name"] == "Reading")
+        s.request("PUT", f"/api/v2/books/{s.book_uuid}/status", {"status": reading})
+
     # -- pictures ------------------------------------------------------------------
     def pictures(self) -> None:
         """The Stats page on the web and the Stats screen in the app. Best
@@ -281,6 +309,14 @@ class StatsTest(annotation_run.Test):
                 body = page.inner_text("body")
                 self.report.check("web Stats page shows the reading time", "Current streak" in body, body[:300])
                 self.show(shot)
+                page.goto(base + f"/v3/books/{self.server.book_uuid}", wait_until="networkidle", timeout=90000)
+                page.wait_for_timeout(3000)
+                shot = self.shots / "web-book.png"
+                page.screenshot(path=str(shot))
+                line = page.locator("[data-time-left]")
+                self.report.check("web book page shows the time left",
+                                  line.count() > 0 and "left to read" in line.first.inner_text(), page.inner_text("body")[:300])
+                self.show(shot)
             finally:
                 browser.close()
 
@@ -294,6 +330,15 @@ class StatsTest(annotation_run.Test):
         app.flow("stats-scroll", [{"scroll": {}}, {"waitForAnimationToEnd": {"timeout": 3000}}])
         time.sleep(1)
         self.show(app.screenshot("app-stats-books"))
+        # The book's own page, with the time left at this pace.
+        app.open_link(f"storyteller://book/{self.server.book_uuid}")
+        app.flow("book-page", [
+            {"extendedWaitUntil": {"visible": "Remove ebook", "timeout": 30000}},
+            # Pull to refresh, for the status set above
+            {"swipe": {"start": "50%, 25%", "end": "50%, 80%", "duration": 600}},
+            {"extendedWaitUntil": {"visible": ".*left to read, at your pace", "timeout": 30000}},
+        ])
+        self.show(app.screenshot("app-book"))
         # Also reachable from the home menu.
         app.open_link("storyteller:///")
         app.flow("home-menu", [
@@ -307,7 +352,7 @@ class StatsTest(annotation_run.Test):
         """Copies every picture into screens/, so the artifact has one folder."""
         import shutil
 
-        for pattern in ("app-stats*.png", "app-reading.png", "app-home-menu.png", "x3-*/x3-*.png"):
+        for pattern in ("app-stats*.png", "app-book.png", "app-reading.png", "app-home-menu.png", "x3-*/x3-*.png"):
             for path in self.out.glob(pattern):
                 shutil.copy(path, self.shots / path.name)
 
@@ -319,14 +364,15 @@ class StatsTest(annotation_run.Test):
             plan = [("1 KOReader: read four pages, send", self.ko, self.koreader_read),
                     ("2 X3: settings, download, read four pages, sync", self.x3, self.x3_read),
                     ("3 App: download, read four pages", self.app, self.app_read),
-                    ("4 Server: the summary adds them up", True, self.final)]
+                    ("4 Server: the summary adds them up", True, self.final),
+                    ("5 Server: the time left at this pace", True, self.time_left)]
             for name, device, fn in plan:
                 if device:
                     self.phase(name, fn)
                 else:
                     print(f"\n######## {name}: skipped (device not set up)", flush=True)
-            print("\n######## 5 Pictures", flush=True)
-            self.report.phase = "5 Pictures"
+            print("\n######## 6 Pictures", flush=True)
+            self.report.phase = "6 Pictures"
             self.pictures()
             self.collect()
         finally:

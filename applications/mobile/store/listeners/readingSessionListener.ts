@@ -27,6 +27,7 @@ import {
   sessionPayload,
   settledUuids,
   tickSession,
+  tracksProgression,
   turnPage,
 } from "@/store/readingSessionTracker"
 import { serverApi } from "@/store/serverApi"
@@ -186,10 +187,14 @@ function sendSoon(dispatch: AppDispatch) {
   }, SEND_DEBOUNCE_MS)
 }
 
-/** Ends the open session, counting up to now */
-async function endSession(dispatch: AppDispatch, now: number) {
+/** Ends the open session, counting up to now and to this place */
+async function endSession(
+  dispatch: AppDispatch,
+  now: number,
+  progression: number | null,
+) {
   if (!current) return
-  const ended = tickSession(current, now)
+  const ended = tickSession(current, now, progression)
   current = null
   await saveSession(ended)
   sendSoon(dispatch)
@@ -204,6 +209,8 @@ async function followPlayer(
   const { isPlaying, currentlyPlayingBookUuid, currentlyPlayingFormat } =
     state.bookshelf
   const format = listeningFormat(currentlyPlayingFormat)
+  const { tracks, currentTrackIndex, position } = state.bookshelf
+  const progression = tracksProgression(tracks, currentTrackIndex, position)
 
   if (
     current &&
@@ -211,7 +218,10 @@ async function followPlayer(
       current.bookUuid !== currentlyPlayingBookUuid ||
       current.format !== format)
   ) {
-    await endSession(dispatch, now)
+    // With another book in the player, its place isn't this session's
+    const sameBook =
+      current.bookUuid === currentlyPlayingBookUuid && current.format === format
+    await endSession(dispatch, now, sameBook ? progression : null)
   }
   if (!isPlaying || !currentlyPlayingBookUuid || !format) return
 
@@ -221,7 +231,7 @@ async function followPlayer(
     return
   }
 
-  current = tickSession(current, now)
+  current = tickSession(current, now, progression)
   if (now - lastSnapshotAt >= SNAPSHOT_INTERVAL_MS) {
     lastSnapshotAt = now
     await saveSession(current)

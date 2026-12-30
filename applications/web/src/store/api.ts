@@ -2250,6 +2250,38 @@ export const api = createApi({
         `/changelog/latest?component=${component}`,
     }),
 
+    // Fork addition: minutes the rest of a book takes at the reader's pace. A
+    // v3 path, so it goes around the /api/v2 base.
+    getTimeLeft: build.query<
+      { read: number | null; listen: number | null },
+      { bookUuid: UUID; progression: number }
+    >({
+      queryFn: async ({ bookUuid, progression }) => {
+        const params = new URLSearchParams({
+          book: bookUuid,
+          progression: String(progression),
+        })
+        try {
+          const response = await fetch(
+            `/api/v3/stats/time-left?${params.toString()}`,
+          )
+          if (!response.ok) {
+            return { error: { status: response.status, data: null } }
+          }
+          return {
+            data: (await response.json()) as {
+              read: number | null
+              listen: number | null
+            },
+          }
+        } catch (error) {
+          return { error: { status: "FETCH_ERROR", error: String(error) } }
+        }
+      },
+      // Another device may have added time since
+      keepUnusedDataFor: 0,
+    }),
+
     // shelves
     getHomeStats: build.query<HomeStats, void>({
       query: () => "/home/stats",
@@ -3001,6 +3033,7 @@ export const {
   useDeleteUserBookRatingMutation,
   useListUserBookRatingsQuery,
   useGetHomeStatsQuery,
+  useGetTimeLeftQuery,
   useListHomeSectionsQuery,
   useSetHomeSectionsMutation,
   useUpdateHomeSectionMutation,

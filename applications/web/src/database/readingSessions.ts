@@ -162,12 +162,15 @@ export async function upsertReadingSessions(
   })
 }
 
-/** Every session of a user, oldest first, with the book titles */
-export async function getReadingSessions(userId: UUID): Promise<{
+/** Every session of a user, or of one book, oldest first, with the titles */
+export async function getReadingSessions(
+  userId: UUID,
+  bookUuid?: UUID,
+): Promise<{
   sessions: StoredSession[]
   titles: Record<string, string>
 }> {
-  const rows = await db
+  let query = db
     .selectFrom("readingSession")
     .innerJoin("book", "book.uuid", "readingSession.bookUuid")
     .select([
@@ -187,8 +190,8 @@ export async function getReadingSessions(userId: UUID): Promise<{
       "book.title as bookTitle",
     ])
     .where("readingSession.userId", "=", userId)
-    .orderBy("readingSession.started", "asc")
-    .execute()
+  if (bookUuid) query = query.where("readingSession.bookUuid", "=", bookUuid)
+  const rows = await query.orderBy("readingSession.started", "asc").execute()
 
   const titles: Record<string, string> = {}
   const sessions = rows.map((row) => {

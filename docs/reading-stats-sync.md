@@ -94,3 +94,14 @@ A day counts for the streak if the user reads and listens for 5 minutes or more.
 To change this, send `{ "statsStreakMinimumMinutes": 10 }` to
 `PUT /api/v2/user/settings`. If yesterday counted, the streak stays until the
 end of today.
+
+### Time left in a book
+
+`GET /api/v3/stats/time-left?book=<uuid>&progression=0.42` returns the minutes
+that the rest of the book takes this user, for example
+`{ "read": 220, "listen": null }`. `progression` is the place now, from 0 to 1.
+
+The server adds up the time and the progress of the user's sessions in this
+book, so a session needs `startProgression` and `endProgression` to count.
+Reading and listening are apart. Jumps and steps back do not count. The answer
+is `null` until there are 2 sessions, 15 minutes, and 2% of the book.

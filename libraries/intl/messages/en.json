@@ -2047,6 +2047,8 @@
       "resize": "Drag to resize the cover, double-click to reset",
       "oddShapeWarning": "That image is {width}x{height}, which is further from a normal cover shape than we can display. It will be cropped or letterboxed wherever it appears."
     },
+    "leftToRead": "About {time} left to read, at your pace",
+    "leftToListen": "About {time} left to listen, at your pace",
     "narratedBy": "narrated by",
     "writtenBy": "by",
     "addAuthor": "Add author...",
