@@ -24,7 +24,7 @@ export function TimeLeftLine({
   bookUuid: UUID
   serverUuid: UUID | null
   progression: number | undefined
-  className?: string
+  className: string
 }) {
   const started =
     progression !== undefined && progression > 0 && progression < 1
