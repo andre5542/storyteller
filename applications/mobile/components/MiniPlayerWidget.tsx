@@ -34,6 +34,7 @@ import { bookshelfSlice } from "@/store/slices/bookshelfSlice"
 import { AudiobookCover } from "./AudiobookCover"
 import { PlayPause } from "./PlayPause"
 import { ProgressBar } from "./ProgressBar"
+import { SeekReturnBanner } from "./SyncJumpBanner"
 import { Text } from "./ui/text"
 
 export function MiniPlayerWidget() {
@@ -113,6 +114,7 @@ export function MiniPlayerWidget() {
       className="mb-safe-offset-2 right-safe-or-3 left-safe-or-3 absolute bottom-0 z-90 rounded-lg"
       style={widgetAnimatedStyle}
     >
+      <SeekReturnBanner bookUuid={bookUuid} className="mb-4" />
       <View
         className={
           "bg-background shadow-foreground/50 ios:rounded-t-none rounded-lg shadow-sm"

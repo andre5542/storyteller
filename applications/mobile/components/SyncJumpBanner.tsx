@@ -6,13 +6,26 @@ import { Button } from "@/components/ui/button"
 import { Icon } from "@/components/ui/icon"
 import { Text } from "@/components/ui/text"
 import { cn } from "@/lib/utils"
-import { clearReturnPosition, returnToPreviousPosition } from "@/store/actions"
+import {
+  clearReturnPosition,
+  returnToPreviousPosition,
+  seekReturnDismissed,
+  seekReturnPressed,
+} from "@/store/actions"
 import { useAppDispatch, useAppSelector } from "@/store/appState"
 import {
   formatPercent,
   totalProgressionOf,
 } from "@/store/positionHistoryFormat"
-import { getReturnToPosition } from "@/store/selectors/bookshelfSelectors"
+import { SEEK_RETURN_MS } from "@/store/seekReturn"
+import {
+  formatTime,
+  getCurrentTrackIndex,
+  getPlaybackRate,
+  getReturnToPosition,
+  getSeekReturn,
+  getTracks,
+} from "@/store/selectors/bookshelfSelectors"
 import { type UUID } from "@/uuid"
 
 /**
@@ -21,9 +34,13 @@ import { type UUID } from "@/uuid"
  */
 export const SYNC_JUMP_BANNER_MS = 60_000
 
+/** No seek for this long means the finger has left the slider. */
+const SEEK_SETTLED_MS = 700
+
 /**
  * "Take me back": shown after a server position moved this book, so the
- * person can undo the jump in one tap.
+ * person can undo the jump in one tap. Otherwise the way back from a slider
+ * or chapter button, if there is one.
  */
 export function SyncJumpBanner({
   bookUuid,
@@ -52,10 +69,113 @@ export function SyncJumpBanner({
     }
   }, [jumpAt])
 
-  if (!returnPosition || jumpAt === null || hiddenFor === jumpAt) return null
+  if (!returnPosition || jumpAt === null || hiddenFor === jumpAt) {
+    return <SeekReturnBanner bookUuid={bookUuid} className={className} />
+  }
 
   const back = formatPercent(totalProgressionOf(returnPosition.locator))
 
+  return (
+    <BackBanner
+      className={className}
+      message="Moved to the server position."
+      label={`Take me back (${back})`}
+      accessibilityLabel={`Take me back to ${back}`}
+      dismissLabel="Dismiss take me back"
+      onBack={() => {
+        dispatch(returnToPreviousPosition({ bookUuid, timestamp: Date.now() }))
+      }}
+      onDismiss={() => {
+        dispatch(clearReturnPosition({ bookUuid }))
+      }}
+    />
+  )
+}
+
+/**
+ * "Back to 3:12:40": shown for a minute after the slider or a chapter button
+ * moved the audio far, in case that was an accident.
+ */
+export function SeekReturnBanner({
+  bookUuid,
+  className,
+}: {
+  bookUuid: UUID
+  className?: string | undefined
+}) {
+  const dispatch = useAppDispatch()
+  const seekReturn = useAppSelector((state) => getSeekReturn(state, bookUuid))
+  const rate = useAppSelector(getPlaybackRate)
+  const tracks = useAppSelector(getTracks)
+  const currentTrackIndex = useAppSelector(getCurrentTrackIndex)
+  const at = seekReturn?.at ?? null
+  const startedAt = seekReturn?.startedAt ?? null
+  const [shownFor, setShownFor] = useState<number | null>(null)
+
+  // Not during the drag: the banner takes room, and would move the screen
+  // under the finger
+  useEffect(() => {
+    if (at === null) return
+    const age = Date.now() - at
+    if (age >= SEEK_RETURN_MS) return
+    const show = setTimeout(() => {
+      setShownFor(startedAt)
+    }, SEEK_SETTLED_MS - age)
+    const hide = setTimeout(() => {
+      setShownFor(null)
+    }, SEEK_RETURN_MS - age)
+    return () => {
+      clearTimeout(show)
+      clearTimeout(hide)
+    }
+  }, [at, startedAt])
+
+  if (!seekReturn || shownFor !== startedAt) return null
+
+  const { from } = seekReturn
+  const time = formatTime(from.position, rate)
+  // The time counts from the start of its track, as on the player
+  const otherTrack =
+    from.trackIndex === currentTrackIndex ? null : tracks[from.trackIndex]
+
+  return (
+    <BackBanner
+      className={className}
+      message={otherTrack ? `From ${otherTrack.title}` : "Jumped by accident?"}
+      label={`Back to ${time}`}
+      accessibilityLabel={
+        otherTrack
+          ? `Back to ${time} in ${otherTrack.title}`
+          : `Back to ${time}`
+      }
+      dismissLabel="Dismiss the way back"
+      onBack={() => {
+        dispatch(seekReturnPressed())
+      }}
+      onDismiss={() => {
+        dispatch(seekReturnDismissed())
+      }}
+    />
+  )
+}
+
+function BackBanner({
+  accessibilityLabel,
+  className,
+  dismissLabel,
+  label,
+  message,
+  onBack,
+  onDismiss,
+}: {
+  accessibilityLabel: string
+  className?: string | undefined
+  dismissLabel: string
+  label: string
+  message: string
+  onBack: () => void
+  onDismiss: () => void
+}) {
   return (
     <View
       className={cn(
@@ -63,16 +183,14 @@ export function SyncJumpBanner({
         className,
       )}
     >
-      <Text className="flex-1 text-sm">Moved to the server position.</Text>
+      <Text className="flex-1 text-sm" numberOfLines={2}>
+        {message}
+      </Text>
       <Button
-        accessibilityLabel={`Take me back to ${back}`}
+        accessibilityLabel={accessibilityLabel}
         className="h-9 px-2"
         variant="ghost"
-        onPress={() => {
-          dispatch(
-            returnToPreviousPosition({ bookUuid, timestamp: Date.now() }),
-          )
-        }}
+        onPress={onBack}
       >
         <Icon
           as={Undo2Icon}
@@ -80,18 +198,16 @@ export function SyncJumpBanner({
           className="text-blue-700 dark:text-blue-300"
         />
         <Text className="text-sm font-bold text-blue-700 dark:text-blue-300">
-          Take me back ({back})
+          {label}
         </Text>
       </Button>
       <Button
-        accessibilityLabel="Dismiss take me back"
+        accessibilityLabel={dismissLabel}
         className="h-9 w-9"
         hitSlop={12}
         size="icon"
         variant="ghost"
-        onPress={() => {
-          dispatch(clearReturnPosition({ bookUuid }))
-        }}
+        onPress={onDismiss}
       >
         <Icon as={X} size={16} className="text-blue-700 dark:text-blue-300" />
       </Button>
