@@ -6,14 +6,24 @@ import {
   type StorytellerTrack,
 } from "@/modules/readium/src/Readium.types"
 import {
+  bookDoubleTapped,
   bookmarkPressed,
   clearReturnPosition,
   navItemPressed,
+  playerChapterJumped,
+  playerPositionSeeked,
   returnToPreviousPosition,
+  seekReturnDismissed,
+  seekReturnPressed,
   serverPositionUpdated,
   syncPromptShown,
 } from "@/store/actions"
 import { localApi } from "@/store/localApi"
+import {
+  type AudioPlace,
+  type SeekReturn,
+  recordSeek,
+} from "@/store/seekReturn"
 import { type UUID } from "@/uuid"
 
 export type ReturnToPosition = {
@@ -36,6 +46,8 @@ export type BookshelfState = {
   currentTrackIndex: number
   currentSearchQuery: string | null
   returnToPositions: Record<UUID, ReturnToPosition>
+  /** Before the latest slider drag or chapter button, whether far or not */
+  seekReturn: SeekReturn | null
   footnoteContent: string | null
 }
 
@@ -51,7 +63,18 @@ const initialState: BookshelfState = {
   currentTrackIndex: 0,
   currentSearchQuery: null,
   returnToPositions: {},
+  seekReturn: null,
   footnoteContent: null,
+}
+
+function noteSeek(state: BookshelfState, to: AudioPlace, at: number) {
+  if (!state.currentlyPlayingBookUuid || !state.currentTrack) return
+  state.seekReturn = recordSeek(state.seekReturn, {
+    bookUuid: state.currentlyPlayingBookUuid,
+    from: { trackIndex: state.currentTrackIndex, position: state.position },
+    to,
+    at,
+  })
 }
 
 export const bookshelfSlice = createSlice({
@@ -87,6 +110,7 @@ export const bookshelfSlice = createSlice({
         state.position = 0
         state.currentTrack = null
         state.currentTrackIndex = 0
+        state.seekReturn = null
       }
     },
     playerQueued(state, action: PayloadAction<{ tracks: StorytellerTrack[] }>) {
@@ -126,6 +150,7 @@ export const bookshelfSlice = createSlice({
       state.tracks = action.payload.tracks
       state.isAudioLoading = false
       state.playbackSpeedContext = "listening"
+      state.seekReturn = null
     },
     audioPositionChanged(state, action: PayloadAction<{ position: number }>) {
       state.position = action.payload.position
@@ -171,6 +196,7 @@ export const bookshelfSlice = createSlice({
         state.isPlaying = false
         state.currentTrack = null
         state.currentTrackIndex = 0
+        state.seekReturn = null
       }
 
       // Clean up return position for deleted book
@@ -186,6 +212,7 @@ export const bookshelfSlice = createSlice({
       state.playbackSpeedContext = "listening"
       state.currentTrack = null
       state.currentTrackIndex = 0
+      state.seekReturn = null
     },
     searchQueryChanged(state, action: PayloadAction<{ query: string }>) {
       state.currentSearchQuery = action.payload.query
@@ -214,7 +241,36 @@ export const bookshelfSlice = createSlice({
           state.isPlaying = false
           state.currentTrack = null
           state.currentTrackIndex = 0
+          state.seekReturn = null
         }
+      },
+    )
+    builder.addMatcher(playerPositionSeeked.match, (state, action) => {
+      const { progress, timestamp } = action.payload
+      noteSeek(
+        state,
+        { trackIndex: state.currentTrackIndex, position: progress },
+        timestamp,
+      )
+      // A paused player doesn't report the new position, and the next jump
+      // has to start from here
+      state.position = progress
+    })
+    builder.addMatcher(playerChapterJumped.match, (state, action) => {
+      noteSeek(state, action.payload.to, action.payload.timestamp)
+    })
+    // The book was moved some other way, or the offer was answered
+    builder.addMatcher(
+      isAnyOf(
+        seekReturnPressed,
+        seekReturnDismissed,
+        returnToPreviousPosition,
+        navItemPressed,
+        bookmarkPressed,
+        bookDoubleTapped,
+      ),
+      (state) => {
+        state.seekReturn = null
       },
     )
     builder.addMatcher(
@@ -232,6 +288,7 @@ export const bookshelfSlice = createSlice({
     builder.addMatcher(serverPositionUpdated.match, (state, action) => {
       const { bookUuid, previousLocator, movedAt, chosen } = action.payload
       if (!previousLocator) return
+      if (state.seekReturn?.bookUuid === bookUuid) state.seekReturn = null
       state.returnToPositions[bookUuid] = {
         locator: previousLocator,
         source: chosen ? "navigation" : "sync",

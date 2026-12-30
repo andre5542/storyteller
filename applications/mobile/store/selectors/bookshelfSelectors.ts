@@ -3,6 +3,7 @@ import { createSelector } from "@reduxjs/toolkit"
 import { type BookPreferences } from "@/database/preferencesTypes"
 import { type RootState } from "@/store/appState"
 import { localApi } from "@/store/localApi"
+import { isFarJump } from "@/store/seekReturn"
 import { type UUID } from "@/uuid"
 
 export function getCurrentlyPlayingBookUuid(state: RootState) {
@@ -165,4 +166,11 @@ export const getPercentComplete = createSelector(
  */
 export function getReturnToPosition(state: RootState, bookUuid: UUID) {
   return state.bookshelf.returnToPositions[bookUuid] ?? null
+}
+
+/** The way back from the latest jump in the audio, if it went far enough. */
+export function getSeekReturn(state: RootState, bookUuid: UUID) {
+  const { seekReturn, tracks } = state.bookshelf
+  if (seekReturn?.bookUuid !== bookUuid) return null
+  return isFarJump(tracks, seekReturn) ? seekReturn : null
 }
