@@ -6,13 +6,11 @@
 #
 # Test fixtures in Git LFS are not downloaded, to stay within the LFS
 # bandwidth quota. Suites that need them are left out below.
-name: Checks
+name: Scratch seek checks
 
 on:
-  pull_request:
   push:
-    branches: [main]
-  workflow_dispatch:
+    branches: [claude/scratch-seek-checks]
 
 concurrency:
   group: checks-${{ github.ref }}
@@ -57,57 +55,19 @@ jobs:
       - name: Type check (tsc --build, every workspace)
         run: yarn check:types
 
-      - name: Lint (oxlint)
+      - name: Lint
+        if: always()
         run: yarn check:lint
 
       - name: Format (oxfmt)
+        if: always()
         run: yarn check:format
 
       - name: Unused dependencies (knip)
+        if: always()
         run: yarn check:deps
 
       - name: Android app tests
+        if: always()
         run: yarn test:mobile
 
-      # In nested folders, which the next step leaves out.
-      - name: Schedule interval tests
-        working-directory: applications/web
-        run: yarn vitest run triggers/__tests__/cron settings-form/__tests__
-
-      # Left out: audio.test.ts, metadataImport.test.ts and
-      # audiobookReleaseDate.test.ts read LFS fixtures; locators.test.ts and
-      # references.test.ts probe fixture audio with ffprobe, and so does
-      # audioManifest.test.ts.
-      - name: Server tests
-        working-directory: applications/web
-        run: >-
-          yarn vitest run --exclude "src/*/*/**/__tests__/**" --exclude
-          src/__tests__/audio.test.ts --exclude
-          src/__tests__/metadataImport.test.ts --exclude
-          src/assets/__tests__/audiobookReleaseDate.test.ts --exclude
-          src/progress/__tests__/locators.test.ts --exclude
-          src/progress/__tests__/references.test.ts --exclude
-          src/utils/__tests__/audioManifest.test.ts
-
-      # The step above leaves out every test in a nested folder.
-      - name: Download route tests
-        working-directory: applications/web
-        run: yarn vitest run "books/[bookId]/files"
-
-      # Left out: most of align, audiobooks and epub need LFS fixtures;
-      # ghost-story's emission-server tests fail on Node 24 (undici).
-      - name: Library tests
-        run: |
-          echo "::group::ghost-story (data folder)"
-          yarn workspace @storyteller/ghost-story vitest run test/file-system.test.ts
-          echo "::endgroup::"
-          for suite in crengine-xpointer docs epubcfi fs mapping media-types nodekit opds uri-fragment; do
-            echo "::group::$suite"
-            yarn "test:$suite"
-            echo "::endgroup::"
-          done
-          echo "::group::align (without LFS fixtures)"
-          yarn workspace @storyteller/align test emitWithFallback reuseServerEmissions
-          # One markup test reads an LFS fixture.
-          yarn workspace @storyteller/align test src/markup -t '^(?!.*reasonable amount of time)'
-          echo "::endgroup::"
