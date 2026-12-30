@@ -1,0 +1,19 @@
+PASS the player opens: None
+PASS a brush offers the way back: ('Back to 3:12:47', [543, 299, 909, 393])
+PASS to the place before the brush: ('Back to 3:12:47', '3:12:47')
+PASS the player is back: (['3:12:47', '-47:13'], 'was at', ['1:19:26', '-2:40:34'])
+PASS the banner is gone: None
+PASS the server got the place before the brush: [{'href': 'c1.mp3', 't': ['t=0'], 'timestamp': 0}, {'href': 'c1.mp3', 't': ['t=11567'], 'timestamp': 1798642732801}]
+PASS next chapter offers the way back, playing: ('Back to 3:12:46 in The long tide', [543, 299, 909, 393])
+PASS the server has the wrong chapter now: [{'href': 'c2.mp3', 't': ['t=0'], 'timestamp': 1798642768712}, {'href': 'c2.mp3', 't': ['t=2.387'], 'timestamp': 1798642771255}]
+PASS back in the first chapter: (['3:12:46', '-47:13'], '3:12:47')
+PASS the server has the first chapter again: [{'href': 'c2.mp3', 't': ['t=2.387'], 'timestamp': 1798642771255}, {'href': 'c1.mp3', 't': ['t=11566.801'], 'timestamp': 1798642783512}]
+PASS four skips of 30 s move two minutes: ('3:12:46', '3:14:46')
+PASS the skip buttons offer nothing: None
+PASS previous offers the way back: (('Back to 3:14:46', [543, 299, 909, 393]), ['3:14:46', '-45:13'])
+PASS still there after about 50 s: 47
+PASS gone after a minute: None
+PASS it can be dismissed: None
+PASS dismissed: None
+PASS the mini player offers it too: ('Back to 2:24:11', [554, 1955, 920, 2050])
+PASS and it goes away: None
