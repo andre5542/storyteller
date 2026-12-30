@@ -69,6 +69,11 @@ jobs:
       - name: Android app tests
         run: yarn test:mobile
 
+      # In nested folders, which the next step leaves out.
+      - name: Schedule interval tests
+        working-directory: applications/web
+        run: yarn vitest run triggers/__tests__/cron settings-form/__tests__
+
       # Left out: audio.test.ts, metadataImport.test.ts and
       # audiobookReleaseDate.test.ts read LFS fixtures; locators.test.ts and
       # references.test.ts probe fixture audio with ffprobe, and so does
