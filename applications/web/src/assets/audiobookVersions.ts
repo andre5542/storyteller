@@ -10,6 +10,7 @@ import {
   getAudiobookVersion,
   getAudiobookVersionReadaloud,
   insertAudiobookVersion,
+  listAudiobookVersions,
   setAudiobookPrimaryInfo,
 } from "@/database/audiobookVersions"
 import { type BookWithRelations } from "@/database/books"
@@ -129,6 +130,50 @@ export async function moveAudiobookIntoVersion(
   }
 
   return versionUuid
+}
+
+/**
+ * Moves another book's extra audio versions, with the read-alouds they keep,
+ * to `target`. A merge deletes the source book, and its versions with it.
+ */
+export async function moveAudiobookVersions(
+  target: BookWithRelations,
+  source: BookWithRelations,
+) {
+  for (const { uuid } of await listAudiobookVersions(source.uuid)) {
+    const moves: [from: string, to: string][] = []
+    try {
+      for (const pathFor of [
+        getAudiobookVersionDirectory,
+        getAudiobookVersionReadaloudFilepath,
+      ]) {
+        const from = pathFor(source, uuid)
+        const to = pathFor(target, uuid)
+        if (from === to || !(await exists(from))) continue
+        await moveDirectory(from, to)
+        moves.push([from, to])
+      }
+      await db
+        .updateTable("audiobookVersion")
+        .set({ bookUuid: target.uuid, updatedAt: new Date().toISOString() })
+        .where("uuid", "=", uuid)
+        .execute()
+    } catch (error) {
+      logger.error({
+        msg: `Could not move audio version ${uuid} to ${target.uuid}, putting its files back`,
+        err: error,
+      })
+      for (const [from, to] of moves.reverse()) {
+        await moveDirectory(to, from).catch((moveError: unknown) => {
+          logger.error({
+            msg: `Could not move ${to} back to ${from}`,
+            err: moveError,
+          })
+        })
+      }
+      throw error
+    }
+  }
 }
 
 /**
