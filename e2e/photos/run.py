@@ -56,18 +56,18 @@ def kindle_settings(k):
     f.write_text(f.read_text().replace("return {\n", 'return {\n    ["reader_footer_mode"] = 1,\n    ["footer"] = ' + FOOTER + ",\n", 1))
 
 
-def kindle_library(s):
+def kindle_library(s, books):
     home = OUT / "koreader-lib"; plugins = home / ".config/koreader/plugins"; plugins.mkdir(parents=True)
     shutil.copytree(A.plugin, plugins / "storyteller.koplugin", ignore=shutil.ignore_patterns(".git", "tests", "docs"))
     shutil.copytree(HERE / "libshot.koplugin", plugins / "libshot.koplugin")
     (home / "Books").mkdir()
     (home / ".config/koreader/settings.reader.lua").write_text(f'return {{ ["quickstart_shown_version"]=999999999, ["home_dir"]="{home}/Books", ["start_with"]="filemanager" }}\n')
-    conf = OUT / "libshot.json"; conf.write_text(json.dumps({"server_url": s.base, "token": s.login(), "user": s.user(), "path": str(PH / "lib-kindle.png")}))
+    conf = OUT / "libshot.json"; conf.write_text(json.dumps({"server_url": s.base, "token": s.login(), "user": s.user(), "path": str(PH / "lib-kindle.png"), "folder": str(home / "Books"), "books": books}))
     log = OUT / "libshot.log"
     with log.open("w") as f:
         proc = subprocess.Popen(["xvfb-run", "-a", "-s", "-screen 0 1072x1448x24", str(Path(A.koreader).resolve() / "AppRun"), str(home / "Books")],
                                 cwd=A.koreader, env={**{k: v for k, v in os.environ.items() if k != "XDG_CONFIG_HOME"}, "HOME": str(home), "LIBSHOT": str(conf), "KO_MULTIUSER": "1"}, stdout=f, stderr=subprocess.STDOUT, start_new_session=True)
-        try: proc.wait(100)
+        try: proc.wait(170)
         except subprocess.TimeoutExpired: os.killpg(proc.pid, 9)
     print("\n".join("   " + x[:200] for x in log.read_text(errors="replace").splitlines()[-12:]), flush=True)
 
@@ -81,14 +81,19 @@ class PhotoPhone(Phone):
         app.open_link("storyteller:///")
         app.flow("download", [{"extendedWaitUntil": {"visible": f"Open details for {book.TITLE}", "timeout": 90000}}, {"tapOn": f"Open details for {book.TITLE}"},
             {"extendedWaitUntil": {"visible": "Downloads", "timeout": 30000}}, {"tapOn": "Downloads"},
-            {"extendedWaitUntil": {"visible": "Download ebook", "timeout": 15000}}, {"tapOn": "Download ebook"}, {"waitForAnimationToEnd": {"timeout": 5000}}])
-        time.sleep(20); keep(app.screenshot("app-details"), "app-details")
+            {"waitForAnimationToEnd": {"timeout": 4000}}])
+        time.sleep(3)
+        # The menu is a window of its own, which the view tree does not hold.
+        w, h = self.width, self.height; keep(app.screenshot("app-menu"), "app-menu")
+        app.tap(w * 73 // 100, h * 82 // 100); time.sleep(20); keep(app.screenshot("app-details"), "app-details")
 
 
 class PhotoReader(Reader):
     asked = None
     def wait_for_page(self, sim):
-        super().wait_for_page(sim); time.sleep(8); sim.settle()
+        super().wait_for_page(sim); time.sleep(4)
+        # A page there and back, so that "Progress synced" goes from the screen.
+        for k in ("RIGHT", "LEFT"): sim.key(k); time.sleep(4); sim.settle()
     def use_server(self, sim):
         prompt, done = re.compile("Progress found!"), re.compile("Clippings sync finished")
         sim.wait_for(lambda: (bool(sim.screens) and prompt.search(sim.screens[-1][1]) is not None) or any(done.search(x) for x in sim.lines), 120, "the open sync")
@@ -122,7 +127,9 @@ def x3_library(s):
         if f: recent.append({"path": "/" + str(f.relative_to(sd)), "title": b["title"], "author": b["author"], "coverBmpPath": "", "coverState": 0})
     print("   recent:", [r["path"] for r in recent], flush=True)
     (sd / ".crosspoint/recent.json").write_text(json.dumps({"books": recent}))
-    x.run("lib-grid", [shot("x3-home"), "key DOWN", "key DOWN", "key ENTER", shot("lib-x3-grid0"), "sleep 70", shot("lib-x3-grid")])
+    def covers(sim):
+        print("\n".join("   x3 log: " + x[:220] for x in sim.lines if re.search("cover|thumb|Time Machine|jpe?g|grid", x, re.I))[-6000:], flush=True)
+    x.run("lib-grid", [shot("x3-home"), "key DOWN", "key DOWN", "key ENTER", shot("lib-x3-grid0"), "sleep 40", shot("lib-x3-grid"), covers, *["key RIGHT"] * 3, "sleep 15", shot("lib-x3-grid2"), covers])
 
 
 def web(s, name, path, wait=6, after=None, size=(1100, 760)):
@@ -171,7 +178,7 @@ def main():
     def phone():
         nonlocal app
         app = PhotoPhone(OUT, s, Path(A.apk).resolve(), A.package)
-        app.android.adb("shell", "wm", "size", "1080x2160"); app.android.adb("shell", "wm", "density", "440"); app.width, app.height = 1080, 2160; time.sleep(15)
+        app.android.adb("shell", "wm", "size", "1080x1920"); app.android.adb("shell", "wm", "density", "440"); app.width, app.height = 1080, 1920; time.sleep(15)
         app.android.adb("shell", "settings", "put", "global", "sysui_demo_allowed", "1")
         for x in (["enter"], ["clock", "-e", "hhmm", "0930"], ["battery", "-e", "level", "100", "-e", "plugged", "false"], ["network", "-e", "wifi", "show", "-e", "level", "4"], ["notifications", "-e", "visible", "false"]):
             app.android.adb("shell", "am", "broadcast", "-a", "com.android.systemui.demo", "-e", "command", *x, check=False)
@@ -187,10 +194,11 @@ def main():
     def nudge(t):
         t.keyboard.press("ArrowRight"); t.wait_for_timeout(4000); t.keyboard.press("ArrowLeft"); t.wait_for_timeout(6000)
     step("web reads, nudged", web, s, "read-web2", f"/v3/books/{s.book_uuid}/read?mode=epub", 14, nudge); step("server", server_place, s)
-    step("web highlights", web, s, "web-highlights", "/v3/highlights"); step("web highlights 2", web, s, "web-highlights2", "/v3/annotations")
+    step("web reads aloud", web, s, "read-web3", f"/v3/books/{s.book_uuid}/read?mode=readaloud", 16)
+    step("web highlights", web, s, "web-highlights", "/v3/highlights")
     step("web book", web, s, "web-book", f"/v3/books/{s.book_uuid}")
     step("web library", web, s, "lib-web", "/v3/books"); step("web home", web, s, "web-home", "/v3")
-    step("kindle library", kindle_library, s)
+    step("kindle library", kindle_library, s, ids)
     step("x3 library", x3_library, s)
     if app:
         step("app home", app_look, app, "lib-app-home")

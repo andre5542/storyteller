@@ -19,13 +19,39 @@ function P:init()
         local st = self.ui.storyteller
         st.config:setServerUrl(conf.server_url)
         st.config:saveAuth(conf.token, conf.user)
-        st:getLibrary():open()
-        UIManager:scheduleIn(25, function()
-            UIManager:forceRePaint()
-            require("device").screen:shot(conf.path)
-            print("LIBSHOT done")
-            UIManager:quit()
-        end)
+        local lfs = require("libs/libkoreader-lfs")
+        local todo = {}
+        for title, uuid in pairs(conf.books) do todo[#todo + 1] = { title, uuid } end
+        table.sort(todo, function(a, b) return a[1] < b[1] end)
+        local function closeAbove()
+            local stack = UIManager._window_stack
+            for i = #stack, 1, -1 do if stack[i].widget == self.ui then break end UIManager:close(stack[i].widget) end
+        end
+        local function library()
+            closeAbove()
+            st:getLibrary():open()
+            UIManager:scheduleIn(20, function()
+                UIManager:forceRePaint()
+                require("device").screen:shot(conf.path)
+                print("LIBSHOT done")
+                UIManager:quit()
+            end)
+        end
+        local function get(i)
+            closeAbove()
+            if i > #todo then return UIManager:scheduleIn(1, library) end
+            local path = conf.folder .. "/" .. todo[i][1] .. ".epub"
+            st.downloader:download({ uuid = todo[i][2] }, "ebook", path, false)
+            local n = 0
+            local function look()
+                n = n + 1
+                if lfs.attributes(path, "mode") == "file" then return UIManager:scheduleIn(1, function() get(i + 1) end) end
+                if n > 60 then print("LIBSHOT no", path) return get(i + 1) end
+                UIManager:scheduleIn(0.5, look)
+            end
+            UIManager:scheduleIn(0.5, look)
+        end
+        get(1)
     end)
 end
 return P
