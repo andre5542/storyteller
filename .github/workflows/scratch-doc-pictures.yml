@@ -1,0 +1,80 @@
+# Scratch, never merged: takes the pictures for the docs with the drivers of
+# the position relay test, from the cached app and X3 simulator.
+name: Scratch doc pictures
+on:
+  push:
+    branches: [claude/scratch-doc-pictures]
+permissions:
+  contents: read
+  packages: read
+concurrency:
+  group: scratch-doc-pictures
+  cancel-in-progress: true
+jobs:
+  photos:
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    env:
+      CUSTOM_ANDROID_PACKAGE: io.github.andre5542.storyteller
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          lfs: false
+      - uses: actions/cache/restore@v6
+        with:
+          path: applications/mobile/android/app/build/outputs/apk/release/app-release.apk
+          key: e2e-apk-Linux-74e986fd0d395c8d5617b95b3e97e6a7fd75df54e63d773d890df754c4d11b68
+          restore-keys: e2e-apk-Linux-
+          fail-on-cache-miss: true
+      - uses: actions/cache/restore@v6
+        with:
+          path: .pio/build/simulator/program
+          key: e2e-x3-simulator-Linux-eb531aa5caea6b1eaa13832d00552bdec54547d6
+          restore-keys: e2e-x3-simulator-Linux-
+          fail-on-cache-miss: true
+      - uses: actions/checkout@v6
+        with:
+          repository: andre5542/crossInk-storyteller
+          ref: eb531aa5caea6b1eaa13832d00552bdec54547d6
+          path: crossink
+          sparse-checkout: |
+            tools/regression
+            scripts
+      - uses: actions/checkout@v6
+        with:
+          repository: andre5542/storyteller-koreader-plugin
+          path: storyteller.koplugin
+      - uses: actions/setup-python@v6
+        with:
+          python-version: "3.12"
+      - name: Install test tools
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          sudo rm -rf /usr/share/dotnet /opt/ghc /usr/local/.ghcup
+          sudo apt-get update -qq
+          sudo apt-get install -y -qq xvfb xauth libsdl2-2.0-0 libwolfssl-dev libssl-dev libfuse2 sqlite3 ffmpeg fonts-dejavu-core
+          python3 -m pip install -q argon2-cffi pyyaml pillow playwright
+          chmod +x .pio/build/simulator/program
+          docker pull -q ghcr.io/andre5542/storyteller:latest
+          url=$(gh api repos/koreader/koreader/releases/latest --jq '.assets[] | select(.name | test("x86_64.*\\.AppImage$")) | .browser_download_url' | head -1)
+          mkdir -p "$RUNNER_TEMP/koreader" && cd "$RUNNER_TEMP/koreader"
+          curl -fsSL -o koreader.AppImage "$url" && chmod +x koreader.AppImage && ./koreader.AppImage --appimage-extract >/dev/null
+          echo "KOREADER_DIR=$RUNNER_TEMP/koreader/squashfs-root" >> "$GITHUB_ENV"
+          curl -fsSL https://get.maestro.mobile.dev | bash
+          echo "$HOME/.maestro/bin" >> "$GITHUB_PATH"
+      - name: Enable KVM
+        run: |
+          echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
+          sudo udevadm control --reload-rules
+          sudo udevadm trigger --name-match=kvm
+      - name: Take the pictures
+        uses: reactivecircus/android-emulator-runner@v2
+        env:
+          SDL_VIDEODRIVER: dummy
+        with:
+          api-level: 34
+          arch: x86_64
+          target: google_apis
+          disable-animations: true
+          script: bash e2e/photos/ci-run.sh
