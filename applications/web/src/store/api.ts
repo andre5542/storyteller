@@ -127,6 +127,7 @@ import { type RunConfig } from "@/work/runConfig"
 import { type Stage } from "@/work/stages"
 
 import { subscribeToEventStream } from "./eventStream"
+import { type SessionPayload } from "./readingTime"
 
 type SingleUserSettingUpdate = {
   [K in keyof UserPreferences]: { name: K; value: UserPreferences[K] }
@@ -2248,6 +2249,29 @@ export const api = createApi({
     >({
       query: ({ component = "web" }) =>
         `/changelog/latest?component=${component}`,
+    }),
+
+    // Fork addition: reading and listening time from the web reader. It may be
+    // sent while the tab closes, which "keepalive" allows. A v3 path, too.
+    putReadingSessions: build.mutation<null, { sessions: SessionPayload[] }>({
+      queryFn: async ({ sessions }) => {
+        try {
+          const response = await fetch("/api/v3/stats/sessions", {
+            method: "PUT",
+            headers: { "Content-Type": "application/json" },
+            body: JSON.stringify({ sessions }),
+            keepalive: true,
+          })
+          if (!response.ok) {
+            return { error: { status: response.status, data: null } }
+          }
+          return { data: null }
+        } catch (error) {
+          return {
+            error: { status: "FETCH_ERROR" as const, error: String(error) },
+          }
+        }
+      },
     }),
 
     // Fork addition: minutes the rest of a book takes at the reader's pace. A

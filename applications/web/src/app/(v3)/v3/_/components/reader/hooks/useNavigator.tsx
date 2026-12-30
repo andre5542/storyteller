@@ -14,7 +14,7 @@ import {
 } from "@/reader/BookService"
 import { isScrollingLayout, isVerticalPublication } from "@/reader/helpers"
 import { goToPlace } from "@/reader/landing"
-import { syncPosition } from "@/store/actions"
+import { readerClosed, readerOpened, syncPosition } from "@/store/actions"
 import { useGetPositionQuery } from "@/store/api"
 import { useAppDispatch, useAppSelector } from "@/store/appState"
 import {
@@ -280,6 +280,12 @@ export const useNavigator = ({
 
         lastContentTimestampRef.current = currentTimestamp
         registerNavigator(navigator)
+        dispatch(
+          readerOpened({
+            bookUuid: book.uuid,
+            locator: navigator.currentLocator,
+          }),
+        )
 
         setIsLoading(false)
       } catch (error) {
@@ -376,6 +382,7 @@ export const useNavigator = ({
     return () => {
       generationRef.current += 1
       registerNavigator(null)
+      dispatch(readerClosed())
       void navigatorRef.current?.destroy()
       navigatorRef.current = null
       container?.replaceChildren()
@@ -383,7 +390,7 @@ export const useNavigator = ({
       setIsLoading(true)
       setReloadKey((key) => key + 1)
     }
-  }, [containerRef, navigatorRef])
+  }, [containerRef, dispatch, navigatorRef])
 
   return {
     navigatorRef,

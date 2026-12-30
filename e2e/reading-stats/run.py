@@ -272,6 +272,46 @@ class StatsTest(annotation_run.Test):
         reading = next(x["uuid"] for x in s.request("GET", "/api/v2/statuses") if x["name"] == "Reading")
         s.request("PUT", f"/api/v2/books/{s.book_uuid}/status", {"status": reading})
 
+    def web_read(self) -> None:
+        """Turns pages in the web reader and leaves it for another page, the way
+        a tab closes: the time has to be sent on the way out."""
+        from playwright.sync_api import sync_playwright
+
+        base, seconds = self.server.base, 15
+        with sync_playwright() as p:
+            browser = p.chromium.launch(channel="chrome")
+            try:
+                context = browser.new_context(viewport={"width": 900, "height": 700}, timezone_id="UTC")
+                context.add_init_script(
+                    "localStorage.setItem('storyteller_dismissed_changelog_version', '9999.0.0')")
+                context.add_cookies([{"name": "st_token", "value": self.server.token, "url": base}])
+                page = context.new_page()
+                page.on("console", lambda m: print(f"   web {m.type}: {m.text[:200]}", flush=True)
+                        if m.type == "error" else None)
+                page.goto(f"{base}/v3/books/{self.server.book_uuid}/read?mode=epub", timeout=90000)
+                page.wait_for_selector("iframe", state="attached", timeout=60000)
+                page.wait_for_timeout(5000)
+                # The other devices left it at the end, so the pages turn back
+                for _ in range(3):
+                    page.wait_for_timeout(seconds * 1000)
+                    page.keyboard.press("ArrowLeft")
+                page.wait_for_timeout(seconds * 1000)
+                shot = self.shots / "web-reading.png"
+                page.screenshot(path=str(shot))
+                page.goto(base + "/v3/stats", timeout=90000)
+                page.wait_for_timeout(2000)
+            finally:
+                browser.close()
+        self.show(shot)
+        found = self.wait_for_sessions("web reader", "server has the web reader's reading session", timeout=20)
+        if found:
+            self.check_session(found[-1], "web reader", 4 * seconds - 10, 4 * seconds + 20)
+            self.report.check("web reader: the session counts its pages", (found[-1].get("pages") or 0) >= 1,
+                              json.dumps(found[-1]))
+            self.report.check("web reader: one session, with the browser's name",
+                              len(found) == 1 and found[0].get("device_name") == "Web reader (Chrome)",
+                              json.dumps(found))
+
     # -- pictures ------------------------------------------------------------------
     def pictures(self) -> None:
         """The Stats page on the web and the Stats screen in the app. Best
@@ -365,14 +405,15 @@ class StatsTest(annotation_run.Test):
                     ("2 X3: settings, download, read four pages, sync", self.x3, self.x3_read),
                     ("3 App: download, read four pages", self.app, self.app_read),
                     ("4 Server: the summary adds them up", True, self.final),
-                    ("5 Server: the time left at this pace", True, self.time_left)]
+                    ("5 Server: the time left at this pace", True, self.time_left),
+                    ("6 Web reader: turn pages, leave", True, self.web_read)]
             for name, device, fn in plan:
                 if device:
                     self.phase(name, fn)
                 else:
                     print(f"\n######## {name}: skipped (device not set up)", flush=True)
-            print("\n######## 6 Pictures", flush=True)
-            self.report.phase = "6 Pictures"
+            print("\n######## 7 Pictures", flush=True)
+            self.report.phase = "7 Pictures"
             self.pictures()
             self.collect()
         finally:

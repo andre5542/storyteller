@@ -125,6 +125,8 @@ _Reading stats, with made-up data._
 
 - Reading stats shows the days that you read, your streaks, a calendar of 12
   months, and the time for each device and book.
+- Reading and listening in the web reader counts, with the same rules as in the
+  app. Time in another browser tab is not reading, but the audio still counts.
 - **Time left**: the page of a book says how long the rest takes at your own
   pace, on the web and in the app. It appears after 2 sessions and 15 minutes in
   that book. CrossInk does not send its place in the book with the time yet, so

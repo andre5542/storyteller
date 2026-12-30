@@ -156,6 +156,17 @@ export const syncPosition = createAction(
 /** The tab is back in front: another device may have moved meanwhile. */
 export const readerReturnedTo = createAction("readerReturnedTo")
 
+/** Fork addition: a page of the book is on the screen. */
+export const readerOpened = createAction(
+  "readerOpened",
+  (payload: { bookUuid: UUID; locator: Locator }) => ({
+    payload,
+  }),
+)
+
+/** Fork addition: the reader left the screen; the audio may go on. */
+export const readerClosed = createAction("readerClosed")
+
 /** The answer to "Another device is at ...": go there, or stay here. */
 export const newerServerPositionAnswered = createAction(
   "newerServerPositionAnswered",
