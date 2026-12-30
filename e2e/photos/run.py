@@ -132,12 +132,12 @@ def x3_library(s):
     x.run("lib-grid", [shot("x3-home"), "key DOWN", "key DOWN", "key ENTER", shot("lib-x3-grid0"), "sleep 40", shot("lib-x3-grid"), covers, *["key RIGHT"] * 3, "sleep 15", shot("lib-x3-grid2"), covers])
 
 
-def web(s, name, path, wait=6, after=None, size=(1100, 760)):
+def web(s, name, path, wait=6, after=None, size=(1100, 760), **ctx):
     from playwright.sync_api import sync_playwright
     with sync_playwright() as pw:
         b = pw.chromium.launch(channel="chrome")
         try:
-            c = b.new_context(viewport={"width": size[0], "height": size[1]}, device_scale_factor=2, locale="en-US", timezone_id="America/Toronto")
+            c = b.new_context(viewport={"width": size[0], "height": size[1]}, device_scale_factor=2, locale="en-US", timezone_id="America/Toronto", **ctx)
             c.add_init_script("localStorage.setItem('storyteller_dismissed_changelog_version', '9999.0.0')")
             c.add_cookies([{"name": "st_token", "value": s.token, "url": s.base}])
             t = c.new_page(); t.goto(s.base + path, wait_until="networkidle", timeout=90000); t.wait_for_timeout(wait * 1000)
@@ -204,6 +204,10 @@ def main():
         step("app home", app_look, app, "lib-app-home")
         step("app books", app_look, app, "lib-app", {"tapOn": "All books"})
         step("app reads on", app.visit, "6-app", turns=4); step("server", server_place, s)
+    def on(t):
+        for _ in range(3): t.keyboard.press("ArrowRight"); t.wait_for_timeout(5000)
+    step("web reads on", web, s, "read-web-on", f"/v3/books/{s.book_uuid}/read?mode=epub", 14, on,
+         user_agent="Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/143.0.0.0 Safari/537.36"); step("server", server_place, s)
     x3.asked = "ask-x3"; step("x3 asks", x3.visit, "7-x3")
     def kindle_asks():
         kindle.app.run("8-kindle", dict(kindle.auth, steps=[{"op": "wait", "seconds": 9}, {"op": "shot", "path": str(PH / "ask-kindle.png")}, {"op": "answer", "button": "Use server", "seconds": 10}, {"op": "page"}]), open_book=True)

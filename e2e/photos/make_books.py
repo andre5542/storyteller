@@ -35,7 +35,7 @@ def cover(title, author, c):
     for w in title.split():
         d.text(((W - d.textlength(w, font=font(size))) / 2, y), w, fill=ink, font=font(size)); y += 118
     d.text(((W - d.textlength(author, font=font(46))) / 2, 1010), author, fill=ink, font=font(46))
-    b = io.BytesIO(); im.save(b, "JPEG", quality=88); return b.getvalue()
+    b = io.BytesIO(); im.save(b, "JPEG", quality=92); return b.getvalue()
 
 
 def typo(p):
