@@ -1,0 +1,44 @@
+name: Scratch seek return run
+on:
+  push:
+    branches: [claude/scratch-seek-return]
+    paths: ["scratch-seek/**", ".github/workflows/scratch-seek-run.yml"]
+permissions:
+  contents: write
+  actions: read
+jobs:
+  run:
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          lfs: false
+      - uses: actions/download-artifact@v7
+        with:
+          name: apk
+          path: apk
+          run-id: 52730815977
+          github-token: ${{ github.token }}
+      - name: Tools
+        run: sudo apt-get update && sudo apt-get install -y --no-install-recommends ffmpeg python3-pil
+      - name: Enable KVM
+        run: |
+          echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' \
+            | sudo tee /etc/udev/rules.d/99-kvm4all.rules
+          sudo udevadm control --reload-rules
+          sudo udevadm trigger --name-match=kvm
+      - uses: reactivecircus/android-emulator-runner@v2
+        with:
+          api-level: 34
+          arch: x86_64
+          target: google_apis
+          profile: pixel_6
+          disable-animations: true
+          script: /usr/bin/python3 scratch-seek/run.py --apk apk/app-release.apk --out out
+      - name: Keep the results on a branch
+        if: always()
+        run: |
+          mkdir /tmp/r && cp -r out /tmp/r/out && cd /tmp/r && git init -q -b x
+          git add -A && git -c user.name=ci -c user.email=ci@example.invalid commit -qm "Seek return run"
+          git push -q -f "https://x-access-token:${{ github.token }}@github.com/${{ github.repository }}" HEAD:refs/heads/claude/scratch-seek-return-out
