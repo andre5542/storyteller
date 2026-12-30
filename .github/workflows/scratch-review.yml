@@ -25,16 +25,22 @@ jobs:
           restore-keys: yarn-checks-${{ runner.os }}-
       - run: sudo apt-get update && sudo apt-get install -y --no-install-recommends ffmpeg
       - run: yarn install --immutable
+      - name: Types
+        if: always()
+        run: yarn check:types
+      - name: Lint
+        if: always()
+        run: yarn check:lint
       - name: Format
         if: always()
         run: yarn check:format
-      - name: With the fixes
+      - name: With the fix
         if: always()
         working-directory: applications/web
-        run: yarn vitest run src/database/__tests__/updateBook.test.ts src/watch src/app/api/v2/books/merge src/database/__tests__/scratchFutureClock.test.ts
-      - name: The same tests on main's code
+        run: yarn vitest run src/assets/__tests__/audiobookVersions.test.ts src/app/api/v2/books/merge
+      - name: The route test on main's route
         if: always()
         working-directory: applications/web
         run: |
-          git checkout origin/main -- src/database/books.ts src/watch/routes.ts
-          yarn vitest run src/database/__tests__/updateBook.test.ts src/watch
+          git checkout origin/main -- src/app/api/v2/books/merge/route.ts
+          yarn vitest run src/app/api/v2/books/merge
