@@ -88,8 +88,9 @@ export async function createApiToken(
   name: string,
   scope: Permission[] | null,
   expiry: ApiTokenExpiry = { expiresAt: null },
+  prefix = TOKEN_PREFIX,
 ) {
-  const token = `${TOKEN_PREFIX}${randomBytes(32).toString("base64url")}`
+  const token = `${prefix}${randomBytes(32).toString("base64url")}`
 
   await db
     .insertInto("apiToken")

@@ -191,9 +191,16 @@ encrypting saved passwords and API keys.
   speed control), and saves positions through the standard v3 progress, so every
   other device follows. Books that are one `.m4b` save positions too. Optional
   settings: `WATCH_AUDIO_BITRATE_KBPS` (default 96), `WATCH_AUDIO_CHANNELS` (1),
-  `WATCH_TRANSCODE_CONCURRENCY` (2), `WATCH_TRANSCODE_TIMEOUT_MS` (90000). All
-  of it is new files under `src/watch` and `src/app/api/watch`; nothing upstream
-  changes.
+  `WATCH_TRANSCODE_CONCURRENCY` (2), `WATCH_TRANSCODE_TIMEOUT_MS` (90000).
+  Nearly all of it is new files under `src/watch` and `src/app/api/watch`.
+- **Watch downloads at home** (a test): a watch that signs in through a phone's
+  relay loses it during a download, which uses the watch's own Wi-Fi. When the
+  watch app asks, the sign-in also gives it this server's home address and a
+  separate token. That token only fetches audio and exchanges the position,
+  because the home address is plain http, which others on the Wi-Fi can read. It
+  is in your list of API tokens, and you can revoke it there. In Docker, set
+  `WATCH_HOME_URL` to the server's home address, for example
+  `http://192.168.1.20:8001`.
 
 ## How it's built
 

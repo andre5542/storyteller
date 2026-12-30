@@ -468,10 +468,30 @@ type Credential = {
 
 export type RoutePermission = Permission | "manageSelf"
 
+const trustedRequests = new WeakMap<NextRequest, Credential>()
+
+/**
+ * For a route that has checked a credential of its own and calls another
+ * route's handler with it. Trust belongs to the request object, so nothing a
+ * client sends can claim it.
+ */
+export function trustRequest(request: NextRequest, credential: Credential) {
+  trustedRequests.set(request, credential)
+}
+
+/** Hands the trust of one request, if it has any, to a request made from it. */
+export function passTrust(from: NextRequest, to: NextRequest) {
+  const credential = trustedRequests.get(from)
+  if (credential) trustedRequests.set(to, credential)
+}
+
 async function credentialFromHeaders(
   request: NextRequest,
   allowBasicAuth: boolean,
 ): Promise<Credential | null | undefined> {
+  const trusted = trustedRequests.get(request)
+  if (trusted) return trusted
+
   const token = extractTokenFromHeader(request.headers)
   if (token && isApiToken(token)) {
     return getApiTokenUser(token)
