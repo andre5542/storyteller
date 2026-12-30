@@ -85,7 +85,7 @@ def link(u): adb("shell", "am", "start", "-W", "-a", "android.intent.action.VIEW
 def shot(name):
     (OUT / f"{name}.png").write_bytes(subprocess.run(["adb", "exec-out", "screencap", "-p"], capture_output=True).stdout); print("   shot", name, flush=True)
 def nodes():
-    for _ in range(4):
+    for _ in range(6):
         adb("shell", "rm", "-f", "/sdcard/u.xml"); adb("shell", "uiautomator", "dump", "/sdcard/u.xml")
         x = adb("shell", "cat", "/sdcard/u.xml")
         if "<hierarchy" in x:
@@ -94,6 +94,10 @@ def nodes():
                 b = [int(v) for v in re.findall(r"\d+", n.get("bounds"))]
                 for k in ("text", "content-desc"):
                     if n.get(k): out.append((n.get(k), b))
+            anr = [b for t, b in out if t == "Close app"]
+            if anr and any("responding" in t for t, _ in out):
+                print("   closing", out[0][0], flush=True)
+                adb("shell", "input", "tap", str((anr[0][0] + anr[0][2]) // 2), str((anr[0][1] + anr[0][3]) // 2)); time.sleep(2); continue
             return out
         time.sleep(1)
     return []
@@ -129,7 +133,7 @@ try:
     link("storyteller://e2e-login?server=" + urllib.parse.quote("http://10.0.2.2:8001/", safe="") + "&device_code=x")
     print("sign-in", find("signed in", 30), flush=True)
     link("storyteller:///"); time.sleep(15); shot("00-home")
-    link(f"storyteller://book/{BOOK}"); time.sleep(6); shot("00-book")
+    link(f"storyteller://book/{BOOK}"); time.sleep(6); nodes(); shot("00-book")
     if not find(r"^(Download|Downloads)\b", 5): print(texts(), flush=True)
     tap(r"^Download"); time.sleep(4); shot("00-downloading"); print(texts(), flush=True)
     for word in ("^Not now$", "^No thanks$", "^No$", "^Skip$"):
