@@ -272,21 +272,23 @@ function moveTo(bookUuid: UUID, locator: Locator) {
 
 startAppListening({
   actionCreator: syncPosition,
-  effect: (action, { dispatch, getState }) => {
+  effect: (action, listenerApi) => {
+    const { dispatch } = listenerApi
     const { bookUuid, locator } = action.payload
     if (!moveTo(bookUuid, locator)) return
-    pageTurned(dispatch, getState(), bookUuid, Date.now())
+    pageTurned(dispatch, listenerApi.getState(), bookUuid, Date.now())
   },
 })
 
 startAppListening({
   actionCreator: readerOpened,
-  effect: (action, { dispatch, getState }) => {
+  effect: (action, listenerApi) => {
+    const { dispatch } = listenerApi
     const { bookUuid, locator } = action.payload
     // The reader also loads again when a setting changes
     if (reading?.bookUuid === bookUuid) return
     moveTo(bookUuid, locator)
-    pageTurned(dispatch, getState(), bookUuid, Date.now())
+    pageTurned(dispatch, listenerApi.getState(), bookUuid, Date.now())
   },
 })
 
@@ -303,8 +305,8 @@ startAppListening({
     state.audioPlayer !== previous.audioPlayer ||
     state.readingSession.currentbook !== previous.readingSession.currentbook ||
     state.readingSession.mode !== previous.readingSession.mode,
-  effect: (_action, { dispatch, getState }) => {
-    followPlayer(dispatch, getState(), Date.now())
+  effect: (_action, listenerApi) => {
+    followPlayer(listenerApi.dispatch, listenerApi.getState(), Date.now())
   },
 })
 
