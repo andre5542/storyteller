@@ -15,6 +15,11 @@ highlights, notes, bookmarks, and reading time, not only your reading position.
 The app also works with the original server. The features marked with \* need
 this fork's server.
 
+<img src="../docs/images/storyteller-app.png" height="400" alt="Storyteller+ on the phone: the books that you are reading, that you can start, and that you added recently" />
+<img src="../docs/images/storyteller-library.png" height="400" alt="The library on Storyteller's website, with nine books" />
+
+_The app in an Android emulator and the website, with test books._
+
 ## Install
 
 Add `https://github.com/andre5542/storyteller` to
@@ -103,8 +108,9 @@ To connect a Kindle or an Xteink, see
 - It has pages for reading statistics and highlights, and a log of each position
   that a device sends.
 - E-readers that cannot read WebP get JPEG covers.
-- A Garmin watch can download and play audiobooks with
-  [WatchShelf](https://github.com/andre5542/WatchShelf).
+- It has an API for [WatchShelf](https://github.com/andre5542/WatchShelf), a
+  Garmin watch app. On a real watch, downloads still fail, so you cannot listen
+  there yet.
 - It fixes problems with uploads, covers, positions, and older EPUBs.
 
 [Changes in detail](../docs/fork-changes.md) lists everything, and explains how

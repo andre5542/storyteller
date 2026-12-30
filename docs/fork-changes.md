@@ -6,6 +6,10 @@ relay.
 
 ## App
 
+<img src="images/storyteller-app.png" height="400" alt="Storyteller+: the books that you are reading, that you can start, and that you added recently" />
+
+_The home screen in an Android emulator, with test books._
+
 ### Position sync
 
 - By default, the app goes to the place of the device that saved last. For each
@@ -92,9 +96,6 @@ because those versions cannot read a database from Storyteller 3.
 - A book can have several audiobooks, and each one keeps its own read-aloud. If
   you merge two books that both have audio, the server keeps both. E-readers,
   older apps, and upstream Storyteller only see the main one.
-- If you merge two books, their highlights, notes, bookmarks, and reading time
-  move to the book that stays. Upstream does not have these, so its merge would
-  delete them.
 - The server can search Project Gutenberg and add a book from it.
 - Uploaded books get their cover and manifest, and the server reports a step
   that fails.
@@ -115,6 +116,10 @@ because those versions cannot read a database from Storyteller 3.
 
 ### Statistics and diagnostics
 
+<img src="images/storyteller-stats.png" width="700" alt="Reading stats: this week, the streak, a calendar of 12 months, and the time for each book and device" />
+
+_Reading stats, with made-up data._
+
 - Reading stats shows the days that you read, your streaks, a calendar of 12
   months, and the time for each device and book.
 - `Download for AI` in Reading stats makes a Markdown file that you can give to
@@ -128,6 +133,9 @@ because those versions cannot read a database from Storyteller 3.
 - `Settings > Server` shows the version, the commit, and the build date.
 
 ### Garmin watch
+
+This does not work completely yet. On a real Forerunner 255S Music, the sign-in
+and the book list work, but downloads fail.
 
 `/api/watch` is the API for
 [WatchShelf](https://github.com/andre5542/WatchShelf), so the watch needs no
