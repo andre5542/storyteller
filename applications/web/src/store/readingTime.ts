@@ -157,7 +157,8 @@ export function webReaderName(userAgent: string) {
     ["Opera", /\bOPR\//],
     ["Samsung Internet", /\bSamsungBrowser\//],
     ["Firefox", /\b(Firefox|FxiOS)\//],
-    ["Chrome", /\b(Chrome|CriOS)\//],
+    // No \b: without a window it says "HeadlessChrome/"
+    ["Chrome", /(Chrome|CriOS)\//],
     ["Safari", /\bSafari\//],
   ].find(([, pattern]) => (pattern as RegExp).test(userAgent))?.[0] as
     | string

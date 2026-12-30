@@ -383,6 +383,10 @@ describe("the name of this device", () => {
   it("has the browser", () => {
     const chrome = "Mozilla/5.0 AppleWebKit/537.36 Chrome/140.0 Safari/537.36"
     assert.equal(webReaderName(chrome), "Web reader (Chrome)")
+    assert.equal(
+      webReaderName(chrome.replace("Chrome/", "HeadlessChrome/")),
+      "Web reader (Chrome)",
+    )
     assert.equal(webReaderName(`${chrome} Edg/140.0`), "Web reader (Edge)")
     assert.equal(
       webReaderName("Mozilla/5.0 AppleWebKit/605 Version/18.0 Safari/605"),

@@ -291,10 +291,11 @@ class StatsTest(annotation_run.Test):
                 page.goto(f"{base}/v3/books/{self.server.book_uuid}/read?mode=epub", timeout=90000)
                 page.wait_for_selector("iframe", state="attached", timeout=60000)
                 page.wait_for_timeout(5000)
-                # The other devices left it at the end, so the pages turn back
-                for _ in range(3):
+                # The other devices left it at the end, so the pages turn back,
+                # and once forward: at the start a book has no time left to show
+                for key in ("ArrowLeft", "ArrowLeft", "ArrowRight"):
                     page.wait_for_timeout(seconds * 1000)
-                    page.keyboard.press("ArrowLeft")
+                    page.keyboard.press(key)
                 page.wait_for_timeout(seconds * 1000)
                 shot = self.shots / "web-reading.png"
                 page.screenshot(path=str(shot))
