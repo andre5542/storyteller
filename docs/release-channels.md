@@ -1,31 +1,29 @@
-# Release channels (Storyteller+ app)
+# Release channels
 
-Every push to `main` that touches the app builds a signed APK
-(`.github/workflows/build-android.yml`) and publishes it as a **Nightly**: a
-GitHub _pre-release_ titled `Nightly <version>`, tagged `v<version>-b<run>`.
-Nightlies are untested builds. The release marked **Latest** is the stable one.
+Every push to `main` that changes the app builds a signed APK and publishes it
+as a Nightly, a GitHub pre-release such as `v2.13.1-b47`. Nightlies are not
+tested. The release that GitHub marks as Latest is the stable one.
 
-| Channel | What it is                            | How to get it                                                   |
-| ------- | ------------------------------------- | --------------------------------------------------------------- |
-| Nightly | Newest build of `main`, a pre-release | Obtainium: open the app's page, turn on **Include prereleases** |
-| Stable  | The release marked Latest             | Obtainium with Include prereleases off (the default)            |
+| Channel | In Obtainium                                          |
+| ------- | ----------------------------------------------------- |
+| Stable  | Leave _Include prereleases_ off, the default          |
+| Nightly | Open the app's page and turn on _Include prereleases_ |
 
-The APK is the same signed file either way, so switching Include prereleases on
-or off never needs a reinstall.
+Both channels use the same signed file, so you can change the channel without a
+new installation.
 
-## Promoting a nightly to stable
+## Make a Nightly stable
 
-After testing a nightly, go to Actions > **Promote release** > Run workflow.
-Leave `tag` empty to promote the newest pre-release, or give a tag such as
-`v1.2.3-b57`. This clears the pre-release flag, marks it Latest and renames it
-from `Nightly …` to `Storyteller …`. No rebuild: the stable APK is the exact
-file that was tested. (Editing the release on GitHub and ticking "Set as the
-latest release" does the same.)
+1. Test the Nightly on a phone.
+2. In GitHub, open `Actions > Promote release > Run workflow`. Leave `tag` empty
+   for the newest pre-release, or enter a tag such as `v2.13.1-b47`.
 
-To publish a build straight to stable instead, run **Build Android APK** with
-"stable" ticked.
+This marks the release as Latest and names it `Storyteller <version>`. It does
+not build again, so the stable file is the one that you tested. You can also
+edit the release on GitHub and select "Set as the latest release".
 
-## If a merge made no release
+To publish a new build directly as stable, run `Build Android APK` with `stable`
+selected.
 
-Pushes to `main` have sometimes not started workflows. Run **Build Android APK**
-by hand on `main`.
+If a merge made no release, run `Build Android APK` on `main` by hand. GitHub
+sometimes does not start the workflow.

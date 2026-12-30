@@ -69,6 +69,11 @@ jobs:
       - name: Android app tests
         run: yarn test:mobile
 
+      # In nested folders, which the next step leaves out.
+      - name: Schedule interval tests
+        working-directory: applications/web
+        run: yarn vitest run triggers/__tests__/cron settings-form/__tests__
+
       # Left out: audio.test.ts, metadataImport.test.ts and
       # audiobookReleaseDate.test.ts read LFS fixtures; locators.test.ts and
       # references.test.ts probe fixture audio with ffprobe, and so does
@@ -84,10 +89,18 @@ jobs:
           src/progress/__tests__/references.test.ts --exclude
           src/utils/__tests__/audioManifest.test.ts
 
+      # The step above leaves out every test in a nested folder.
+      - name: Download route tests
+        working-directory: applications/web
+        run: yarn vitest run "books/[bookId]/files"
+
       # Left out: most of align, audiobooks and epub need LFS fixtures;
       # ghost-story's emission-server tests fail on Node 24 (undici).
       - name: Library tests
         run: |
+          echo "::group::ghost-story (data folder)"
+          yarn workspace @storyteller/ghost-story vitest run test/file-system.test.ts
+          echo "::endgroup::"
           for suite in crengine-xpointer docs epubcfi fs mapping media-types nodekit opds uri-fragment; do
             echo "::group::$suite"
             yarn "test:$suite"
@@ -95,4 +108,6 @@ jobs:
           done
           echo "::group::align (without LFS fixtures)"
           yarn workspace @storyteller/align test emitWithFallback reuseServerEmissions
+          # One markup test reads an LFS fixture.
+          yarn workspace @storyteller/align test src/markup -t '^(?!.*reasonable amount of time)'
           echo "::endgroup::"

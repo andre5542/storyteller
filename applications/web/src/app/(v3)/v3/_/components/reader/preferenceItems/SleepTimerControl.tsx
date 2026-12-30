@@ -1,5 +1,4 @@
 import {
-  addMinutes,
   addSeconds,
   differenceInSeconds,
   intervalToDuration,
@@ -29,6 +28,7 @@ import {
 } from "@/store/slices/readingSessionSlice"
 
 import { type ToolProps, ToolbarIcon } from "./ToolbarIcon"
+import { sleepTimerEnd } from "./sleepTimerEnd"
 
 const PRESET_MINUTES = [5, 10, 15, 30, 45, 60, 90, 120]
 
@@ -208,7 +208,7 @@ const SleepTimerButton = ({
         }
         dispatch(
           readingSessionSlice.actions.sleepTimerSet({
-            sleepTimer: addMinutes(new Date(), minutes),
+            sleepTimer: sleepTimerEnd(minutes),
           }),
         )
       }}
