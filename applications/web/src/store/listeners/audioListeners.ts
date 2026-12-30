@@ -35,6 +35,7 @@ import {
 import {
   clearHighlight,
   getClipForLocatorMultipleAudioForOneHtml,
+  getClipForPausedPlace,
   getGuideForTrack,
 } from "./helpers"
 import { startAppListening } from "./listenerMiddleware"
@@ -54,6 +55,16 @@ startAppListening({
     let clip: AudioClip | null = null
 
     clip = (await getClipForLocatorMultipleAudioForOneHtml(locator)) ?? null
+
+    // Not while it plays: it would pull the page back to the last sentence
+    if (
+      !clip &&
+      locator.locations.fragments.length === 0 &&
+      !action.payload.resumePlayback &&
+      !readerPlayer().getState().playing
+    ) {
+      clip = (await getClipForPausedPlace(locator)) ?? null
+    }
 
     if (!clip) return
 
