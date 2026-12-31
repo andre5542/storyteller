@@ -209,7 +209,12 @@ export async function upsertProgression(
 
     if (firstDocument == undefined) return
 
-    const progression = firstDocument.progression
+    // The share of the format that the device used: a listener is done with a
+    // book although its notes stay unread.
+    const progression = (
+      (format && progressionDocuments[format]) ??
+      firstDocument
+    ).progression
 
     const statuses = await tr.selectFrom("status").selectAll().execute()
 

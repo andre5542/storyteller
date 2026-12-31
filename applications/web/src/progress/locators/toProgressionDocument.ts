@@ -3,8 +3,10 @@ import { MediaType } from "@storyteller/media-types"
 
 import { type BookWithRelations } from "@/database/books.ts"
 import { type ReadiumLocator } from "@/database/positions.ts"
-import { mapValues } from "@/objects.ts"
+import { entries } from "@/objects.ts"
+import { locatorFromReferences } from "@/progress/locators/fromReferences.ts"
 import { locatorToCharacterCount } from "@/progress/locators/toChar.ts"
+import { progressionByFormat } from "@/progress/percentages.ts"
 import { getAvailableAsset, resolveReferences } from "@/progress/references.ts"
 import { type UriReference } from "@/progress/uriReference.ts"
 import { type ProgressionDocument } from "@/schemas/v3/progress.ts"
@@ -63,11 +65,28 @@ export async function locatorToProgressionDocument(
     inputReference,
   ])
 
-  return mapValues(references, (refs) => ({
-    title: locator.title,
-    modified: new Date(timestamp).toISOString(),
-    device,
-    progression: locator.locations?.totalProgression ?? 0,
-    references: refs,
-  }))
+  const total = locator.locations?.totalProgression ?? 0
+  const text =
+    inputFormat === "audiobook" && (references.ebook ?? references.readaloud)
+      ? await locatorFromReferences(book, references).catch(() => null)
+      : null
+  const progressions = await progressionByFormat(
+    book,
+    references,
+    { format: inputFormat, progression: total },
+    text?.locations?.totalProgression,
+  )
+
+  return Object.fromEntries(
+    entries(references).map(([format, refs]) => [
+      format,
+      {
+        title: locator.title,
+        modified: new Date(timestamp).toISOString(),
+        device,
+        progression: progressions[format] ?? total,
+        references: refs,
+      },
+    ]),
+  )
 }

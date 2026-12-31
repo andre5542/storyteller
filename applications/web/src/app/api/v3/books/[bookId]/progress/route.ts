@@ -23,10 +23,12 @@ import {
 import { getStorytellerBaseUrl } from "@/deviceAuthorization.ts"
 import { env } from "@/env.ts"
 import { logger } from "@/logging.ts"
-import { mapValues } from "@/objects.ts"
+import { entries } from "@/objects.ts"
 import { locatorFromReferences } from "@/progress/locators/fromReferences.ts"
 import { locatorToProgressionDocument } from "@/progress/locators/toProgressionDocument.ts"
+import { progressionByFormat } from "@/progress/percentages.ts"
 import { resolveReferences } from "@/progress/references.ts"
+import { type UriReference } from "@/progress/uriReference.ts"
 import { uuidv4 } from "@/schemas/uuid.ts"
 import {
   type ProgressionDocument,
@@ -117,10 +119,35 @@ export const POST = withHasPermission<Params>("bookRead")(async (
 
   const { references: _, ...progression } = progressionDocument
 
-  const progressionDocuments = mapValues(references, (refs) => ({
-    ...progression,
-    references: refs,
-  }))
+  let locator: Awaited<ReturnType<typeof locatorFromReferences>> = null
+  try {
+    locator = await locatorFromReferences(book, references)
+  } catch (e) {
+    logger.debug({
+      msg: "Failed to downgrade progression document to v2 locator",
+      err: e,
+    })
+  }
+
+  const progressions = await progressionByFormat(
+    book,
+    references,
+    { format, progression: progression.progression },
+    locator?.locations?.totalProgression,
+  )
+  const progressionDocuments = Object.fromEntries(
+    entries(references).map(([key, refs]) => [
+      key,
+      {
+        ...progression,
+        progression: progressions[key] ?? progression.progression,
+        references: refs,
+      },
+    ]),
+  ) as Record<
+    "ebook" | "audiobook" | "readaloud",
+    typeof progression & { references: UriReference[] }
+  >
 
   const result = progressionDocuments[format]
 
@@ -165,16 +192,6 @@ export const POST = withHasPermission<Params>("bookRead")(async (
     )
   } catch (e) {
     logger.error({ msg: "Failed to clear stale progressions", err: e })
-  }
-
-  let locator: Awaited<ReturnType<typeof locatorFromReferences>> = null
-  try {
-    locator = await locatorFromReferences(book, references)
-  } catch (e) {
-    logger.debug({
-      msg: "Failed to downgrade progression document to v2 locator",
-      err: e,
-    })
   }
 
   try {

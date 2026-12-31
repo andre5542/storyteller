@@ -90,6 +90,9 @@ that cannot read the database. `Settings > Changelog` still lists them.
   audio, and it did not follow a tap in the contents while paused.
 - `Sync log`, under Reading stats, shows each position that the server received
   in the last 180 days, from which device, and if the server accepted it.
+- Each format has its own percentage for the same place. Before, the audiobook
+  got the percentage of the text. A book with notes at the end then seemed to
+  jump ahead when you listened to it on a watch, but the place was the same.
 - If a newer position cannot be converted for another format, the server removes
   the old position of that format. Before, it sent the old one as if it were
   current.

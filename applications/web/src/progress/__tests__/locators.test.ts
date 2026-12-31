@@ -109,6 +109,48 @@ describe("locatorToProgressionDocument", () => {
     )
   })
 
+  // The text's share stays the client's. The audio's comes from the audio: the
+  // paragraph is read out from 20 s of 30.
+  it("gives the audiobook its own progression", async () => {
+    const at = async (totalProgression: number) =>
+      await locatorToProgressionDocument(
+        books.all,
+        {
+          href: CHAPTER_2,
+          type: "application/xhtml+xml",
+          locations: { fragments: ["ch2-p1"], totalProgression },
+        },
+        TIMESTAMP,
+        DEVICE,
+      )
+
+    const result = await at(0.4)
+    expect(result?.ebook?.progression).toBe(0.4)
+    expect(result?.readaloud?.progression).toBe(0.4)
+    expect(result?.audiobook?.references[0]?.href).toMatch(/^02-the-pouch/)
+    expect(result?.audiobook?.progression).toBeCloseTo(20 / 30, 1)
+
+    const finished = await at(1)
+    expect(finished?.audiobook?.progression).toBe(1)
+  })
+
+  it("gives the text its own progression, from a place in the audio", async () => {
+    const result = await locatorToProgressionDocument(
+      books.all,
+      {
+        href: TRACK_1,
+        type: "audio/mpeg",
+        locations: { fragments: ["t=0"], totalProgression: 0.9 },
+      },
+      TIMESTAMP,
+      DEVICE,
+    )
+
+    expect(result?.audiobook?.progression).toBe(0.9)
+    expect(result?.ebook?.progression).toBeLessThan(0.5)
+    expect(result?.readaloud?.progression).toBe(result?.ebook?.progression)
+  })
+
   it("returns null for unresolvable locators", async () => {
     const result = await locatorToProgressionDocument(
       books.all,

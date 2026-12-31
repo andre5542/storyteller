@@ -121,6 +121,46 @@ describe("watch mapping", () => {
     )
   })
 
+  // The watch counts whole seconds: its third file starts at 200, the real one
+  // at 201.8. A place must be the same sentence on both sides.
+  it("keeps a place when the files don't end on a whole second", () => {
+    const readingOrder = (names: string[]) => ({
+      readingOrder: names.map((href) => ({ href, duration: 100.9 })),
+    })
+    const files = filesFromManifest(
+      readingOrder(["1.mp3", "2.mp3", "3.mp3"]),
+      96,
+    )
+    const chapters = filesFromManifest(
+      readingOrder(["00000-00001.mp3", "00001-00001.mp3", "00002-00001.mp3"]),
+      96,
+    )
+    for (const [{ tracks }, m4b, reference] of [
+      [files, null, "3.mp3#t=30"],
+      [chapters, "Book.m4b", "Book.m4b#t=231.8"],
+    ] as const) {
+      const doc = progressionFromWatch(
+        { itemId: "x", currentTime: 230 },
+        tracks,
+        device,
+        m4b,
+      )
+      assert.deepStrictEqual(doc?.references, [reference])
+      const back = watchProgressFromProgression(doc, tracks)
+      assert.ok(Math.abs((back?.currentTime ?? 0) - 230) < 0.01)
+      assert.strictEqual(back?.duration, 300)
+    }
+    // The silence that the watch leaves out counts as the end of that file
+    const gap = {
+      modified: "2026-12-17T00:00:00Z",
+      references: ["1.mp3#t=100.5"],
+    }
+    assert.strictEqual(
+      watchProgressFromProgression(gap, files.tracks)?.currentTime,
+      100,
+    )
+  })
+
   it("needs the m4b's own name to write a single m4b position", () => {
     const { tracks } = filesFromManifest(m4bManifest, 96)
     assert.strictEqual(
