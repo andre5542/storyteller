@@ -49,7 +49,7 @@ export function getRequestOrigin(
   }
 }
 
-function getLanAddress() {
+export function getLanAddress() {
   const interfaces = networkInterfaces()
 
   for (const addresses of Object.values(interfaces)) {

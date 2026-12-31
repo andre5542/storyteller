@@ -17,14 +17,20 @@ import { getTrackChapters, splitTrack } from "@/audio"
 import {
   type AppRouteHandlerFn,
   createUserToken,
+  passTrust,
+  trustRequest,
   withHasPermission,
 } from "@/auth/auth"
+import { getApiTokenUser } from "@/database/apiTokens"
 import { getBook } from "@/database/books"
+import { getDeviceAuthorizationByDeviceCode } from "@/database/deviceAuthorizations"
 import { getSetting } from "@/database/settings"
+import { getUserByUsernameOrEmail } from "@/database/users"
 import { logger } from "@/logging"
 import { getChapterIdFromFilename } from "@/utils/audioManifest"
 import { type UUID } from "@/uuid"
 
+import { downloadAccess, isDownloadToken } from "./download"
 import {
   type WatchProgressBody,
   type WatchTrack,
@@ -66,6 +72,9 @@ const ID_RE = /^[A-Za-z0-9_-]{1,64}$/
 const NUM_RE = /^[0-9]{1,9}$/
 const MANIFEST_TTL_MS = 10 * 60 * 1000
 const MANIFEST_CACHE_MAX = 50
+
+// All that a download token opens: what the watch asks for during a sync.
+const DOWNLOAD_PATHS = new Set(["transcode", "progress"])
 
 const noStore = { "Cache-Control": "no-store" }
 
@@ -109,6 +118,7 @@ async function callRoute(
     headers,
     ...(init.body !== undefined && { body: JSON.stringify(init.body) }),
   })
+  passTrust(from, request)
   const response = await handler(request, { params: Promise.resolve(params) })
   if (!response) throw new Error(`No response from ${path}`)
   return response
@@ -429,6 +439,22 @@ const authed = withHasPermission("bookRead")(async (request, context) => {
   }
 })
 
+/** Runs one of the routes above with the watch's token, of either kind. */
+async function dispatch(request: NextRequest, path: string, body?: string) {
+  const inner = withToken(request)
+  const token = request.nextUrl.searchParams.get("token")
+  if (token && isDownloadToken(token)) {
+    if (!DOWNLOAD_PATHS.has(path)) return fail(403, "downloads only")
+    const credential = await getApiTokenUser(token)
+    if (!credential) return fail(401, "unauthorized")
+    trustRequest(inner, credential)
+  }
+  const response = await authed(inner, {
+    params: Promise.resolve({ path, body }),
+  })
+  return response ?? fail(500, "internal error")
+}
+
 async function login(request: NextRequest) {
   let body: unknown
   try {
@@ -436,13 +462,22 @@ async function login(request: NextRequest) {
   } catch {
     return fail(400, "bad body")
   }
-  const b = body as { username?: unknown; password?: unknown } | null
+  const b = body as {
+    username?: unknown
+    password?: unknown
+    download?: unknown
+  } | null
   if (!b || typeof b.username !== "string" || typeof b.password !== "string") {
     return fail(400, "bad body")
   }
   try {
     const token = await createUserToken(b.username, b.password)
-    return json({ user: { token: token.access_token } })
+    const user =
+      b.download === true ? await getUserByUsernameOrEmail(b.username) : null
+    return json({
+      user: { token: token.access_token },
+      ...(user && { download: await downloadAccess(request, user.id) }),
+    })
   } catch (e) {
     if (e instanceof CredentialsSignin) return fail(401, "unauthorized")
     throw e
@@ -484,13 +519,13 @@ const DEVICE_STATUS: Record<string, string> = {
 }
 
 async function deviceToken(request: NextRequest) {
-  let deviceCode: unknown
+  let sent: { deviceCode?: unknown; download?: unknown } | null
   try {
-    deviceCode = ((await request.json()) as { deviceCode?: unknown } | null)
-      ?.deviceCode
+    sent = (await request.json()) as typeof sent
   } catch {
     return fail(400, "bad body")
   }
+  const deviceCode = sent?.deviceCode
   if (typeof deviceCode !== "string" || !deviceCode) {
     return fail(400, "bad body")
   }
@@ -506,7 +541,16 @@ async function deviceToken(request: NextRequest) {
     error?: string
   }
   if (response.ok && body.access_token) {
-    return json({ status: "approved", user: { token: body.access_token } })
+    const userId =
+      sent?.download === true
+        ? (await getDeviceAuthorizationByDeviceCode(deviceCode))
+            ?.approvedByUserId
+        : null
+    return json({
+      status: "approved",
+      user: { token: body.access_token },
+      ...(userId && { download: await downloadAccess(request, userId) }),
+    })
   }
   const status = body.error && DEVICE_STATUS[body.error]
   if (status) return json({ status })
@@ -527,10 +571,7 @@ export async function watchGET(request: NextRequest, context: Ctx) {
       headers: { ...noStore, "Content-Type": "text/plain" },
     })
   }
-  const response = await authed(withToken(request), {
-    params: Promise.resolve({ path }),
-  })
-  return response ?? fail(500, "internal error")
+  return dispatch(request, path)
 }
 
 export async function watchPOST(request: NextRequest, context: Ctx) {
@@ -538,9 +579,5 @@ export async function watchPOST(request: NextRequest, context: Ctx) {
   if (path === "login") return login(request)
   if (path === "device/start") return deviceStart(request)
   if (path === "device/token") return deviceToken(request)
-  const body = await request.text()
-  const response = await authed(withToken(request), {
-    params: Promise.resolve({ path, body }),
-  })
-  return response ?? fail(500, "internal error")
+  return dispatch(request, path, await request.text())
 }

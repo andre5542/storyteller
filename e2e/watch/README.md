@@ -14,7 +14,8 @@ andre5542/WatchShelf), in the same order and shape:
 4. **Position:** the watch saves 42 s, and Storyteller's own progress API shows
    it. A newer position wins over an older one flushed late, and the watch reads
    the newer one back.
-5. **Refusals:** a wrong token, and a speed that isn't offered.
+5. **Download token:** it fetches audio and the position, and nothing else.
+6. **Refusals:** a wrong token, and a speed that isn't offered.
 
 The report is `report.md` in the output folder (and the CI run's summary), next
 to the server's log and the downloaded chunks.

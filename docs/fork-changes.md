@@ -176,6 +176,18 @@ You can change these environment variables:
 | `WATCH_AUDIO_CHANNELS`        | 1       |
 | `WATCH_TRANSCODE_CONCURRENCY` | 2       |
 | `WATCH_TRANSCODE_TIMEOUT_MS`  | 90000   |
+| `WATCH_HOME_URL`              | not set |
+
+`WATCH_HOME_URL` is for a watch that signs in through the relay on a phone (a
+test). The watch downloads over its own Wi-Fi, so it needs the address of the
+server on your home network. The server sends that address when the watch signs
+in, but in Docker it cannot find it. Set it there, for example to
+`http://192.168.1.20:8001`. Use the IP address, not a `.local` name, because a
+real watch did not reach a `.local` name.
+
+The watch also gets a token for these downloads, because others on your Wi-Fi
+can read plain `http://`. The token only gets audio and syncs your place. You
+can revoke it in your list of API tokens.
 
 ## Build and test
 
