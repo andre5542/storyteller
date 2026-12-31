@@ -16,11 +16,16 @@ andre5542/WatchShelf), in the same order and shape:
    the newer one back.
 5. **Refusals:** a wrong token, and a speed that isn't offered.
 
-The report is `report.md` in the output folder (and the CI run's summary), next
-to the server's log and the downloaded chunks.
+`place.py` follows one place from the phone app to the watch and back, in a book
+with a readaloud, an audiobook, and notes that nobody reads out: with six MP3
+files, and with one M4B. Its report is `place/report.md`.
+
+The report of `run.py` is `report.md` in the output folder (and the CI run's
+summary), next to the server's log and the downloaded chunks.
 
 ```sh
 python3 e2e/watch/run.py --image storyteller-e2e:local --out e2e-out
+python3 e2e/watch/place.py --image storyteller-e2e:local --out e2e-out/place
 ```
 
 Needs Docker, ffmpeg and `pip install argon2-cffi`. CI:
