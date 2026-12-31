@@ -12,10 +12,15 @@ It is there because a chapter is shown before the reader's font size and margins
 reach it. Readium turned to the page at once and kept the page number when the
 layout changed, so the reader was left on the page before.
 
+Then it opens a read-aloud version of the book, with silent audio, at a place
+saved by how far, and picks a chapter in the contents. The audio has to wait at
+that paragraph and at the start of that chapter. It used to wait at the start of
+the saved place's chapter, and stay there.
+
 ```
 python3 e2e/web-reader-page/run.py --image storyteller-e2e:local --out e2e-out
 ```
 
 It uses the book, the browser driver and the server of `../position-relay` and
-`../annotation-sync`, and needs Docker, Chrome and
+`../annotation-sync`, and needs Docker, Chrome, ffmpeg and
 `pip install argon2-cffi pyyaml pillow playwright`.

@@ -22,6 +22,7 @@ TITLE = "Lantern Relay E2E"
 AUTHOR = "Sync Fixture"
 CHAPTER_TITLES = ["Low Tide", "Paper Boats", "The Glass Ferry", "Salt Market", "Night Signals", "Far Shore"]
 PARAGRAPHS = 30  # in each chapter
+SECONDS = 2  # for each paragraph, in a readaloud
 MARK = re.compile(r"\bK([1-6])([0-3]\d)\b")
 
 WHO = ["the ferry pilot", "a lamp keeper", "the net mender", "an old surveyor", "the baker's sister",
@@ -117,19 +118,47 @@ def listening_locator(name: str) -> dict:
                           "totalProgression": (before + char) / whole}}
 
 
-def make_book(path: Path) -> Path:
+def overlay(chapter: int) -> str:
+    """What is read out when: SECONDS for each paragraph."""
+    pars = "\n      ".join(
+        f'<par id="p{p}"><text src="../ch{chapter}.xhtml#{mark(chapter, p)}"/>'
+        f'<audio src="../Audio/ch{chapter}.mp3" clipBegin="{(p - 1) * SECONDS}s" clipEnd="{p * SECONDS}s"/></par>'
+        for p in range(1, PARAGRAPHS + 1))
+    return f"""<?xml version="1.0" encoding="UTF-8"?>
+<smil xmlns="http://www.w3.org/ns/SMIL" xmlns:epub="http://www.idpf.org/2007/ops" version="3.0">
+  <body>
+    <seq id="ch{chapter}_overlay" epub:textref="../ch{chapter}.xhtml" epub:type="chapter">
+      {pars}
+    </seq>
+  </body>
+</smil>
+"""
+
+
+def make_book(path: Path, audio: Path | None = None) -> Path:
+    """With `audio`, an MP3 as long as a chapter, a readaloud."""
     chapters = range(1, len(CHAPTER_TITLES) + 1)
-    items = "\n    ".join(f'<item id="ch{i}" href="ch{i}.xhtml" media-type="application/xhtml+xml"/>' for i in chapters)
+    items = "\n    ".join(
+        f'<item id="ch{i}" href="ch{i}.xhtml" media-type="application/xhtml+xml"'
+        + (f' media-overlay="ch{i}_overlay"' if audio else "") + "/>" for i in chapters)
+    durations = ""
+    if audio:
+        items += "".join(f"""
+    <item id="ch{i}_overlay" href="MediaOverlays/ch{i}.smil" media-type="application/smil+xml"/>
+    <item id="ch{i}_audio" href="Audio/ch{i}.mp3" media-type="audio/mpeg"/>""" for i in chapters)
+        length = PARAGRAPHS * SECONDS
+        durations = f'\n    <meta property="media:duration">{length * len(chapters)}s</meta>' + "".join(
+            f'\n    <meta property="media:duration" refines="#ch{i}_overlay">{length}s</meta>' for i in chapters)
     spine = "\n    ".join(f'<itemref idref="ch{i}"/>' for i in chapters)
     toc = "".join(f'<li><a href="ch{i}.xhtml">{CHAPTER_TITLES[i - 1]}</a></li>' for i in chapters)
     opf = f"""<?xml version="1.0" encoding="UTF-8"?>
 <package xmlns="http://www.idpf.org/2007/opf" version="3.0" unique-identifier="bookid">
   <metadata xmlns:dc="http://purl.org/dc/elements/1.1/">
-    <dc:identifier id="bookid">urn:uuid:5b0c5e57-e2e0-4c0d-9a51-7e2e0a7a0002</dc:identifier>
-    <dc:title>{TITLE}</dc:title>
+    <dc:identifier id="bookid">urn:uuid:5b0c5e57-e2e0-4c0d-9a51-7e2e0a7a000{3 if audio else 2}</dc:identifier>
+    <dc:title>{TITLE}{" Aloud" if audio else ""}</dc:title>
     <dc:creator>{AUTHOR}</dc:creator>
     <dc:language>en</dc:language>
-    <meta property="dcterms:modified">2026-12-22T00:00:00Z</meta>
+    <meta property="dcterms:modified">2026-12-22T00:00:00Z</meta>{durations}
   </metadata>
   <manifest>
     <item id="nav" href="nav.xhtml" media-type="application/xhtml+xml" properties="nav"/>
@@ -157,4 +186,7 @@ def make_book(path: Path) -> Path:
         z.writestr("OEBPS/nav.xhtml", nav, compress_type=zipfile.ZIP_DEFLATED)
         for i in chapters:
             z.writestr(f"OEBPS/ch{i}.xhtml", chapter_document(i), compress_type=zipfile.ZIP_DEFLATED)
+            if audio:
+                z.writestr(f"OEBPS/MediaOverlays/ch{i}.smil", overlay(i), compress_type=zipfile.ZIP_DEFLATED)
+                z.write(audio, f"OEBPS/Audio/ch{i}.mp3")
     return path

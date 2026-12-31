@@ -12,7 +12,6 @@ import type { BookWithRelations } from "@/database/books"
 import {
   type TocItem,
   getApiUrlFromResourceHref,
-  getClip,
   getLocatorWithClosestPositionAsync,
   getTocItemsWithLocator,
   translateLocator,
@@ -47,7 +46,11 @@ import { getCoverUrl } from "@/store/urls"
 import { createCacheBustingFetch } from "@/utils/cacheBustingFetch"
 import type { UUID } from "@/uuid"
 
-import { findNearestGuide, resolveHrefLocator } from "./helpers"
+import {
+  findNearestGuide,
+  getClipForPlace,
+  resolveHrefLocator,
+} from "./helpers"
 import { startAppListening } from "./listenerMiddleware"
 
 async function registerMaps(
@@ -638,7 +641,13 @@ startAppListening({
 
           const clip =
             nearest?.link.href === link.href
-              ? getClip(guide, correctLocator)
+              ? await getClipForPlace(
+                  publication,
+                  guide,
+                  correctLocator,
+                  // correctLocator can be moved on to the next known position
+                  translatedLocator?.locations.progression,
+                )
               : (guide.guided
                   ?.flatMap((item) => item.children ?? [])
                   .find((child) => child.clip?.audioResource)?.clip ?? null)

@@ -81,6 +81,9 @@ because those versions cannot read a database from Storyteller 3.
 - The web reader asks which place to keep if another device saved a newer one
   while the book was open. It also opens on the right page. Before, it could
   open one page early.
+- In a read-aloud book, the web reader starts the audio at the page that you
+  see. Before, it started at the top of the chapter if you had read without
+  audio, and it did not follow a tap in the contents while paused.
 - `Sync log`, under Reading stats, shows each position that the server received
   in the last 180 days, from which device, and if the server accepted it.
 - If a newer position cannot be converted for another format, the server removes
