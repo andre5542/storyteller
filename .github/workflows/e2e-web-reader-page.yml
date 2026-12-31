@@ -84,3 +84,8 @@ jobs:
             !e2e-out/server-data/
             !e2e-out/notice/server-data/
           retention-days: 14
+
+      - name: Open the web interface in French
+        run:
+          python3 e2e/web-reader-page/french.py --image storyteller-e2e:local
+          --out e2e-out-french
