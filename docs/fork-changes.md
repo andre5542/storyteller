@@ -71,6 +71,10 @@ adds its own tables to the database. Upstream's Storyteller 3 image ignores
 them, so you can switch between the two images. Do not switch to 2.14 or older,
 because those versions cannot read a database from Storyteller 3.
 
+The server does not announce the releases of the original Storyteller. Before,
+it showed "A new version (v2.14.28) is available", which is one of the versions
+that cannot read the database. `Settings > Changelog` still lists them.
+
 ### Sync
 
 - Highlights, notes, and bookmarks sync between the app, the web reader,

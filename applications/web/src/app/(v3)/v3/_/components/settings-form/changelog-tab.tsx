@@ -45,9 +45,10 @@ function ChangelogEntryCard({
   currentVersion,
 }: {
   entry: ChangelogEntry
-  currentVersion: string
+  /** Null on the fork, which is none of these releases */
+  currentVersion: string | null
 }) {
-  const v = compareVersions(entry.version, currentVersion)
+  const v = currentVersion && compareVersions(entry.version, currentVersion)
 
   const descriptionWithoutHeader = useSanitizedHtml(
     formatChangelogDescription(entry.description),
@@ -91,7 +92,13 @@ function ChangelogEntryCard({
   )
 }
 
-export function ChangelogTab({ currentVersion }: { currentVersion: string }) {
+export function ChangelogTab({
+  currentVersion,
+  forkCommit,
+}: {
+  currentVersion: string
+  forkCommit: string | null
+}) {
   const { fetchNextPage, data, isFetching, hasNextPage } =
     api.endpoints.getInfiniteChangelog.useInfiniteQuery("web")
 
@@ -120,10 +127,12 @@ export function ChangelogTab({ currentVersion }: { currentVersion: string }) {
     <div className="relative flex flex-col gap-4">
       <div className="bg-background sticky -top-2 z-10 flex flex-col gap-2 py-2 md:flex-row md:items-center md:justify-between">
         <p>
-          {t("currentlyOn", {
-            version: currentVersion,
-            latest: latestVersionData?.version ?? "unknown",
-          })}
+          {forkCommit === null
+            ? t("currentlyOn", {
+                version: currentVersion,
+                latest: latestVersionData?.version ?? "unknown",
+              })
+            : t("currentlyOnFork", { commit: forkCommit })}
         </p>
         <Button
           variant="outline"
@@ -141,7 +150,7 @@ export function ChangelogTab({ currentVersion }: { currentVersion: string }) {
         <ChangelogEntryCard
           key={entry.tagName}
           entry={entry}
-          currentVersion={currentVersion}
+          currentVersion={forkCommit === null ? currentVersion : null}
         />
       ))}
 

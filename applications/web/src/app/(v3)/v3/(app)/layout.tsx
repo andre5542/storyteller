@@ -23,7 +23,7 @@ import { ensureSidebarDefaults, getSidebarGroups } from "@/database/sidebar"
 import { resolveUserPreferences } from "@/database/userPreferencesTypes"
 import { getUserSettings } from "@/database/userSettings"
 import { DATA_DIR } from "@/directories"
-import { getCurrentVersion } from "@/versions"
+import { getBuildInfo } from "@/versions"
 
 export default async function AppLayout({
   children,
@@ -33,7 +33,7 @@ export default async function AppLayout({
   const user = await assertAuthenticatedUser()
 
   const cookieStore = await cookies()
-  const currentVersion = getCurrentVersion()
+  const { version, commit } = getBuildInfo()
   const defaultOpen = cookieStore.get("sidebar_state")?.value === "true"
   await ensureSidebarDefaults(user.id)
 
@@ -78,7 +78,8 @@ export default async function AppLayout({
             variant="inset"
             user={user}
             className="absolute z-40"
-            currentVersion={currentVersion}
+            currentVersion={version}
+            forkCommit={commit}
             initialSidebarGroups={sidebarGroups}
           />
           <EscapeCascadeProvider>

@@ -15,7 +15,7 @@ import {
   splitSettingsImportRules,
 } from "@/database/importRules"
 import { getConfigLockedKeys, getSettings } from "@/database/settings"
-import { getCurrentVersion } from "@/versions"
+import { getBuildInfo } from "@/versions"
 
 export const metadata: Metadata = { title: null }
 
@@ -86,7 +86,7 @@ export default withPageAuth<{ params: Promise<Record<string, unknown>> }>([
   }
   const sectionKeywords = generateSectionKeywords(settingsMessages.tabs)
 
-  const currentVersion = getCurrentVersion()
+  const { version, commit } = getBuildInfo()
   const { importRules, autoIgnoreRules } = splitSettingsImportRules(rules)
 
   return (
@@ -95,7 +95,8 @@ export default withPageAuth<{ params: Promise<Record<string, unknown>> }>([
       sectionKeywords={sectionKeywords}
       configLockedKeys={Array.from(configLockedKeys)}
       capabilities={capabilities}
-      currentVersion={currentVersion}
+      currentVersion={version}
+      forkCommit={commit}
       initialUsers={users}
       initialInvites={invites}
     />
