@@ -27,6 +27,9 @@ _The home screen in an Android emulator, with test books._
   pause, and when you leave the app. This also works with the screen off and in
   Android Auto.
 - Before playback starts, the app gets newer progress from an e-reader.
+- The app sends the place of a book when it changes. It asks the server about
+  the other downloaded books every 3 minutes, not every 3 seconds as before. The
+  open book is still checked every few seconds.
 - The app gets the library in pages of 100 books, and gets a cover only when you
   scroll to it.
 
@@ -89,7 +92,8 @@ that cannot read the database. `Settings > Changelog` still lists them.
   see. Before, it started at the top of the chapter if you had read without
   audio, and it did not follow a tap in the contents while paused.
 - `Sync log`, under Reading stats, shows each position that the server received
-  in the last 180 days, from which device, and if the server accepted it.
+  in the last 180 days, from which device, and if the server accepted it. A
+  place that is sent again without a change is not in the log.
 - Each format has its own percentage for the same place. Before, the audiobook
   got the percentage of the text. A book with notes at the end then seemed to
   jump ahead when you listened to it on a watch, but the place was the same.
@@ -122,6 +126,10 @@ that cannot read the database. `Settings > Changelog` still lists them.
   that fails.
 - OPDS links ask for JPEG covers, for readers that cannot show WebP, such as
   CrossInk on the X3 and X4. The apps and browsers still get WebP.
+- A date of January 1, 101 is what Calibre writes when a book has no date. The
+  server now imports it as no date.
+- Audiobook titles are imported without `(Unabridged)` at the end. If the title
+  in the file is a web address, the server uses the file name.
 - EPUB 2 books that already have an item with the id `nav` are imported. Before,
   the server skipped them.
 

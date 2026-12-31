@@ -28,7 +28,10 @@ import {
   serverPositionDirection,
   serverPositionPrompt,
 } from "@/store/positionSyncDecision"
-import { getIsPlaying } from "@/store/selectors/bookshelfSelectors"
+import {
+  getCurrentlyPlayingBookUuid,
+  getIsPlaying,
+} from "@/store/selectors/bookshelfSelectors"
 import { serverApi } from "@/store/serverApi"
 import { bookshelfSlice } from "@/store/slices/bookshelfSlice"
 import {
@@ -96,6 +99,37 @@ export function readerOpened(dispatch: AppDispatch, bookUuid: UUID) {
 // another listener a moment later, so a check right after adopting can't
 // rely on the local position having caught up yet.
 const adoptedServerTimestamps = new Map<UUID, number>()
+
+// When the server last answered about a place, by book. The loop below runs
+// every few seconds, and sending the same place of every downloaded book each
+// time only costs battery and data.
+const RECHECK_AFTER_MS = 3 * 60_000
+const lastChecks = new Map<UUID, { timestamp: number; at: number }>()
+
+/** Ask the server about every book again at the next sync. */
+export function forgetPositionChecks() {
+  lastChecks.clear()
+}
+
+/**
+ * True if this place was checked a moment ago. Never for the open or loaded
+ * book: sending its place is also how the phone hears that another device
+ * moved on.
+ */
+function wasJustChecked(
+  dispatch: AppDispatch,
+  bookUuid: UUID,
+  timestamp: number,
+) {
+  const last = lastChecks.get(bookUuid)
+  if (last?.timestamp !== timestamp) return false
+  if (Date.now() - last.at >= RECHECK_AFTER_MS) return false
+  if (isReaderOpen(bookUuid)) return false
+  const playing = dispatch((_, getState) =>
+    getCurrentlyPlayingBookUuid(getState()),
+  )
+  return playing !== bookUuid
+}
 
 function reportSyncState(
   dispatch: AppDispatch,
@@ -364,6 +398,7 @@ export async function syncBookNow(dispatch: AppDispatch, bookUuid: UUID) {
 
   declinedServerPositions.delete(bookUuid)
   adoptedServerTimestamps.delete(bookUuid)
+  lastChecks.delete(bookUuid)
   await requestPositionSync(dispatch)
   if (openPrompts.has(bookUuid)) return
 
@@ -489,6 +524,8 @@ export async function syncPositions(dispatch: AppDispatch) {
       continue
     }
 
+    if (wasJustChecked(dispatch, bookUuid, timestamp)) continue
+
     // Seeded quietly with the first position seen, even if that write fails
     // (e.g. offline), so a later reset is still compared with it.
     if (!lastWrittenLocators.has(bookUuid)) {
@@ -506,6 +543,7 @@ export async function syncPositions(dispatch: AppDispatch) {
         ),
       ).unwrap()
 
+      lastChecks.set(bookUuid, { timestamp, at: Date.now() })
       reportSyncState(dispatch, bookUuid, "synced", locator)
       const previous = lastWrittenLocators.get(bookUuid)
       lastWrittenLocators.set(bookUuid, locator)
@@ -553,6 +591,7 @@ export async function syncPositions(dispatch: AppDispatch) {
             logger.debug(serverLocator)
             reportSyncState(dispatch, bookUuid, "synced", locator)
           }
+          lastChecks.set(bookUuid, { timestamp, at: Date.now() })
         } catch (getError) {
           logger.debug(`Failed to get new position`)
           logger.debug(getError)
@@ -660,6 +699,8 @@ startAppListening({
     // catch up as soon as it comes back, rather than waiting for the loop.
     AppState.addEventListener("change", (appState) => {
       if (appState === "background" || appState === "active") {
+        // Back in the app: show what the other devices did meanwhile
+        if (appState === "active") forgetPositionChecks()
         void requestPositionSync(listenerApi.dispatch)
       }
     })
@@ -700,6 +741,7 @@ startAppListening({
     // Starting playback is a fresh look: offer server positions turned
     // down earlier again
     declinedServerPositions.clear()
+    forgetPositionChecks()
     await requestPositionSync(listenerApi.dispatch)
   },
 })

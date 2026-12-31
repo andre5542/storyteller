@@ -163,7 +163,7 @@ export const POST = withHasPermission<Params>("bookRead")(async (
       return Response.json({ message: e.message }, { status: 409 })
     }
     if (e instanceof ProgressionNoopError) {
-      await logPositionUpdate({ ...logEntry, outcome: "unchanged" })
+      // A repeat of the stored place: nothing to log
       return Response.json(result, { status: 200 })
     }
 

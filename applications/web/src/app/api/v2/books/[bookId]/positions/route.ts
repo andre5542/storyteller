@@ -135,13 +135,12 @@ export const POST = withHasPermission<Params>("bookRead")(async (
     throw e
   }
 
-  await logPositionUpdate({
-    ...logEntry,
-    outcome:
-      from?.modified != null && from.modified === clientModified
-        ? "unchanged"
-        : "accepted",
-  })
+  // The app sends the place of every downloaded book again and again. Those
+  // repeats changed nothing, and were 9 out of 10 lines of the log.
+  const repeated = from?.modified != null && from.modified === clientModified
+  if (!repeated) {
+    await logPositionUpdate({ ...logEntry, outcome: "accepted" })
+  }
 
   const fallbackOrigin = request.headers.get("Origin") ?? request.nextUrl.origin
   const baseUrl = await getStorytellerBaseUrl(fallbackOrigin)

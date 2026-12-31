@@ -18,6 +18,7 @@ export type PositionUpdateApi = "v2" | "v3"
 export type PositionUpdateFormat = "ebook" | "audiobook" | "readaloud"
 export type PositionUpdateOutcome =
   | "accepted"
+  // Only from older versions: a place sent again is no longer logged
   | "unchanged"
   | "rejected"
   | "error"

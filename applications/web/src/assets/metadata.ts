@@ -8,6 +8,7 @@ import {
 import { type Epub, type EpubReader } from "@storyteller/epub"
 import { MediaType } from "@storyteller/media-types"
 
+import { cleanAudiobookTitle } from "@/assets/audiobookTitle"
 import { getAudiobookTracks } from "@/assets/audiobooks.ts"
 import {
   type Book,
@@ -398,7 +399,7 @@ export async function getMetadataFromEpub(epub: EpubReader): Promise<{
 export async function getMetadataFromAudiobook(audiobook: Audiobook) {
   let update: BookUpdate | null = null
 
-  const title = await audiobook.getTitle()
+  const title = cleanAudiobookTitle(await audiobook.getTitle())
   if (title) {
     update ??= {}
     update.title = title

@@ -9,7 +9,10 @@ import { generateTracks } from "@/store/tracks"
 import { type UUID } from "@/uuid"
 
 import { localApi } from "./localApi"
-import { requestPositionSync } from "./listeners/positionSyncListener"
+import {
+  forgetPositionChecks,
+  requestPositionSync,
+} from "./listeners/positionSyncListener"
 import { getPlaybackRate } from "./selectors/bookshelfSelectors"
 
 /**
@@ -103,5 +106,6 @@ export async function attachToAndroidAutoSession(
   // the server now, before the first progress save about a minute in: a
   // newer server position moves playback there (with the default Silently
   // setting), and the phone's older one can't overwrite it.
+  forgetPositionChecks()
   await requestPositionSync(store.dispatch)
 }
