@@ -2623,8 +2623,16 @@ declare const messages: {
     "insideAssetDirWarning": "Le chemin sélectionné se trouve dans le dossier de ressources de ce livre. Le remplacement supprimerait la source avant de la lire. Choisissez un chemin en dehors de la bibliothèque.",
     "errorPickFile": "Choisissez un fichier ou un dossier",
     "errorGeneric": "Échec. Consultez les journaux du serveur.",
-    "importBooksTitle": "Importer des livres depuis le serveur",
-    "importBooksDescription": "Choisissez sur le serveur des fichiers EPUB ou audio à importer comme nouveaux livres."
+    "importBooksTitle": "Importer un livre depuis le serveur",
+    "importBooksDescription": "Choisissez un ebook, ses fichiers audio, ou les deux. Ensemble, ils forment un seul livre.",
+    "importFailures": "Le livre a été ajouté, mais certains fichiers posent problème",
+    "epub2Title": "Convertir en EPUB 3 ?",
+    "epub2Description": "{names} {count, plural, one {est} other {sont}} dans l’ancien format EPUB 2. Storyteller ne lit que l’EPUB 3. Que faire de votre fichier ?",
+    "epub2Strategy": {
+      "backup-and-convert": "Le convertir, et garder l’original sous un autre nom",
+      "convert-alongside": "Le laisser tel quel, et enregistrer l’ebook converti à côté",
+      "replace": "Le convertir sans garder l’original"
+    }
   },
   "AlignmentReport": {
     "title": "Rapport d’alignement (expérimental)",
