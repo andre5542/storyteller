@@ -293,6 +293,10 @@ jobs:
           api-level: 34
           arch: x86_64
           target: google_apis
+          # With the default (2560 MB), adb once could not start a process:
+          # out of memory. Another time the app was gone right after it opened,
+          # with no crash in the log.
+          ram-size: 4096M
           disable-animations: true
           script: bash e2e/annotation-sync/ci-run.sh
 

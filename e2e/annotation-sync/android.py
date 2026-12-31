@@ -175,6 +175,10 @@ class Android:
                    if l.strip() and not l.startswith("---------")]
         if crashes:
             print("\n".join("   crash: " + l[:300] for l in crashes[-40:]), flush=True)
+        # Or Android stopped it, for example because memory ran out.
+        stopped = [l for l in self.adb("logcat", "-d", "-b", "events", check=False).splitlines()
+                   if self.package in l and re.search(r"am_(proc_start|proc_died|kill|crash|anr)", l)]
+        print("\n".join("   android: " + l[:300] for l in stopped[-10:]), flush=True)
 
     def flow(self, name: str, commands: list) -> None:
         """Run one Maestro flow; on failure keep a screenshot, the screen's
