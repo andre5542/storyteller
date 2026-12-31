@@ -49,6 +49,12 @@ def main() -> int:
             context.add_cookies([{"name": "st_token", "value": server.token, "url": server.base}])
             tab = context.new_page()
             tab.goto(f"{server.base}/v3", wait_until="networkidle", timeout=90000)
+            tab.wait_for_timeout(3000)
+            # A new user first gets the original's announcements, over the page.
+            while (understood := tab.get_by_role("button", name="Got it")).count():
+                understood.first.click()
+                tab.wait_for_timeout(1500)
+            tab.reload(wait_until="networkidle", timeout=90000)
             tab.wait_for_timeout(8000)
             tab.screenshot(path=str(out / "notice-home.png"))
             log_picture(out / "notice-home.png", 1000, 80)
