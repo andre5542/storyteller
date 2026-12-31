@@ -26,6 +26,36 @@ _Highlight sync\*, with a test book._
 
 _Reading stats\* from all your devices, with made-up data._
 
+## What is different
+
+### App changes
+
+- Sync works as in KOReader. You choose what happens when the server is ahead or
+  behind, `Take me back` undoes a jump, and a history lets you go to an earlier
+  place.
+- Highlights, notes, and bookmarks sync, and so do your reading statistics.\*
+- The library has sorts, filters, and a compact list, for large collections.
+- Android Auto shows chapter names and covers, and has a speed button.
+- A book can have more than one audiobook, and you choose the one that the phone
+  plays.\*
+- You can add books from Project Gutenberg to your server.\*
+- You can upload a book from the phone to the server.
+
+### Server changes
+
+- It syncs highlights, notes, bookmarks, and reading time between the app, the
+  web reader, the Kindle, and CrossInk.
+- It has pages for reading statistics and highlights, and a log of each position
+  that a device sends.
+- E-readers that cannot read WebP get JPEG covers.
+- It has an API for [WatchShelf](https://github.com/andre5542/WatchShelf), a
+  Garmin watch app. On a real watch, books download over home Wi-Fi and play,
+  but nobody has played a whole book yet.
+- It fixes problems with uploads, covers, positions, and older EPUBs.
+
+[Changes in detail](../docs/fork-changes.md) lists everything, and explains how
+to build and test the code.
+
 ## Install
 
 Add `https://github.com/andre5542/storyteller` to
@@ -93,34 +123,6 @@ flowchart LR
 
 To connect a Kindle or an Xteink, see
 [Devices](https://github.com/andre5542/ereader-setup/blob/main/docs/devices.md).
-
-## What is different in the app
-
-- Sync works as in KOReader. You choose what happens when the server is ahead or
-  behind, `Take me back` undoes a jump, and a history lets you go to an earlier
-  place.
-- Highlights, notes, and bookmarks sync, and so do your reading statistics.\*
-- The library has sorts, filters, and a compact list, for large collections.
-- Android Auto shows chapter names and covers, and has a speed button.
-- A book can have more than one audiobook, and you choose the one that the phone
-  plays.\*
-- You can add books from Project Gutenberg to your server.\*
-- You can upload a book from the phone to the server.
-
-## Server changes
-
-- It syncs highlights, notes, bookmarks, and reading time between the app, the
-  web reader, the Kindle, and CrossInk.
-- It has pages for reading statistics and highlights, and a log of each position
-  that a device sends.
-- E-readers that cannot read WebP get JPEG covers.
-- It has an API for [WatchShelf](https://github.com/andre5542/WatchShelf), a
-  Garmin watch app. On a real watch, downloads still fail, so you cannot listen
-  there yet.
-- It fixes problems with uploads, covers, positions, and older EPUBs.
-
-[Changes in detail](../docs/fork-changes.md) lists everything, and explains how
-to build and test the code.
 
 ---
 

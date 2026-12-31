@@ -173,8 +173,8 @@ _Reading stats, with made-up data._
 
 ### Garmin watch
 
-This does not work completely yet. On a real Forerunner 255S Music, the sign-in
-and the book list work, but downloads fail.
+This is still a test. On a real Forerunner 255S Music, books download over home
+Wi-Fi and play, but nobody has played a whole book yet.
 
 `/api/watch` is the API for
 [WatchShelf](https://github.com/andre5542/WatchShelf), so the watch needs no
