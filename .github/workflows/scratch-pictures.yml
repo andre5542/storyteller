@@ -1,0 +1,40 @@
+name: Scratch pictures
+on:
+  push:
+    branches: [claude/scratch-pictures]
+permissions:
+  contents: read
+jobs:
+  pictures:
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    strategy:
+      matrix:
+        include:
+          - { name: before, ref: main }
+          - { name: after, ref: claude/upstream-storyteller-3 }
+    steps:
+      - uses: actions/checkout@v6
+        with: { lfs: false, path: s, ref: "${{ matrix.ref }}" }
+      - uses: actions/checkout@v6
+        with: { lfs: false, path: t }
+      - run: cd s && git lfs install --local && git lfs pull --include="libraries/align/prebuilds/linux-x64/**"
+      - uses: docker/setup-buildx-action@v3
+      - uses: docker/build-push-action@v6
+        with:
+          context: s
+          file: s/Dockerfile
+          platforms: linux/amd64
+          build-args: |
+            BASE_TAG=main
+            CI_COMMIT_TAG=fork-scratch
+          load: true
+          push: false
+          tags: storyteller-e2e:local
+          provenance: false
+      - run: docker image inspect storyteller-e2e:local --format '{{.Size}}'
+      - uses: actions/setup-python@v6
+        with: { python-version: "3.12" }
+      - run: python3 -m pip install argon2-cffi pyyaml pillow playwright
+      - run: sudo apt-get update && sudo apt-get install -y ffmpeg
+      - run: python3 t/e2e/scratch/report.py --image storyteller-e2e:local --out e2e-out --name ${{ matrix.name }}
