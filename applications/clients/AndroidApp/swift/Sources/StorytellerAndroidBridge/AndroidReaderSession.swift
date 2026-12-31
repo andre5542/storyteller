@@ -692,6 +692,8 @@ final class AndroidReaderSession {
                 highlights = await session.toggleCurrentPageBookmark()
             case "toggleFreeBrowse":
                 await session.toggleFreeBrowse()
+            case "disableFreeBrowse":
+                await session.disableFreeBrowse(complicationRemoved: true)
             case "returnToPlayhead":
                 await session.returnToPlayhead()
             case "togglePlayPause":
@@ -2082,7 +2084,7 @@ private enum SlotLayout {
             case .miniExtraRow: return 4
             case .dockLeading: return 2
             case .dockTrailing: return 2
-            case .dockCenter: return 3
+            case .dockCenter: return 4
             case .menuBar: return nil
             case .fullPlayerStats: return 6
             case .fullPlayerControls: return 6

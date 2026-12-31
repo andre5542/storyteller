@@ -19,6 +19,8 @@ const { fake, alert } = vi.hoisted(() => {
     server: null as Pos | null,
     serverDown: false as false | "network" | "500",
     linked: true,
+    playingBook: null as string | null,
+    sent: 0,
     actions: [] as { type: string; payload?: unknown }[],
     positionSyncPreference: { forward: "prompt", backward: "prompt" } as {
       forward: string
@@ -100,6 +102,10 @@ vi.mock("@/database/positions", () => ({
 }))
 vi.mock("@/store/selectors/bookshelfSelectors", () => ({
   getIsPlaying: () => false,
+  getCurrentlyPlayingBookUuid: () => fake.playingBook,
+}))
+vi.mock("@/store/placeFormat", () => ({
+  getPlaceFormat: async () => "readaloud",
 }))
 vi.mock("@/store/slices/bookshelfSlice", () => ({
   bookshelfSlice: { actions: { isPlayingChanged: { type: "isPlaying" } } },
@@ -177,6 +183,7 @@ vi.mock("@/store/serverApi", () => {
             }) =>
             () => ({
               unwrap: async () => {
+                fake.sent++
                 if (fake.serverDown) throw failure()
                 if (fake.server && fake.server.timestamp >= arg.timestamp) {
                   throw { status: 409, data: null }
@@ -195,6 +202,7 @@ vi.mock("@/store/serverApi", () => {
 })
 
 import {
+  forgetPositionChecks,
   readerOpened,
   requestPositionSync,
   syncBookNow,
@@ -224,6 +232,8 @@ beforeEach(() => {
   fake.server = null
   fake.serverDown = false
   fake.linked = true
+  fake.playingBook = null
+  fake.sent = 0
   fake.actions = []
   fake.positionSyncPreference = { forward: "prompt", backward: "prompt" }
   fake.appState = "active"
@@ -233,6 +243,69 @@ beforeEach(() => {
   fake.cleanedStatuses = []
   fake.databaseFailures = 0
   alert.mockReset()
+  forgetPositionChecks()
+})
+
+/** Sends one place, then syncs again after `later` milliseconds. */
+async function sentAgainAfter(later: number, meanwhile: () => void = () => {}) {
+  const sent = () => fake.sent
+  vi.useFakeTimers({ toFake: ["Date"] })
+  try {
+    fake.local = { locator: at(0.3), timestamp: 1000 }
+    await requestPositionSync(dispatch as never)
+    assert.equal(sent(), 1)
+    meanwhile()
+    vi.setSystemTime(Date.now() + later)
+    await requestPositionSync(dispatch as never)
+    return sent() === 2
+  } finally {
+    vi.useRealTimers()
+  }
+}
+
+test("the same place is not sent again every few seconds", async () => {
+  assert.equal(await sentAgainAfter(3_000), false)
+})
+
+test("the same place is checked again after a few minutes", async () => {
+  assert.equal(await sentAgainAfter(3 * 60_000), true)
+})
+
+test("a new place is sent right away", async () => {
+  const turnedPage = () => {
+    fake.local = { locator: at(0.31), timestamp: 2000 }
+  }
+  assert.equal(await sentAgainAfter(3_000, turnedPage), true)
+  assert.equal(fake.server?.locator.locations.totalProgression, 0.31)
+})
+
+test("the loaded book is always checked", async () => {
+  const loaded = () => {
+    fake.playingBook = "book"
+  }
+  assert.equal(await sentAgainAfter(3_000, loaded), true)
+})
+
+test("the open book is always checked, and hears that a Kindle moved", async () => {
+  fake.positionSyncPreference = null // the default follows it silently
+  fake.local = { locator: at(0.2), timestamp: 1000 }
+  await requestPositionSync(dispatch as never)
+  fake.server = { locator: at(0.6), timestamp: 2000 }
+
+  const close = readerOpened(dispatch as never, BOOK)
+  await vi.waitFor(() => {
+    assert.ok(fake.actions.some((a) => a.type === "serverPositionUpdated"))
+  })
+  close()
+})
+
+test("a place that didn't reach the server is sent again", async () => {
+  fake.local = { locator: at(0.3), timestamp: 1000 }
+  fake.serverDown = "network"
+  await requestPositionSync(dispatch as never)
+  fake.serverDown = false
+  await requestPositionSync(dispatch as never)
+  assert.equal(fake.server?.locator.locations.totalProgression, 0.3)
 })
 
 test("keeps syncing every few seconds after a failure at startup", async () => {

@@ -5,12 +5,14 @@ import { tmpdir } from "node:os"
 import { join } from "node:path"
 
 import { NextRequest } from "next/server"
-import { afterAll, beforeAll, describe, it } from "vitest"
+import { afterAll, afterEach, beforeAll, describe, it, vi } from "vitest"
 
 import { setupTestDb } from "@/__tests__/harness/testDb"
+import { GET as booksGET } from "@/app/api/v2/books/route"
 import { GET, POST } from "@/app/api/watch/[...path]/route"
 import { getTrackInfo } from "@/audio"
 import { createSessionTokenForUserId, hashPassword } from "@/auth/auth"
+import { deleteApiToken, getApiTokens } from "@/database/apiTokens"
 import {
   approveDeviceAuthorization,
   getDeviceAuthorizationByDeviceCode,
@@ -207,6 +209,142 @@ describe("watch API", () => {
     const unknown = await post("device/token", { deviceCode: "nope" })
     assert.deepStrictEqual(await unknown.json(), { status: "expired" })
     assert.strictEqual((await post("device/token", {})).status, 400)
+  })
+
+  describe("download token", () => {
+    afterEach(() => {
+      vi.unstubAllEnvs()
+    })
+
+    async function signIn(extra: Record<string, unknown> = { download: true }) {
+      const response = await post("login", {
+        username: "reader",
+        password: "correct horse",
+        ...extra,
+      })
+      assert.strictEqual(response.status, 200)
+      return (await response.json()) as {
+        user: { token: string }
+        download?: { token: string; url?: string }
+      }
+    }
+
+    const chunk = (item: string, token: string) =>
+      get("transcode", {
+        item,
+        file: "0",
+        fmt: "m4a3",
+        start: "0",
+        end: "5",
+        speed: "100",
+        token,
+      })
+
+    it("is only given to a watch that asks", async () => {
+      const { ctx } = await setup()
+      using _ = ctx
+      assert.strictEqual((await signIn({})).download, undefined)
+      assert.ok((await signIn()).download?.token)
+    })
+
+    it("comes with a sign-in by code too", async () => {
+      const { ctx, bookId } = await setup()
+      using _ = ctx
+      const start = (await (await post("device/start", {})).json()) as {
+        deviceCode: string
+      }
+      const auth = await getDeviceAuthorizationByDeviceCode(start.deviceCode)
+      const user = await getUserByUsernameOrEmail("reader")
+      assert.ok(auth && user)
+      await approveDeviceAuthorization(auth.id, user.id)
+      const body = (await (
+        await post("device/token", {
+          deviceCode: start.deviceCode,
+          download: true,
+        })
+      ).json()) as { status: string; download?: { token: string } }
+      assert.strictEqual(body.status, "approved")
+      assert.ok(body.download)
+      assert.strictEqual((await chunk(bookId, body.download.token)).status, 200)
+    })
+
+    it("fetches audio and exchanges the position", async () => {
+      const { ctx, bookId } = await setup()
+      using _ = ctx
+      const { download } = await signIn()
+      assert.ok(download)
+      const { token } = download
+
+      const audio = await chunk(bookId, token)
+      assert.strictEqual(audio.status, 200)
+      assert.ok((await audio.arrayBuffer()).byteLength > 1000)
+
+      const saved = await post(
+        "progress",
+        { itemId: bookId, currentTime: 25, lastUpdateSec: 1797465600 },
+        { token },
+      )
+      assert.deepStrictEqual(await saved.json(), { ok: true, stale: false })
+      const progress = (await (
+        await get("progress", { item: bookId, token })
+      ).json()) as { currentTime: number }
+      assert.ok(Math.abs(progress.currentTime - 25) < 0.01)
+    })
+
+    it("opens nothing else", async () => {
+      const { ctx, bookId } = await setup()
+      using _ = ctx
+      const { download } = await signIn()
+      assert.ok(download)
+      const { token } = download
+
+      for (const path of ["libraries", "list", "continue", "authors"]) {
+        assert.strictEqual((await get(path, { token })).status, 403, path)
+      }
+      assert.strictEqual(
+        (await get("files", { item: bookId, token })).status,
+        403,
+      )
+      const elsewhere = await booksGET(
+        new NextRequest("http://localhost/api/v2/books", {
+          headers: { Authorization: `Bearer ${token}` },
+        }),
+        { params: Promise.resolve({}) },
+      )
+      assert.strictEqual(elsewhere?.status, 401)
+    })
+
+    it("stops working once revoked, and a made-up one never works", async () => {
+      const { ctx, bookId } = await setup()
+      using _ = ctx
+      const { download } = await signIn()
+      assert.ok(download)
+      const user = await getUserByUsernameOrEmail("reader")
+      assert.ok(user)
+      const [listed] = await getApiTokens(user.id)
+      assert.ok(listed)
+      assert.match(listed.name, /^Garmin watch downloads, /)
+      await deleteApiToken(user.id, listed.uuid)
+      assert.strictEqual((await chunk(bookId, download.token)).status, 401)
+      assert.strictEqual((await chunk(bookId, "stw_made-up")).status, 401)
+    })
+
+    it("comes with the home address that is set", async () => {
+      const { ctx } = await setup()
+      using _ = ctx
+      for (const [set, url] of [
+        ["http://192.168.1.20:8001/", "http://192.168.1.20:8001/api/watch"],
+        [
+          "https://books.example.com/st",
+          "https://books.example.com/st/api/watch",
+        ],
+        ["ftp://192.168.1.20", undefined],
+        ["not an address", undefined],
+      ] as const) {
+        vi.stubEnv("WATCH_HOME_URL", set)
+        assert.strictEqual((await signIn()).download?.url, url, set)
+      }
+    })
   })
 
   it("refuses requests without a valid token", async () => {

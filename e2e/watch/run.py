@@ -14,7 +14,8 @@ andre5542/WatchShelf):
    phone app, KOReader and CrossInk read) shows it; a newer position from
    another device wins over an older one the watch flushes late; the watch
    reads the newer one back;
-5. a wrong token is refused, and a speed other than the listed ones too.
+5. the download token, which only fetches audio and exchanges the position;
+6. a wrong token is refused, and a speed other than the listed ones too.
 
 The audiobook is two short generated MP3 chapters, imported the way the web
 upload does. Nothing here needs a watch or Garmin's simulator.
@@ -240,7 +241,28 @@ def run(args) -> int:
         report.check("continue now lists the book",
                      status == 200 and any(b.get("id") == book_id for b in cont.get("books", [])), f"{status} {cont}")
 
-        # -- 5. refusals ---------------------------------------------------
+        # -- 5. the download token, for syncs over plain http at home ------
+        # The app asks for it as it picks up the sign-in.
+        status, start = watch.post("device/start", {})
+        server.approve_device(start["deviceCode"])
+        status, approved = watch.post("device/token", {"deviceCode": start["deviceCode"], "download": True})
+        download = (approved or {}).get("download") or {}
+        report.check("a watch that asks gets a download token too", status == 200 and download.get("token"),
+                     f"{status} {approved}")
+        report.check("inside a container the server doesn't guess its home address", "url" not in download,
+                     str(download.get("url")))
+        full, watch.token = watch.token, download.get("token")
+        status, _, data = watch.get("transcode", {"item": book_id, "file": tracks[0].get("ino") if tracks else "",
+                                                  "fmt": "m4a3", "start": 0, "end": 15, "speed": 100}, raw=True)
+        report.check("the download token fetches audio", status == 200 and len(data) > 1000, f"{status} {len(data)}")
+        status, back = watch.get("progress", {"item": book_id})
+        report.check("the download token reads the position",
+                     status == 200 and abs(float(back.get("currentTime", -1)) - 250) < 1, f"{status} {back}")
+        status, _ = watch.get("list", {"lib": lib.get("id", "")})
+        report.check("the download token can't list the library", status == 403, str(status))
+        watch.token = full
+
+        # -- 6. refusals ---------------------------------------------------
         good, watch.token = watch.token, "not-a-real-token"
         status, _ = watch.get("list", {"lib": lib.get("id", "")})
         report.check("a wrong token is refused with 401", status == 401, str(status))

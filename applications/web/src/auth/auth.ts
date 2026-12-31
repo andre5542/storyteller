@@ -37,8 +37,11 @@ import {
   acceptInvite,
   getInvite,
   getUserByUsernameOrEmail,
+  isDemoUserLimitExceeded,
+  isDemoUserLimitReached,
   updateUserByEmail,
 } from "@/database/users"
+import { demoReadOnlyResponse, isDemoReadOnly } from "@/demoMode"
 import { env } from "@/env"
 import { readSecretKey } from "@/secretKey"
 import type { UUID } from "@/uuid"
@@ -89,7 +92,7 @@ const credentialsProvider = Credentials({
   },
 })
 
-function customProviderId(name: string) {
+export function customProviderId(name: string) {
   return name
     .toLowerCase()
     .replaceAll(/ +/g, "-")
@@ -234,27 +237,39 @@ export async function createConfig(
         }
 
         if (account) {
+          const sessionToken = request?.cookies.get("st_token")?.value
+          const session = sessionToken
+            ? await adapter.getSessionAndUser?.(sessionToken)
+            : null
+          const signedIn =
+            session && session.session.expires.valueOf() > Date.now()
+              ? session
+              : null
+          const linkedUser = await adapter.getUserByAccount?.({
+            provider: account.provider,
+            providerAccountId: account.providerAccountId,
+          })
+
+          if (signedIn && !linkedUser && isDemoReadOnly(signedIn.user)) {
+            return false
+          }
+
           if (invite) {
             if (user.email?.toLowerCase() !== invite.email.toLowerCase()) {
               return false
             }
+            if (await isDemoUserLimitExceeded()) {
+              return false
+            }
           } else {
-            const sessionToken = request?.cookies.get("st_token")?.value
-            const signedIn = sessionToken
-              ? await adapter.getSessionAndUser?.(sessionToken)
-              : null
             const existingUser =
-              (await adapter.getUserByAccount?.({
-                provider: account.provider,
-                providerAccountId: account.providerAccountId,
-              })) ??
+              linkedUser ??
               (user.email ? await adapter.getUserByEmail?.(user.email) : null)
-            const isNewUser =
-              !existingUser &&
-              !(signedIn && signedIn.session.expires.valueOf() > Date.now())
+            const isNewUser = !existingUser && !signedIn
             if (
               isNewUser &&
-              !allowedRegistrationProviders.has(account.provider)
+              (!allowedRegistrationProviders.has(account.provider) ||
+                (await isDemoUserLimitReached()))
             ) {
               return false
             }
@@ -464,14 +479,35 @@ function withAuth(request: NextRequest, user: UserWithPermissions) {
 type Credential = {
   user: UserWithPermissions
   scope: Permission[] | null
+  demoReadOnly: boolean
 }
 
 export type RoutePermission = Permission | "manageSelf"
+
+const trustedRequests = new WeakMap<NextRequest, Credential>()
+
+/**
+ * For a route that has checked a credential of its own and calls another
+ * route's handler with it. Trust belongs to the request object, so nothing a
+ * client sends can claim it.
+ */
+export function trustRequest(request: NextRequest, credential: Credential) {
+  trustedRequests.set(request, credential)
+}
+
+/** Hands the trust of one request, if it has any, to a request made from it. */
+export function passTrust(from: NextRequest, to: NextRequest) {
+  const credential = trustedRequests.get(from)
+  if (credential) trustedRequests.set(to, credential)
+}
 
 async function credentialFromHeaders(
   request: NextRequest,
   allowBasicAuth: boolean,
 ): Promise<Credential | null | undefined> {
+  const trusted = trustedRequests.get(request)
+  if (trusted) return trusted
+
   const token = extractTokenFromHeader(request.headers)
   if (token && isApiToken(token)) {
     return getApiTokenUser(token)
@@ -521,6 +557,7 @@ async function credentialFromHeaders(
       permissions: scopePermissions(user.permissions, READING_SCOPE),
     },
     scope: READING_SCOPE,
+    demoReadOnly: isDemoReadOnly(user),
   }
 }
 
@@ -540,6 +577,20 @@ type UnauthorizedHandler<Params> = (
   request: NextRequest,
   context: { params: Promise<Params> },
 ) => Promise<Response> | Response
+
+const SAFE_METHODS = new Set(["GET", "HEAD", "OPTIONS"])
+
+export type DemoAccess = "allow" | "block"
+
+function isBlockedInDemo(
+  request: NextRequest,
+  demoReadOnly: boolean,
+  access: DemoAccess | undefined,
+) {
+  if (!demoReadOnly) return false
+  if (access) return access === "block"
+  return !SAFE_METHODS.has(request.method)
+}
 
 async function withSession<Params>(
   request: NextRequest,
@@ -579,10 +630,27 @@ export function withUser<
     }
 
     if (credential) {
+      if (isBlockedInDemo(request, credential.demoReadOnly, undefined)) {
+        return demoReadOnlyResponse()
+      }
+
       return handler(withAuth(request, credential.user), context)
     }
 
-    return withSession(request, context, handler, notAuthenticated)
+    return withSession(
+      request,
+      context,
+      (request, context) => {
+        if (
+          isBlockedInDemo(request, isDemoReadOnly(request.auth.user), undefined)
+        ) {
+          return demoReadOnlyResponse()
+        }
+
+        return handler(request, context)
+      },
+      notAuthenticated,
+    )
   }) as AppRouteHandlerFn
 }
 
@@ -600,6 +668,7 @@ export function withHasPermission<
   options?: {
     allowBasicAuth?: boolean
     sessionOnly?: boolean
+    demo?: DemoAccess
     on401?: UnauthorizedHandler<Params>
   },
 ) {
@@ -635,6 +704,10 @@ export function withHasPermission<
       }
 
       if (credential) {
+        if (isBlockedInDemo(request, credential.demoReadOnly, options?.demo)) {
+          return demoReadOnlyResponse()
+        }
+
         if (!holdsPermission(credential.user, credential.scope)) {
           return NextResponse.json({ message: "Forbidden" }, { status: 403 })
         }
@@ -646,6 +719,16 @@ export function withHasPermission<
         request,
         context,
         (request, context) => {
+          if (
+            isBlockedInDemo(
+              request,
+              isDemoReadOnly(request.auth.user),
+              options?.demo,
+            )
+          ) {
+            return demoReadOnlyResponse()
+          }
+
           if (!holdsPermission(request.auth.user, null)) {
             return NextResponse.json({ message: "Forbidden" }, { status: 403 })
           }

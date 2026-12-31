@@ -1465,14 +1465,17 @@ export class Epub {
    * Retrieve the publication date from the dc:date element
    * in the EPUB metadata as a Date object.
    *
-   * If there is no dc:date element, returns null.
+   * If there is no dc:date element, returns null. Also returns null for
+   * 0101-01-01, which Calibre writes when a book has no date.
    *
    * @link https://www.w3.org/TR/epub-33/#sec-opf-dcdate
    */
   async getPublicationDate() {
     const metadata = await this.getMetadata()
     const entry = metadata.find(({ type }) => type === "dc:date")
-    if (!entry?.value) return null
+    if (!entry?.value || entry.value.trim().startsWith("0101-01-01")) {
+      return null
+    }
     return new Date(entry.value)
   }
 

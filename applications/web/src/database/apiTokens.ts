@@ -10,6 +10,7 @@ import {
   getUser,
 } from "@/database/users"
 import { toIsoDateTimeString } from "@/dates"
+import { isDemoReadOnly } from "@/demoMode"
 import { type UUID } from "@/uuid"
 
 const TOKEN_PREFIX = "st_"
@@ -33,6 +34,7 @@ export type ApiTokenExpiry =
 export type ApiTokenUser = {
   user: UserWithPermissions
   scope: Permission[] | null
+  demoReadOnly: boolean
 }
 
 export function isApiToken(value: string) {
@@ -88,8 +90,9 @@ export async function createApiToken(
   name: string,
   scope: Permission[] | null,
   expiry: ApiTokenExpiry = { expiresAt: null },
+  prefix = TOKEN_PREFIX,
 ) {
-  const token = `${TOKEN_PREFIX}${randomBytes(32).toString("base64url")}`
+  const token = `${prefix}${randomBytes(32).toString("base64url")}`
 
   await db
     .insertInto("apiToken")
@@ -190,5 +193,6 @@ export async function getApiTokenUser(
       ? { ...user, permissions: scopePermissions(user.permissions, row.scope) }
       : user,
     scope: row.scope,
+    demoReadOnly: isDemoReadOnly(user),
   }
 }

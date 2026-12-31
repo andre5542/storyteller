@@ -27,6 +27,12 @@ _The home screen in an Android emulator, with test books._
   pause, and when you leave the app. This also works with the screen off and in
   Android Auto.
 - Before playback starts, the app gets newer progress from an e-reader.
+- The app sends the place of a book when it changes. It asks the server about
+  the other downloaded books every 3 minutes, not every 3 seconds as before. The
+  open book is still checked every few seconds.
+- The original app got a new sync for Storyteller 3 servers in December 2026.
+  Its code is here, but this fork does not use it. It follows the server without
+  a question, has no `Take me back` or history, and only checks the open book.
 - The app gets the library in pages of 100 books, and gets a cover only when you
   scroll to it.
 
@@ -67,9 +73,10 @@ The server needs this fork's image, `ghcr.io/andre5542/storyteller`. The
 explains the upgrade.
 
 The image follows upstream's `main` branch, which is the Storyteller 3 beta, and
-adds its own tables to the database. Upstream's Storyteller 3 image ignores
-them, so you can switch between the two images. Do not switch to 2.14 or older,
-because those versions cannot read a database from Storyteller 3.
+adds its own tables to the database. The last update from upstream is of
+December 31, 2026. Upstream's Storyteller 3 image ignores those tables, so you
+can switch between the two images. Do not switch to 2.14 or older, because those
+versions cannot read a database from Storyteller 3.
 
 The server does not announce the releases of the original Storyteller. Before,
 it showed "A new version (v2.14.28) is available", which is one of the versions
@@ -89,7 +96,11 @@ that cannot read the database. `Settings > Changelog` still lists them.
   see. Before, it started at the top of the chapter if you had read without
   audio, and it did not follow a tap in the contents while paused.
 - `Sync log`, under Reading stats, shows each position that the server received
-  in the last 180 days, from which device, and if the server accepted it.
+  in the last 180 days, from which device, and if the server accepted it. A
+  place that is sent again without a change is not in the log.
+- Each format has its own percentage for the same place. Before, the audiobook
+  got the percentage of the text. A book with notes at the end then seemed to
+  jump ahead when you listened to it on a watch, but the place was the same.
 - If a newer position cannot be converted for another format, the server removes
   the old position of that format. Before, it sent the old one as if it were
   current.
@@ -119,6 +130,10 @@ that cannot read the database. `Settings > Changelog` still lists them.
   that fails.
 - OPDS links ask for JPEG covers, for readers that cannot show WebP, such as
   CrossInk on the X3 and X4. The apps and browsers still get WebP.
+- A date of January 1, 101 is what Calibre writes when a book has no date. The
+  server now imports it as no date.
+- Audiobook titles are imported without `(Unabridged)` at the end. If the title
+  in the file is a web address, the server uses the file name.
 - EPUB 2 books that already have an item with the id `nav` are imported. Before,
   the server skipped them.
 
@@ -187,6 +202,18 @@ You can change these environment variables:
 | `WATCH_AUDIO_CHANNELS`        | 1       |
 | `WATCH_TRANSCODE_CONCURRENCY` | 2       |
 | `WATCH_TRANSCODE_TIMEOUT_MS`  | 90000   |
+| `WATCH_HOME_URL`              | not set |
+
+`WATCH_HOME_URL` is for a watch that signs in through the relay on a phone (a
+test). The watch downloads over its own Wi-Fi, so it needs the address of the
+server on your home network. The server sends that address when the watch signs
+in, but in Docker it cannot find it. Set it there, for example to
+`http://192.168.1.20:8001`. Use the IP address, not a `.local` name, because a
+real watch did not reach a `.local` name.
+
+The watch also gets a token for these downloads, because others on your Wi-Fi
+can read plain `http://`. The token only gets audio and syncs your place. You
+can revoke it in your list of API tokens.
 
 ## Build and test
 

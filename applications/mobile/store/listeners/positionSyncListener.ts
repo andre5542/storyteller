@@ -12,13 +12,18 @@ import {
 import { logger } from "@/logger"
 import { areLocatorsEqual } from "@/modules/readium"
 import { type ReadiumLocator } from "@/modules/readium/src/Readium.types"
-import { serverPositionUpdated, syncPromptShown } from "@/store/actions"
+import {
+  databaseReady,
+  serverPositionUpdated,
+  syncPromptShown,
+} from "@/store/actions"
 import { type AppDispatch } from "@/store/appState"
 import { localApi } from "@/store/localApi"
 import {
   describePosition,
   isNotablePositionChange,
 } from "@/store/locatorFormat"
+import { getPlaceFormat } from "@/store/placeFormat"
 import {
   formatPercent,
   totalProgressionOf,
@@ -28,7 +33,10 @@ import {
   serverPositionDirection,
   serverPositionPrompt,
 } from "@/store/positionSyncDecision"
-import { getIsPlaying } from "@/store/selectors/bookshelfSelectors"
+import {
+  getCurrentlyPlayingBookUuid,
+  getIsPlaying,
+} from "@/store/selectors/bookshelfSelectors"
 import { serverApi } from "@/store/serverApi"
 import { bookshelfSlice } from "@/store/slices/bookshelfSlice"
 import {
@@ -97,6 +105,37 @@ export function readerOpened(dispatch: AppDispatch, bookUuid: UUID) {
 // rely on the local position having caught up yet.
 const adoptedServerTimestamps = new Map<UUID, number>()
 
+// When the server last answered about a place, by book. The loop below runs
+// every few seconds, and sending the same place of every downloaded book each
+// time only costs battery and data.
+const RECHECK_AFTER_MS = 3 * 60_000
+const lastChecks = new Map<UUID, { timestamp: number; at: number }>()
+
+/** Ask the server about every book again at the next sync. */
+export function forgetPositionChecks() {
+  lastChecks.clear()
+}
+
+/**
+ * True if this place was checked a moment ago. Never for the open or loaded
+ * book: sending its place is also how the phone hears that another device
+ * moved on.
+ */
+function wasJustChecked(
+  dispatch: AppDispatch,
+  bookUuid: UUID,
+  timestamp: number,
+) {
+  const last = lastChecks.get(bookUuid)
+  if (last?.timestamp !== timestamp) return false
+  if (Date.now() - last.at >= RECHECK_AFTER_MS) return false
+  if (isReaderOpen(bookUuid)) return false
+  const playing = dispatch((_, getState) =>
+    getCurrentlyPlayingBookUuid(getState()),
+  )
+  return playing !== bookUuid
+}
+
 function reportSyncState(
   dispatch: AppDispatch,
   bookUuid: UUID,
@@ -155,9 +194,12 @@ async function pushLocalPosition(
   if (!current) return null
 
   const pushed = { locator: current.locator, timestamp: Date.now() }
+  const format = await dispatch((_, getState) =>
+    getPlaceFormat(getState(), bookUuid, current.locator),
+  )
   await dispatch(
     localApi.endpoints.updatePosition.initiate(
-      { bookUuid, ...pushed, cause },
+      { bookUuid, format, ...pushed, cause },
       { track: false },
     ),
   ).unwrap()
@@ -364,6 +406,7 @@ export async function syncBookNow(dispatch: AppDispatch, bookUuid: UUID) {
 
   declinedServerPositions.delete(bookUuid)
   adoptedServerTimestamps.delete(bookUuid)
+  lastChecks.delete(bookUuid)
   await requestPositionSync(dispatch)
   if (openPrompts.has(bookUuid)) return
 
@@ -489,6 +532,8 @@ export async function syncPositions(dispatch: AppDispatch) {
       continue
     }
 
+    if (wasJustChecked(dispatch, bookUuid, timestamp)) continue
+
     // Seeded quietly with the first position seen, even if that write fails
     // (e.g. offline), so a later reset is still compared with it.
     if (!lastWrittenLocators.has(bookUuid)) {
@@ -506,6 +551,7 @@ export async function syncPositions(dispatch: AppDispatch) {
         ),
       ).unwrap()
 
+      lastChecks.set(bookUuid, { timestamp, at: Date.now() })
       reportSyncState(dispatch, bookUuid, "synced", locator)
       const previous = lastWrittenLocators.get(bookUuid)
       lastWrittenLocators.set(bookUuid, locator)
@@ -553,6 +599,7 @@ export async function syncPositions(dispatch: AppDispatch) {
             logger.debug(serverLocator)
             reportSyncState(dispatch, bookUuid, "synced", locator)
           }
+          lastChecks.set(bookUuid, { timestamp, at: Date.now() })
         } catch (getError) {
           logger.debug(`Failed to get new position`)
           logger.debug(getError)
@@ -651,8 +698,11 @@ export function requestPositionSync(dispatch: AppDispatch): Promise<void> {
   return syncInFlight
 }
 
+// Upstream's own sync for Storyteller 3 servers (store/progressSync.ts) is in
+// the app but isn't started. It follows the server without asking, has no way
+// back, and only looks at the open book.
 startAppListening({
-  predicate: () => true,
+  actionCreator: databaseReady,
   effect: async (_, listenerApi) => {
     listenerApi.unsubscribe()
 
@@ -660,6 +710,8 @@ startAppListening({
     // catch up as soon as it comes back, rather than waiting for the loop.
     AppState.addEventListener("change", (appState) => {
       if (appState === "background" || appState === "active") {
+        // Back in the app: show what the other devices did meanwhile
+        if (appState === "active") forgetPositionChecks()
         void requestPositionSync(listenerApi.dispatch)
       }
     })
@@ -700,6 +752,7 @@ startAppListening({
     // Starting playback is a fresh look: offer server positions turned
     // down earlier again
     declinedServerPositions.clear()
+    forgetPositionChecks()
     await requestPositionSync(listenerApi.dispatch)
   },
 })

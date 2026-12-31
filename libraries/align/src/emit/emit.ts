@@ -50,6 +50,7 @@ export interface EmitOptions {
   concurrency?: number | null | undefined
   serverUrl?: string | null | undefined
   serverApiKey?: string | null | undefined
+  serverMaxChunkSize?: number | null | undefined
   logger?: Logger | null | undefined
   excludePaths?: string[] | null | undefined
   /** Keep what a ctc-server made with the same model, whatever its precision. */
@@ -88,13 +89,12 @@ export async function emit(
   }
 
   if (engine === "ctc-server" && !options.serverUrl) {
-    throw new Error(
-      "The ctc-server engine needs the URL of a ghost-story server",
-    )
+    throw new Error("The ctc-server engine needs the URL of an estie server")
   }
   const server: CtcServer = {
     url: options.serverUrl ?? "",
     apiKey: options.serverApiKey,
+    maxChunkSize: options.serverMaxChunkSize,
   }
   const backend =
     engine === "ctc-server"

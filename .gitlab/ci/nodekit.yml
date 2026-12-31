@@ -293,19 +293,19 @@ check-nodekit-linux-x64-gnu:
     NAPI_TARGET: linux-x64-gnu
     LINUX_ARCH: amd64
 
-check-nodekit-win32-x64-msvc:
-  # these are so god damned slow
-  allow_failure: true
-  extends: [.nodekit-check-rules, .nodekit-build-windows-x64-base]
-  stage: check
-  needs: []
+# check-nodekit-win32-x64-msvc:
+#   # these are so god damned slow
+#   allow_failure: true
+#   extends: [.nodekit-check-rules, .nodekit-build-windows-x64-base]
+#   stage: check
+#   needs: []
 
-check-nodekit-win32-arm64-msvc:
-  # these are so god damned slow
-  allow_failure: true
-  extends: [.nodekit-check-rules, .nodekit-build-windows-arm64-base]
-  stage: check
-  needs: []
+# check-nodekit-win32-arm64-msvc:
+#   # these are so god damned slow
+#   allow_failure: true
+#   extends: [.nodekit-check-rules, .nodekit-build-windows-arm64-base]
+#   stage: check
+#   needs: []
 
 # --- release build jobs ---
 
@@ -349,7 +349,7 @@ build-nodekit-win32-arm64-msvc:
 
 # --- publish ---
 
-# see ./publish-packages.yml in the okmain section, which this is based on
+# see ./publish-packages/okmain.yml in the okmain section, which this is based on
 publish-nodekit:
   image: node:26.15.1
   stage: publish

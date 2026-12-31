@@ -393,7 +393,7 @@ struct PlayerComplicationView: View {
                 }
             }
         )
-        .accessibilityLabel(browsing ? "Snap back to audio" : "Free browse")
+        .accessibilityLabel(browsing ? "Turn off free browse" : "Free browse")
     }
 
     #if os(iOS)
@@ -654,6 +654,7 @@ struct PlayerComplicationView: View {
         guard let current = display.currentPage, let total = display.totalPages, total > 0 else {
             return "Page - of -"
         }
+        if case .dock = style, editingPreview { return "\(current)/\(total)" }
         return "Page \(current) of \(total)"
     }
 

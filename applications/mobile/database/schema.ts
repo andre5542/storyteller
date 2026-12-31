@@ -13,6 +13,8 @@ export type Generated<T> =
     ? ColumnType<S, I | undefined, U>
     : ColumnType<T, T | undefined, T>
 
+export type ProgressFormat = "ebook" | "readaloud" | "audiobook"
+
 export interface AudiobookResource {
   href: string
   title: string | null
@@ -220,6 +222,17 @@ export interface PositionHistory {
   createdAt: Generated<string>
 }
 
+export interface Progression {
+  bookUuid: UUID
+  format: ProgressFormat
+  locator: ReadiumLocator
+  modified: string
+  state: Generated<"confirmed" | "unconfirmed">
+  version: Generated<number>
+  createdAt: Generated<string>
+  updatedAt: Generated<string>
+}
+
 export interface Readaloud {
   bookUuid: UUID
   downloadStatus: Generated<
@@ -301,6 +314,7 @@ export interface DB {
   highlight: Highlight
   position: Position
   positionHistory: PositionHistory
+  progressions: Progression
   preferences: Preferences
   readaloud: Readaloud
   readingSessionOutbox: ReadingSessionOutbox

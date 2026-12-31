@@ -44,6 +44,7 @@ import { type IdentifierKind } from "@/database/identifiers"
 import { defaultMetadataFieldOverrides } from "@/database/settingsTypes"
 import { formatTimeHuman } from "@/formatTime"
 import { usePermission } from "@/hooks/usePermission"
+import { useReadOnly } from "@/hooks/useReadOnly"
 import * as icon from "@/icons"
 import {
   useRemoveBookAssetMutation,
@@ -156,6 +157,7 @@ function FormatFileRow({
 }) {
   const fmt = book[format]
 
+  const readOnly = useReadOnly()
   const canEdit = usePermission("bookUpdate")
   const canDownload = usePermission("bookDownload")
   const t = useTranslation("BookDetailsPage")
@@ -191,7 +193,8 @@ function FormatFileRow({
 
   const filepath = fmt.filepath ?? ""
   const available = !!filepath && !fmt.missing
-  const canSendToKindle = canDownload && format === "ebook" && available
+  const canSendToKindle =
+    canDownload && !readOnly && format === "ebook" && available
   const canReveal = isTauri && !!filepath
   const hasMenu = canEdit || canSendToKindle || canReveal
 

@@ -11,7 +11,9 @@ import { Platform } from "react-native"
 import { type CatalogFeed } from "@storyteller/web/src/catalogs/opdsAtom"
 import { type BookWithRelations } from "@storyteller/web/src/database/books"
 import { type Position } from "@storyteller/web/src/database/positions"
+import { type PublicServerInfo } from "@storyteller/web/src/database/servers"
 import { type Status } from "@storyteller/web/src/database/statuses"
+import { type ProgressionDocument } from "@storyteller/web/src/schemas/v3/progress"
 import { type StatsSummary } from "@storyteller/web/src/stats/sessionStats"
 
 import { getServerBookUuids } from "@/database/books"
@@ -21,6 +23,7 @@ import { fetchLibrary, pageFetcher } from "@/lib/pagedBookSync"
 import { routeServerUrl } from "@/lib/serverRoute"
 import { appUserAgent } from "@/lib/userAgent"
 import { type ReadiumLocator } from "@/modules/readium/src/Readium.types"
+import { type AppDispatch } from "@/store/appState"
 import { type UUID } from "@/uuid"
 
 import {
@@ -43,6 +46,9 @@ import {
  */
 const SYNC_REQUEST_TIMEOUT_MS = 15_000
 
+export type ServerApiVersion = "v2" | "v3"
+export type ProgressFormat = "ebook" | "audiobook" | "readaloud"
+
 interface FetchArgs extends BaseFetchArgs {
   serverUuid: UUID
   /**
@@ -50,8 +56,7 @@ interface FetchArgs extends BaseFetchArgs {
    * like a catalog that the server couldn't reach.
    */
   tracksConnection?: boolean
-  /** Fork addition: annotation sync lives under /api/v3 */
-  apiVersion?: "v2" | "v3"
+  apiVersion?: ServerApiVersion
 }
 
 export type CatalogSummary = { id: string; title: string; rootUrl: string }
@@ -80,7 +85,12 @@ export const serverApi = createApi({
     baseQueryApi,
     extraOptions?: { auth?: boolean },
   ) {
-    const serverUuid = args.serverUuid
+    const {
+      serverUuid,
+      apiVersion = "v2",
+      tracksConnection = true,
+      ...requestArgs
+    } = args
 
     const { data: servers = [] } = await baseQueryApi.dispatch(
       localApi.endpoints.listServers.initiate(undefined, { subscribe: false }),
@@ -95,7 +105,7 @@ export const serverApi = createApi({
     const makeRequest = fetchBaseQuery({
       // Through the Tailscale relay when it's connected (lib/serverRoute.ts)
       baseUrl: new URL(
-        `/api/${args.apiVersion ?? "v2"}`,
+        `/api/${apiVersion}`,
         routeServerUrl(server.baseUrl),
       ).toString(),
       async prepareHeaders(headers) {
@@ -121,8 +131,6 @@ export const serverApi = createApi({
       credentials: "omit",
     })
 
-    // apiVersion and serverUuid ride along to fetch, which ignores them
-    const { tracksConnection = true, ...requestArgs } = args
     const result = await makeRequest(
       requestArgs,
       baseQueryApi,
@@ -142,6 +150,40 @@ export const serverApi = createApi({
     return result
   },
   endpoints: (build) => ({
+    getServerInfo: build.query<PublicServerInfo, { serverUuid: UUID }>({
+      query: ({ serverUuid }) => ({
+        url: "/server/public",
+        serverUuid,
+      }),
+      extraOptions: { auth: false },
+    }),
+    getProgressV3: build.query<
+      ProgressionDocument,
+      { bookUuid: UUID; serverUuid: UUID; format: ProgressFormat }
+    >({
+      query: ({ bookUuid, serverUuid, format }) => ({
+        url: `/books/${bookUuid}/progress?format=${format}`,
+        serverUuid,
+        apiVersion: "v3",
+      }),
+    }),
+    updateProgressV3: build.mutation<
+      ProgressionDocument,
+      {
+        bookUuid: UUID
+        serverUuid: UUID
+        format: ProgressFormat
+        document: ProgressionDocument
+      }
+    >({
+      query: ({ bookUuid, serverUuid, format, document }) => ({
+        url: `/books/${bookUuid}/progress?format=${format}`,
+        serverUuid,
+        apiVersion: "v3",
+        method: "POST",
+        body: document,
+      }),
+    }),
     listBooks: build.query<BookWithRelations[], { serverUuid: UUID }>({
       // Paged with limit/offset; an older server that ignores them returns
       // the whole library in the first response (lib/pagedBookSync.ts).
@@ -452,6 +494,118 @@ export const serverApi = createApi({
     }),
   }),
 })
+
+const PROGRESS_SYNC_CACHE_MS = 60_000
+
+type CachedProgressSyncVersion = {
+  baseUrl: string
+  expiresAt: number
+  version: ServerApiVersion
+}
+
+const progressSyncCache = new Map<UUID, CachedProgressSyncVersion>()
+const progressSyncProbes = new Map<UUID, Promise<ServerApiVersion>>()
+let progressSyncCacheGeneration = 0
+
+export function invalidateProgressSyncCapabilities() {
+  progressSyncCacheGeneration += 1
+  progressSyncCache.clear()
+  progressSyncProbes.clear()
+}
+
+export async function getProgressSyncVersion(
+  dispatch: AppDispatch,
+  serverUuid: UUID,
+  { force = false }: { force?: boolean } = {},
+): Promise<ServerApiVersion> {
+  try {
+    const servers = await dispatch(
+      localApi.endpoints.listServers.initiate(undefined, {
+        forceRefetch: true,
+        subscribe: false,
+      }),
+    ).unwrap()
+    const server = servers.find((server) => server.uuid === serverUuid)
+    if (!server) return "v2"
+
+    const cached = progressSyncCache.get(serverUuid)
+    if (
+      !force &&
+      cached?.baseUrl === server.baseUrl &&
+      cached.expiresAt > Date.now()
+    ) {
+      return cached.version
+    }
+
+    if (force) progressSyncCache.delete(serverUuid)
+
+    const pending = progressSyncProbes.get(serverUuid)
+    if (pending) return pending
+
+    const generation = progressSyncCacheGeneration
+    const probe = (async () => {
+      try {
+        const info = await dispatch(
+          serverApi.endpoints.getServerInfo.initiate(
+            { serverUuid },
+            { forceRefetch: true, subscribe: false },
+          ),
+        ).unwrap()
+        const version: ServerApiVersion = info.capabilities.includes(
+          "progress-sync/v3",
+        )
+          ? "v3"
+          : "v2"
+
+        if (generation === progressSyncCacheGeneration) {
+          progressSyncCache.set(serverUuid, {
+            baseUrl: server.baseUrl,
+            expiresAt: Date.now() + PROGRESS_SYNC_CACHE_MS,
+            version,
+          })
+        }
+
+        return version
+      } catch {
+        return "v2"
+      }
+    })()
+
+    progressSyncProbes.set(serverUuid, probe)
+    try {
+      return await probe
+    } finally {
+      if (progressSyncProbes.get(serverUuid) === probe) {
+        progressSyncProbes.delete(serverUuid)
+      }
+    }
+  } catch {
+    return "v2"
+  }
+}
+
+export async function refreshProgressSyncCapabilities(
+  dispatch: AppDispatch,
+): Promise<void> {
+  invalidateProgressSyncCapabilities()
+
+  try {
+    const { data: servers = [] } = await dispatch(
+      localApi.endpoints.listServers.initiate(undefined, {
+        forceRefetch: true,
+        subscribe: false,
+      }),
+    )
+
+    await Promise.all(
+      servers.map(({ uuid }) =>
+        getProgressSyncVersion(dispatch, uuid, { force: true }),
+      ),
+    )
+  } catch {
+    return
+  }
+}
 
 export const {
   useListBooksQuery,

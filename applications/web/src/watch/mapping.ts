@@ -12,7 +12,9 @@
  *   naming the audiobook's own files. For a single .m4b that is the .m4b,
  *   with the time from the start of the whole book.
  * - The watch names files by index ("ino", digits only) and counts time in
- *   whole-book seconds.
+ *   whole-book seconds. It drops the fraction of each file's duration, so its
+ *   files start earlier than the real ones: by up to a second for each file
+ *   before. Its times are converted file by file (see watchSeconds).
  */
 
 export interface WatchTrack {
@@ -86,6 +88,24 @@ function decode(s: string) {
 
 const total = (tracks: WatchTrack[]) =>
   tracks.reduce((sum, t) => sum + t.duration, 0)
+
+/** A file's length on the watch, which counts whole seconds. */
+const watchSeconds = (t: WatchTrack) => Math.floor(t.duration)
+
+const watchTotal = (tracks: WatchTrack[]) =>
+  tracks.reduce((sum, t) => sum + watchSeconds(t), 0)
+
+/** Real whole-book seconds -> the watch's. */
+function toWatchTime(time: number, tracks: WatchTrack[]) {
+  let before = 0
+  let rest = time
+  for (const t of tracks) {
+    if (rest < t.duration) return before + Math.min(rest, watchSeconds(t))
+    before += watchSeconds(t)
+    rest -= t.duration
+  }
+  return before
+}
 
 const round = (n: number) => Math.round(n * 1000) / 1000
 
@@ -175,7 +195,7 @@ export function watchProgressFromProgression(
 ): WatchProgress | null {
   const d = doc as Partial<ProgressionDocument> | null
   if (!d || !Array.isArray(d.references)) return null
-  const dur = total(tracks)
+  const dur = watchTotal(tracks)
   const lastUpdate = Math.floor((Date.parse(String(d.modified)) || 0) / 1000)
   const isFinished = typeof d.progression === "number" && d.progression >= 1
   for (const r of d.references) {
@@ -186,19 +206,19 @@ export function watchProgressFromProgression(
     for (const t of tracks) {
       if (decode(t.href) === href) {
         return {
-          currentTime: before + ref.t,
+          currentTime: before + Math.min(ref.t, watchSeconds(t)),
           duration: dur,
           lastUpdate,
           isFinished,
         }
       }
-      before += t.duration
+      before += watchSeconds(t)
     }
     // Not one of the manifest's files: for a single .m4b the reference names
     // the .m4b, whose time is already whole-book time.
     if (tracks.length && tracks.every((t) => isChapterHref(t.href))) {
       return {
-        currentTime: Math.min(ref.t, dur),
+        currentTime: toWatchTime(ref.t, tracks),
         duration: dur,
         lastUpdate,
         isFinished,
@@ -229,7 +249,17 @@ export function progressionFromWatch(
 ): ProgressionDocument | null {
   if (typeof body.currentTime !== "number" || !tracks.length) return null
   const dur = total(tracks)
-  const time = Math.max(0, Math.min(body.currentTime, dur))
+  // The file that the watch means, then the real time in it and in the book
+  let rest = Math.max(0, Math.min(body.currentTime, watchTotal(tracks)))
+  let before = 0
+  let i = 0
+  for (; i < tracks.length - 1; i += 1) {
+    const track = tracks[i]
+    if (!track || rest < watchSeconds(track)) break
+    rest -= watchSeconds(track)
+    before += track.duration
+  }
+  const time = before + rest
   const seconds =
     typeof body.lastUpdateSec === "number" && body.lastUpdateSec > 0
       ? body.lastUpdateSec
@@ -242,12 +272,6 @@ export function progressionFromWatch(
     if (!m4bHref) return null
     ref = `${m4bHref}#t=${round(time)}`
   } else {
-    let rest = time
-    let i = 0
-    while (i < tracks.length - 1 && rest >= (tracks[i]?.duration ?? 0)) {
-      rest -= tracks[i]?.duration ?? 0
-      i += 1
-    }
     ref = `${tracks[i]?.href ?? ""}#t=${round(rest)}`
   }
   return { modified, device, progression, references: [ref] }

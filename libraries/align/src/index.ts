@@ -86,4 +86,5 @@ export {
   isMechanical,
   spineZone,
 } from "./align/ctc/exclusions.ts"
+export { snapshotCtcAlignment } from "./snapshot/ctc/snapshot.ts"
 export { upgradeEpub } from "./upgradeEpub/upgradeEpub.ts"

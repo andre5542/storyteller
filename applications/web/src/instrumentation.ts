@@ -32,6 +32,7 @@ export async function register() {
   const { env } = await import("./env")
   const { startLogRetention } = await import("./logRetention")
   const { startEventLogPruning } = await import("./eventLogPruning")
+  const { startSessionPruning } = await import("./sessionPruning")
 
   startLogRetention()
 
@@ -57,6 +58,7 @@ export async function register() {
 
   // Start after running db migrations
   startEventLogPruning()
+  startSessionPruning()
 
   try {
     await getWatcher().start()
@@ -84,14 +86,14 @@ export async function register() {
         err,
       })
     })
-  }
 
-  const cron = await import("node-cron")
-  cron.schedule("*/30 * * * *", () => {
-    syncChangelog().catch((err: unknown) => {
-      logger.error({ msg: "Periodic changelog sync failed", err })
+    const cron = await import("node-cron")
+    cron.schedule("*/30 * * * *", () => {
+      syncChangelog().catch((err: unknown) => {
+        logger.error({ msg: "Periodic changelog sync failed", err })
+      })
     })
-  })
+  }
 
   try {
     const queue = await getQueuedBooks()

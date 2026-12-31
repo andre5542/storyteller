@@ -109,6 +109,70 @@ describe("locatorToProgressionDocument", () => {
     )
   })
 
+  // The text's share stays the client's. The audio's comes from the audio: the
+  // paragraph is read out from 20 s of 30.
+  it("gives the audiobook its own progression", async () => {
+    const at = async (totalProgression: number) =>
+      await locatorToProgressionDocument(
+        books.all,
+        {
+          href: CHAPTER_2,
+          type: "application/xhtml+xml",
+          locations: { fragments: ["ch2-p1"], totalProgression },
+        },
+        TIMESTAMP,
+        DEVICE,
+      )
+
+    const result = await at(0.4)
+    expect(result?.ebook?.progression).toBe(0.4)
+    expect(result?.readaloud?.progression).toBe(0.4)
+    expect(result?.audiobook?.references[0]?.href).toMatch(/^02-the-pouch/)
+    expect(result?.audiobook?.progression).toBeCloseTo(20 / 30, 1)
+
+    const finished = await at(1)
+    expect(finished?.audiobook?.progression).toBe(1)
+  })
+
+  it("gives the text its own progression, from a place in the audio", async () => {
+    const result = await locatorToProgressionDocument(
+      books.all,
+      {
+        href: TRACK_1,
+        type: "audio/mpeg",
+        locations: { fragments: ["t=0"], totalProgression: 0.9 },
+      },
+      TIMESTAMP,
+      DEVICE,
+    )
+
+    expect(result?.audiobook?.progression).toBe(0.9)
+    expect(result?.ebook?.progression).toBeLessThan(0.5)
+    expect(result?.readaloud?.progression).toBe(result?.ebook?.progression)
+  })
+
+  it("uses an explicit char offset for an ebook-only locator with fragments", async () => {
+    const result = await locatorToProgressionDocument(
+      books.ebookOnly,
+      {
+        href: CHAPTER_1,
+        type: "application/xhtml+xml",
+        locations: {
+          charOffset: 11,
+          fragments: ["ch1-p2"],
+          progression: 0.9,
+        },
+      },
+      TIMESTAMP,
+      DEVICE,
+    )
+
+    expect(result?.ebook?.references.map((ref) => ref.href)).toContain(
+      `${CHAPTER_1}#char=11`,
+    )
+    expect(result?.readaloud).toBeUndefined()
+  })
+
   it("returns null for unresolvable locators", async () => {
     const result = await locatorToProgressionDocument(
       books.all,
@@ -330,6 +394,27 @@ describe("locatorToProgressionDocument", () => {
 })
 
 describe("locatorToCharacterCount", () => {
+  it("prefers a zero char offset over fragments and progression", async () => {
+    using epub = await Epub.using(MemoryAdapter).from(ebookPath)
+
+    const chars = await locatorToCharacterCount(
+      epub,
+      {
+        title: "Chapter One",
+        href: CHAPTER_1,
+        type: "application/xhtml+xml",
+        locations: {
+          charOffset: 0,
+          fragments: ["ch1-p2"],
+          progression: 0.9,
+        },
+      },
+      "fragments",
+    )
+
+    expect(chars).toBe(0)
+  })
+
   it("counts the characters of the locator's anchor", async () => {
     using epub = await Epub.using(MemoryAdapter).from(readaloudPath)
 
@@ -422,6 +507,15 @@ describe("locatorFromReferences", () => {
     })
 
     expect(locator!.locations!.fragments).toBeUndefined()
+  })
+
+  it("preserves the character offset when downgrading references", async () => {
+    const locator = await locatorFromReferences(books.all, {
+      readaloud: [new UriReference(`${CHAPTER_1}#char=27`)],
+    })
+
+    expect(locator?.locations?.charOffset).toBe(27)
+    expect(locator?.locations?.fragments).toEqual(["ch1-p2"])
   })
 
   it("resolves fragments for books with readalouds", async () => {
