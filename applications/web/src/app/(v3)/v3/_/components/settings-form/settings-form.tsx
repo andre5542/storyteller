@@ -509,10 +509,7 @@ export function SettingsForm({
         />
       )}
       {activeTab === "changelog" && (
-        <ChangelogTab
-          currentVersion={currentVersion}
-          forkCommit={forkCommit}
-        />
+        <ChangelogTab currentVersion={currentVersion} forkCommit={forkCommit} />
       )}
       {activeTab === "maintenance" && <MaintenanceTab />}
       {activeTab === "logs" && <LogsTab />}
