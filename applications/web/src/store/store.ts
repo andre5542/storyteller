@@ -4,6 +4,7 @@ import { setupListeners } from "@reduxjs/toolkit/query"
 import { api } from "./api"
 import "./listeners"
 import { listenerMiddleware } from "./listeners/listenerMiddleware"
+import { watchReaderTab } from "./listeners/readingTimeListeners"
 import { audioPlayerReducer } from "./slices/audioPlayerSlice"
 import { preferencesReducer } from "./slices/preferencesSlice"
 import { readingSessionReducer } from "./slices/readingSessionSlice"
@@ -30,6 +31,7 @@ export function makeStore() {
   })
 
   setupListeners(store.dispatch)
+  watchReaderTab(store)
 
   return store
 }

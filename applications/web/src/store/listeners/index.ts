@@ -3,6 +3,7 @@ import "./bookOpeningListeners"
 import "./positionSyncListeners"
 import "./preferencesListeners"
 import "./readerListeners"
+import "./readingTimeListeners"
 import "./sharedSyncListeners"
 import "./sleepTimerListener"
 

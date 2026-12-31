@@ -20,7 +20,9 @@ and send their reading time:
    today's time and the book.
 5. **Time left**: nothing on a few pages, then about right once three made-up
    evenings are added, with a jump through the book left out.
-6. **Pictures**: the web Stats page, the app's Stats screen (and its home menu
+6. **Web reader**: Chrome opens the book in the web reader, turns pages 15
+   seconds apart and goes to another page, which sends the session.
+7. **Pictures**: the web Stats page, the app's Stats screen (and its home menu
    entry), and the book's page in both, with the time left.
 
 Every picture is copied into `screens/` in the output folder, and the report is
