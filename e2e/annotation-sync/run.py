@@ -397,6 +397,7 @@ class Test:
         # Every row keeps a hidden "Delete bookmark" button, and a tap on the
         # label alone can press another row's.
         row = f"bookmark-{self.ko_bookmark}"
+        app.log_picture(app.screenshot("bookmark-list"))
         if not app.swipe_row_open(row, "Delete bookmark"):
             app.log_picture(app.screenshot("bookmark-swipe"))
         app.flow("bookmark-deleted", [

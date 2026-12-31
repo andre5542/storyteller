@@ -63,6 +63,10 @@ class Android:
     def tap(self, x: int, y: int) -> None:
         self.adb("shell", "input", "tap", str(x), str(y))
 
+    def screen_size(self) -> tuple[int, int]:
+        size = re.search(r"(\d+)x(\d+)", self.adb("shell", "wm", "size"))
+        return (int(size[1]), int(size[2])) if size else (320, 640)
+
     def swipe_row_open(self, row_id: str, label: str) -> bool:
         """Swipe the list row `row_id` to the left and press its `label`
         action. Every row keeps its action button in the view tree, hidden
@@ -72,7 +76,12 @@ class Android:
             print(f"   {row_id} is not on screen", flush=True)
             return False
         x1, y1, x2, y2 = rows[0]
-        y = (y1 + y2) // 2
+        # Android keeps the lowest 32 dp for its own gestures, and takes a swipe
+        # that starts there. A low row's middle can be in it.
+        y = min((y1 + y2) // 2, self.screen_size()[1] - 40)
+        if y <= y1:
+            print(f"   {row_id} is too low on the screen to swipe", flush=True)
+            return False
         print(f"   swipe {row_id} at y {y}", flush=True)
         self.adb("shell", "input", "swipe", str(x2 - 20), str(y), str(x1 + 20), str(y), "500")
         time.sleep(2)
@@ -102,8 +111,7 @@ class Android:
         """Every test id starting with `prefix` in the open list, top to
         bottom. A list longer than the screen hides its lower rows, so swipe
         up in the lower part of the screen until no new row shows."""
-        size = re.search(r"(\d+)x(\d+)", self.adb("shell", "wm", "size"))
-        w, h = (int(v) for v in size.groups()) if size else (320, 640)
+        w, h = self.screen_size()
         seen = self.ids_on_screen(prefix)
         for _ in range(max_swipes):
             self.adb("shell", "input", "swipe", str(w // 2), str(h * 88 // 100), str(w // 2), str(h * 62 // 100), "400")
