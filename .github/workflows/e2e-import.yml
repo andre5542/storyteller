@@ -1,0 +1,74 @@
+# Imports a made-up ebook and its audio from two folders in Chrome, against a
+# server image built from this branch. They must become one book, and a file
+# that does not work must be named. The pictures are in the e2e-import artifact.
+
+name: E2E import
+
+on:
+  workflow_dispatch:
+  pull_request:
+    paths:
+      - "e2e/import/**"
+      - ".github/workflows/e2e-import.yml"
+      - "applications/web/src/app/api/v2/books/route.ts"
+      - "applications/web/src/app/(v3)/v3/_/components/books/ImportBookDialog.tsx"
+      - "applications/web/src/app/(v3)/v3/_/components/books/useImportBook.tsx"
+      - "applications/web/src/app/(v3)/v3/_/components/files/**"
+      - "applications/web/src/assets/library/scanner/**"
+
+concurrency:
+  group: e2e-import-${{ github.ref }}
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+
+jobs:
+  import:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          lfs: false
+
+      - name: Fetch the LFS files the server image needs
+        run: |
+          git lfs install --local
+          git lfs pull --include="libraries/align/prebuilds/linux-x64/**"
+
+      - uses: docker/setup-buildx-action@v3
+
+      - name: Build the server image
+        uses: docker/build-push-action@v6
+        with:
+          context: .
+          file: Dockerfile
+          platforms: linux/amd64
+          build-args: |
+            BASE_TAG=main
+            CI_COMMIT_TAG=e2e-${{ github.sha }}
+          load: true
+          push: false
+          tags: storyteller-e2e:local
+          cache-from: type=gha
+          provenance: false
+
+      - uses: actions/setup-python@v6
+        with:
+          python-version: "3.12"
+
+      - run: python3 -m pip install argon2-cffi pyyaml pillow playwright
+
+      - name: Import an ebook and its audio from two folders
+        run:
+          python3 e2e/import/run.py --image storyteller-e2e:local --out e2e-out
+
+      - uses: actions/upload-artifact@v7
+        if: always()
+        with:
+          name: e2e-import
+          path: |
+            e2e-out/
+            !e2e-out/server-data/
+          retention-days: 14
