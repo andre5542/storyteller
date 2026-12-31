@@ -30,9 +30,9 @@ _The home screen in an Android emulator, with test books._
 - The app sends the place of a book when it changes. It asks the server about
   the other downloaded books every 3 minutes, not every 3 seconds as before. The
   open book is still checked every few seconds.
-- The original app got a new sync for Storyteller 3 servers in December 2026. Its
-  code is here, but this fork does not use it. It follows the server without a
-  question, has no `Take me back` or history, and only checks the open book.
+- The original app got a new sync for Storyteller 3 servers in December 2026.
+  Its code is here, but this fork does not use it. It follows the server without
+  a question, has no `Take me back` or history, and only checks the open book.
 - The app gets the library in pages of 100 books, and gets a cover only when you
   scroll to it.
 
