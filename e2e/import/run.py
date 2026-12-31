@@ -70,9 +70,10 @@ def main() -> int:
                 window = tab.get_by_role("dialog")
                 window.wait_for(timeout=15000)
                 for file in files:
-                    folder, name = file.split("/")
-                    window.get_by_placeholder("Type a path…").fill(f"/data/nas/{folder}/")
-                    window.get_by_role("button", name=re.compile(rf"^{re.escape(name)}")).first.click(timeout=15000)
+                    window.get_by_role("button", name="Go to data directory").click(timeout=15000)
+                    for step in ("nas", *file.split("/")):
+                        window.locator("button", has_text=re.compile(rf"^\s*{re.escape(step)}")).last.click(
+                            timeout=15000)
                 return window
 
             try:
