@@ -248,15 +248,16 @@ beforeEach(() => {
 
 /** Sends one place, then syncs again after `later` milliseconds. */
 async function sentAgainAfter(later: number, meanwhile: () => void = () => {}) {
+  const sent = () => fake.sent
   vi.useFakeTimers({ toFake: ["Date"] })
   try {
     fake.local = { locator: at(0.3), timestamp: 1000 }
     await requestPositionSync(dispatch as never)
-    assert.equal(fake.sent, 1)
+    assert.equal(sent(), 1)
     meanwhile()
     vi.setSystemTime(Date.now() + later)
     await requestPositionSync(dispatch as never)
-    return fake.sent === 2
+    return sent() === 2
   } finally {
     vi.useRealTimers()
   }
