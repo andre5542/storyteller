@@ -841,6 +841,7 @@
       "noChangelogEntriesFound": "No changelog entries found.",
       "loadMore": "Load more",
       "currentlyOn": "Currently on version {version} (latest: {latest})",
+      "currentlyOnFork": "This server runs the fork, build {commit}. The releases below are from the original Storyteller. They do not have what the fork adds, and version 2 cannot read the database of this server.",
       "current": "current",
       "new": "new",
       "showBetaVersions": "Show beta versions",

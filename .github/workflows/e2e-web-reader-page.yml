@@ -9,6 +9,8 @@ on:
   workflow_dispatch:
   pull_request:
     paths:
+      - "applications/web/src/app/(v3)/v3/_/components/app-sidebar.tsx"
+      - "applications/web/src/app/(v3)/v3/_/components/settings-form/changelog-tab.tsx"
       - "e2e/web-reader-page/**"
       - ".github/workflows/e2e-web-reader-page.yml"
       - "applications/web/src/reader/**"
@@ -47,7 +49,7 @@ jobs:
           platforms: linux/amd64
           build-args: |
             BASE_TAG=main
-            CI_COMMIT_TAG=e2e-${{ github.sha }}
+            CI_COMMIT_TAG=fork-${{ github.sha }}
           load: true
           push: false
           tags: storyteller-e2e:local
@@ -68,6 +70,11 @@ jobs:
           python3 e2e/web-reader-page/run.py --image storyteller-e2e:local --out
           e2e-out
 
+      - name: Look for the original's update notice
+        run:
+          python3 e2e/web-reader-page/notice.py --image storyteller-e2e:local
+          --out e2e-out/notice
+
       - uses: actions/upload-artifact@v7
         if: always()
         with:
@@ -75,4 +82,5 @@ jobs:
           path: |
             e2e-out/
             !e2e-out/server-data/
+            !e2e-out/notice/server-data/
           retention-days: 14

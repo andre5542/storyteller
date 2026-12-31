@@ -243,6 +243,7 @@ export function SettingsForm({
   configLockedKeys,
   capabilities,
   currentVersion,
+  forkCommit,
   initialUsers,
   initialInvites,
 }: {
@@ -251,6 +252,7 @@ export function SettingsForm({
   configLockedKeys: (keyof Settings)[]
   capabilities: ServerCapabilities
   currentVersion: string
+  forkCommit: string | null
   initialUsers?: User[]
   initialInvites?: Invite[]
 }) {
@@ -507,7 +509,7 @@ export function SettingsForm({
         />
       )}
       {activeTab === "changelog" && (
-        <ChangelogTab currentVersion={currentVersion} />
+        <ChangelogTab currentVersion={currentVersion} forkCommit={forkCommit} />
       )}
       {activeTab === "maintenance" && <MaintenanceTab />}
       {activeTab === "logs" && <LogsTab />}

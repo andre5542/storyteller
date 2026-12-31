@@ -24,3 +24,8 @@ python3 e2e/web-reader-page/run.py --image storyteller-e2e:local --out e2e-out
 It uses the book, the browser driver and the server of `../position-relay` and
 `../annotation-sync`, and needs Docker, Chrome, ffmpeg and
 `pip install argon2-cffi pyyaml pillow playwright`.
+
+`notice.py` opens the home page and `Settings > Changelog` of the same image.
+The image is built as the fork's own, so no notice may ask for a release of the
+original Storyteller. The test needs the internet: the server gets the list of
+releases from GitLab, and without it the test fails.
