@@ -168,6 +168,17 @@ ffmpeg, and saves your place for the other devices. The
 [install guide](https://github.com/andre5542/WatchShelf/blob/main/docs/storyteller-install.md)
 explains the setup.
 
+A watch cannot look up `storyteller.local`, and it downloads over its own Wi-Fi,
+not through the phone. With the relay in the app, the watch asks the phone which
+address to use just before a sync (a test). The phone answers with the first one
+that works:
+
+1. The phone's hotspot, if you share the relay there.
+2. The server, if the phone is on the same Wi-Fi.
+3. The phone's address on this Wi-Fi, if you share the relay there.
+
+This never turns sharing on. Only the phone itself can ask, at `127.0.0.1:8011`.
+
 You can change these environment variables:
 
 | Variable                      | Default |

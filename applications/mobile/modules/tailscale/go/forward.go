@@ -95,7 +95,12 @@ func SetForwards(specsJSON string) error {
 			changed = true
 		}
 	}
+	forwarding := false
+	for _, f := range fwds {
+		forwarding = forwarding || f.ln != nil
+	}
 	fwdMu.Unlock()
+	updateWatchListener(forwarding)
 
 	if changed {
 		publish()
@@ -110,6 +115,7 @@ func closeAllForwards() {
 		delete(fwds, key)
 	}
 	fwdMu.Unlock()
+	updateWatchListener(false)
 }
 
 func forwardStatuses() []forwardStatus {
