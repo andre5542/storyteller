@@ -847,6 +847,7 @@
       "noChangelogEntriesFound": "Aucune entrée dans le journal des modifications.",
       "loadMore": "Charger plus",
       "currentlyOn": "Version actuelle : {version} (dernière : {latest})",
+      "currentlyOnFork": "Ce serveur utilise le fork, version {commit}. Les versions ci-dessous viennent du Storyteller d’origine. Elles n’ont pas les ajouts du fork, et la version 2 ne peut pas lire la base de données de ce serveur.",
       "current": "actuelle",
       "new": "nouvelle",
       "showBetaVersions": "Afficher les versions bêta",
