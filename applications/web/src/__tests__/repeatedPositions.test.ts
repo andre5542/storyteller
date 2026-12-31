@@ -46,7 +46,7 @@ let bookId!: UUID
 
 beforeEach(() => {
   ctx = setupTestDb()
-  userId = randomUUID() as UUID
+  userId = randomUUID()
   session.userId = userId
   seedUser(ctx, userId)
   bookId = seedBooks(ctx, [{ title: "Moby Dick" }])[0] as UUID
@@ -122,7 +122,7 @@ describe("the clean-up of what is already stored", () => {
     assert.deepEqual(await outcomes(), ["accepted", "error", "rejected"])
   })
 
-  it("clears only Calibre's stand-in for no date", async () => {
+  it("clears only Calibre's stand-in for no date", () => {
     const dates = {
       "No date": "0101-01-01T00:00:00.000Z",
       "Moby Dick 2": "1851-10-18T00:00:00.000Z",
