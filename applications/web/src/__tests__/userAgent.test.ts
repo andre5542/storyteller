@@ -29,6 +29,7 @@ describe("describeUserAgent", () => {
       "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/605.1.15 (KHTML, like Gecko) StorytellerTauri/3.0.0",
       "Storyteller desktop on macOS",
     ],
+    ["Storyteller/2.13.1-b48 (Android)", "Storyteller on Android"],
     ["Storyteller/412 CFNetwork/1568.200.51 Darwin/24.1.0", "Storyteller"],
     [
       "Dalvik/2.1.0 (Linux; U; Android 14; Pixel 8 Build/AP2A.240905.003)",

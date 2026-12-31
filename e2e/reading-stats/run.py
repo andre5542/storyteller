@@ -219,6 +219,11 @@ class StatsTest(annotation_run.Test):
         if found:
             # Each swipe is a Maestro run of its own, which adds time to every page.
             self.check_session(found[-1], "app", PAGES * PAGE_SECONDS - 25, PAGES * PAGE_SECONDS + 180)
+        # The name another device shows when it asks which place to keep
+        place = s.request("GET", f"/api/v3/books/{s.book_uuid}/progress?format=ebook")
+        self.report.check("app: its place on the server has the app's name",
+                          (place.get("device") or {}).get("name") == "Storyteller on Android",
+                          json.dumps(place)[:400])
 
     def final(self) -> None:
         # Each device stamps its sessions with its own UTC offset, and every

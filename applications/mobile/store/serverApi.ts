@@ -4,7 +4,9 @@ import {
   createApi,
   fetchBaseQuery,
 } from "@reduxjs/toolkit/query/react"
+import Constants from "expo-constants"
 import * as SecureStore from "expo-secure-store"
+import { Platform } from "react-native"
 
 import { type CatalogFeed } from "@storyteller/web/src/catalogs/opdsAtom"
 import { type BookWithRelations } from "@storyteller/web/src/database/books"
@@ -17,6 +19,7 @@ import { upsertServerBooks } from "@/database/serverBooks"
 import { getLastListBooksResponse } from "@/database/servers"
 import { fetchLibrary, pageFetcher } from "@/lib/pagedBookSync"
 import { routeServerUrl } from "@/lib/serverRoute"
+import { appUserAgent } from "@/lib/userAgent"
 import { type ReadiumLocator } from "@/modules/readium/src/Readium.types"
 import { type UUID } from "@/uuid"
 
@@ -96,6 +99,9 @@ export const serverApi = createApi({
         routeServerUrl(server.baseUrl),
       ).toString(),
       async prepareHeaders(headers) {
+        const name = appUserAgent(Platform.OS, Constants.expoConfig?.version)
+        if (name) headers.set("User-Agent", name)
+
         if (extraOptions?.auth === false) return
 
         const accessToken = await SecureStore.getItemAsync(
