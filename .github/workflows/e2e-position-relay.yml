@@ -112,6 +112,7 @@ jobs:
       - uses: actions/checkout@v6
         with:
           lfs: false
+          ref: main
 
       # Hashed from git, not with hashFiles(): the cache step works its key out
       # again after the build, and by then these folders hold too many files.
