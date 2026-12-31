@@ -426,6 +426,16 @@ declare const messages: {
       "plain": "Format",
       "by": "Par format"
     },
+    "AudiobookKinds": {
+      "plain": "Type d’audio",
+      "by": "Par type d’audio",
+      "none": "(non défini)"
+    },
+    "Languages": {
+      "plain": "Langue",
+      "by": "Par langue",
+      "none": "(non définie)"
+    },
     "BookReports": {
       "title": "Rapports d’alignement",
       "by": "Par qualité",
@@ -1008,6 +1018,9 @@ declare const messages: {
             "ctcServerTest": "Tester la connexion",
             "ctcServerConnected": "Connecté, s’exécute sur {device}",
             "ctcServerUnreachable": "Impossible de joindre le serveur",
+            "ctcServerFallback": "Prendre le relais quand ce serveur est arrêté",
+            "ctcServerFallbackDescription": "Désactivé, un livre échoue quand le serveur est injoignable. Activé, ce serveur-ci fait la transcription lui-même, plus lentement.",
+            "ctcServerFallbackTip": "Utilise le petit modèle QuartzNet sur le processeur de ce serveur, quel que soit le modèle choisi ci-dessus. La première fois, il télécharge environ 190 Mo par langue, et il lui faut quelques centaines de Mo de mémoire libre. Les langues sans petit modèle échouent toujours. Les livres transcrits ainsi indiquent ctc-local comme moteur.",
             "ctcDevices": {
               "auto": "Auto",
               "cpu": "CPU",
@@ -1156,6 +1169,13 @@ declare const messages: {
             "channelEdgeDescription": "Toutes les versions, y compris alpha et expérimentales. Revenir à Stable ou Bêta ne rétrogradera pas l’application : vous devrez installer manuellement la dernière version stable ou bêta.",
             "channelSaveFailed": "Impossible d’enregistrer le canal de mise à jour",
             "checkNow": "Rechercher des mises à jour…"
+          },
+          "version": {
+            "title": "Version du serveur",
+            "version": "Version",
+            "commit": "Commit",
+            "buildDate": "Date de compilation",
+            "unknown": "Non enregistrée"
           }
         }
       },
@@ -1379,6 +1399,7 @@ declare const messages: {
         "copied": "{count, plural, one {# ligne copiée} other {# lignes copiées}}",
         "copyFailed": "Impossible de copier dans le presse-papiers",
         "downloadLogs": "Télécharger le fichier journal de ce jour",
+        "downloadDiagnostics": "Télécharger le diagnostic : avertissements, erreurs et synchronisation des 3 derniers jours, assez petit pour être joint à un message",
         "lightPane": "Afficher les journaux sur fond clair",
         "darkPane": "Afficher les journaux sur fond sombre",
         "today": "Aujourd’hui",
@@ -1791,12 +1812,146 @@ declare const messages: {
       }
     }
   },
+  "ReadingStatsPage": {
+    "title": "Statistiques de lecture",
+    "positionsTitle": "Jours actifs selon les positions",
+    "explainer": "Calculé à partir des positions de lecture que vos appareils envoient à Storyteller. Storyteller garde au plus une position par livre toutes les 5 minutes : ces statistiques montrent donc les jours où vous avez lu ou écouté, pas le temps exact. Les jours suivent le fuseau horaire de ce navigateur.",
+    "empty": "Aucun historique de lecture pour l’instant. Les statistiques apparaissent dès qu’un appareil envoie une position de lecture.",
+    "currentStreak": "Série en cours (jours)",
+    "longestStreak": "Plus longue série (jours)",
+    "activeDaysLast30": "Jours actifs, 30 derniers jours",
+    "totalActiveDays": "Jours actifs, depuis le début",
+    "booksFinished": "Livres terminés",
+    "lastYear": "12 derniers mois",
+    "devices": "Appareils",
+    "formatsTitle": "Formats",
+    "daysLastUsed": "{count, plural, one {# jour} other {# jours}} · dernière fois le {date}",
+    "recentBooks": "Livres récents",
+    "syncLogLink": "Voir chaque position envoyée par les appareils (journal de synchronisation)",
+    "llmExport": {
+      "title": "Des suggestions de lecture par une IA",
+      "explainer": "Téléchargez un seul fichier avec vos lectures en cours, passées et à venir, vos évaluations, vos passages surlignés, votre temps de lecture et tous les livres de votre bibliothèque. Envoyez-le à Claude, Gemini ou ChatGPT et demandez quoi lire ensuite. Il ne contient ni mot de passe ni adresse e-mail.",
+      "download": "Télécharger pour une IA"
+    },
+    "bookProgress": "{start} → {latest} · {count, plural, one {# jour} other {# jours}}",
+    "formats": {
+      "ebook": "Ebook",
+      "audiobook": "Livre audio",
+      "readaloud": "Livre audio-texte",
+      "unknown": "Inconnu"
+    },
+    "sessions": {
+      "title": "Temps de lecture et d’écoute",
+      "explainer": "Temps réel de lecture et d’écoute, additionné sur tous les appareils qui envoient leurs séances. L’écoute compte en temps d’horloge, et un livre audio-texte compte comme de l’écoute. Une minute avec deux appareils ouverts ne compte qu’une fois. Les jours suivent le fuseau horaire de ce navigateur.",
+      "empty": "Aucune séance de lecture pour l’instant. Le temps apparaît ici dès qu’un appareil envoie ses séances.",
+      "streakMinimumLabel": "Un jour compte dans la série après",
+      "minutesUnit": "minutes",
+      "save": "Enregistrer",
+      "saveFailed": "Échec de l’enregistrement. Réessayez.",
+      "today": "Aujourd’hui",
+      "thisWeek": "Cette semaine",
+      "currentStreak": "Série en cours",
+      "longestStreak": "Plus longue série",
+      "days": "{count, plural, one {# jour} other {# jours}}",
+      "todayCounts": "Aujourd’hui compte",
+      "todayNotYet": "Encore {minutes, number} min aujourd’hui",
+      "allTime": "{total} depuis le début",
+      "split": "{read} de lecture · {listened} d’écoute",
+      "minutes": "{minutes, number} min",
+      "hoursMinutes": "{hours, number} h {minutes, number} min",
+      "lastYear": "12 derniers mois",
+      "dayTitle": "{date} : {read} de lecture, {listened} d’écoute",
+      "books": "Livres",
+      "bookDetail": "{read} de lecture · {listened} d’écoute · {count, plural, one {# séance} other {# séances}}, {average} en moyenne · {devices}",
+      "devices": "Appareils",
+      "reading": "Lecture",
+      "listening": "Écoute"
+    }
+  },
+  "HighlightsPage": {
+    "title": "Passages surlignés",
+    "explainer": "Les passages surlignés, notes et signets de tous les appareils synchronisés avec ce serveur, pour tous vos livres.",
+    "book": "Livre",
+    "allBooks": "Tous les livres",
+    "kind": "Type",
+    "allKinds": "Tout",
+    "sort": "Trier",
+    "sorts": {
+      "created": "Plus récents d’abord",
+      "modified": "Modifiés récemment",
+      "book": "Par livre"
+    },
+    "kinds": {
+      "highlight": "Passage surligné",
+      "note": "Note",
+      "bookmark": "Signet"
+    },
+    "kindsPlural": {
+      "highlight": "Passages surlignés",
+      "note": "Notes",
+      "bookmark": "Signets"
+    },
+    "search": "Rechercher",
+    "searchPlaceholder": "Rechercher dans les textes et les notes",
+    "exportMarkdown": "Exporter en Markdown",
+    "exportCsv": "Exporter en CSV",
+    "count": "{count, plural, one {# élément} other {# éléments}}",
+    "empty": "Rien pour l’instant. Les passages surlignés et les signets apparaissent ici dès qu’un appareil les synchronise.",
+    "noMatches": "Rien ne correspond à ces filtres.",
+    "bookmark": "Signet",
+    "bookmarkAt": "Signet à {percent, number} %",
+    "unanchored": "Introuvable dans le livre",
+    "unanchoredHint": "Le serveur n’a pas trouvé ce passage dans le fichier actuel du livre. Les autres appareils pourraient donc ne pas l’afficher au bon endroit.",
+    "delete": "Supprimer",
+    "deleteTitle": "Supprimer cet élément ?",
+    "deleteDescription": "Il sera supprimé de tous les appareils à leur prochaine synchronisation.",
+    "deleteFailed": "Échec de la suppression. Réessayez.",
+    "previous": "Précédent",
+    "next": "Suivant",
+    "pageOf": "Page {page, number} sur {pages, number}"
+  },
+  "SyncLogPage": {
+    "title": "Journal de synchronisation",
+    "statsTitle": "Statistiques de lecture",
+    "explainer": "Toutes les positions de lecture qu’un appareil a envoyées à ce serveur, de la plus récente à la plus ancienne, y compris celles que le serveur a refusées. Utile pour savoir quel appareil a fait reculer un livre. Les entrées sont gardées 180 jours. Les heures suivent le fuseau horaire de ce navigateur ; survolez une heure pour voir celle que l’appareil a indiquée.",
+    "empty": "Aucune position enregistrée pour l’instant. Les positions apparaissent ici dès qu’un appareil en envoie une.",
+    "book": "Livre",
+    "allBooks": "Tous les livres",
+    "newest": "Revenir aux plus récentes",
+    "older": "Entrées plus anciennes",
+    "unknownDevice": "Appareil inconnu",
+    "clientTime": "Heure de l’appareil : {time}",
+    "fromLocation": "Avant : {location}",
+    "toLocation": "Envoyée : {location}",
+    "previouslyFrom": "venait de {device}",
+    "columns": {
+      "received": "Reçue",
+      "book": "Livre",
+      "device": "Appareil",
+      "change": "Position",
+      "result": "Résultat"
+    },
+    "outcome": {
+      "accepted": "Enregistrée",
+      "unchanged": "Déjà enregistrée",
+      "rejected": "Refusée",
+      "error": "Erreur"
+    },
+    "formats": {
+      "ebook": "Ebook",
+      "audiobook": "Livre audio",
+      "readaloud": "Livre audio-texte"
+    }
+  },
   "AppSidebar": {
     "openNavigation": "Ouvrir la navigation",
     "create": "Créer",
     "home": "Accueil",
     "books": "Livres",
     "alignmentQuality": "Rapports d’alignement",
+    "readingStats": "Statistiques de lecture",
+    "syncLog": "Journal de synchronisation",
+    "highlights": "Passages surlignés",
     "allBooks": "Tous les livres",
     "collections": "Collections",
     "allCollections": "Toutes les collections",
@@ -1902,6 +2057,8 @@ declare const messages: {
       "resize": "Faites glisser pour redimensionner la couverture, double-cliquez pour réinitialiser",
       "oddShapeWarning": "Cette image mesure {width} × {height}, des proportions trop éloignées d’une couverture normale pour être affichées correctement. Elle sera rognée ou encadrée de bandes partout où elle apparaît."
     },
+    "leftToRead": "Encore environ {time} de lecture, à votre rythme",
+    "leftToListen": "Encore environ {time} d’écoute, à votre rythme",
     "narratedBy": "lu par",
     "writtenBy": "par",
     "addAuthor": "Ajouter un auteur...",
@@ -2199,6 +2356,7 @@ declare const messages: {
         "duration": "Durée",
         "fileSize": "Taille du fichier",
         "language": "Langue",
+        "languageGroup": "Langue",
         "alignmentConfidence": "Confiance de l’alignement",
         "alignmentGrade": "Qualité de l’alignement",
         "alignmentPreviousGrade": "Qualité de l’alignement précédent",
@@ -2219,6 +2377,7 @@ declare const messages: {
         "creators": "Autres contributeurs",
         "identifiers": "Identifiants",
         "format": "Format",
+        "audiobookKind": "Type d’audio",
         "review": "Mon avis",
         "search": "Recherche (tous les champs)",
         "narrators": "Narrateurs",
@@ -2236,6 +2395,10 @@ declare const messages: {
           "missing-readaloud": "Livre audio-texte manquant",
           "missing-files": "Fichiers manquants",
           "no-media": "Aucun média"
+        },
+        "audiobookKind": {
+          "narrated": "Lu par une personne",
+          "tts": "Synthèse vocale"
         },
         "alignmentGrade": {
           "S": "S",
@@ -2266,6 +2429,7 @@ declare const messages: {
         "duration": "Durée",
         "fileSize": "Taille",
         "language": "Langue",
+        "languageGroup": "Lang.",
         "alignmentConfidence": "Confiance",
         "alignmentGrade": "Qualité",
         "alignmentPreviousGrade": "Qualité préc.",
@@ -2729,6 +2893,12 @@ declare const messages: {
     }
   },
   "Reader": {
+    "newerPosition": {
+      "title": "Un autre appareil est à un endroit plus récent",
+      "description": "{title} était à {there} sur un autre appareil, enregistré {savedAt}. Ici, vous êtes à {here}. Quel endroit voulez-vous garder ?",
+      "go": "Aller à {there}",
+      "stay": "Rester à {here}"
+    },
     "toolbar": {
       "tableOfContents": "Table des matières",
       "noTableOfContents": "Aucune table des matières disponible",

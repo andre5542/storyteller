@@ -91,6 +91,12 @@ because those versions cannot read a database from Storyteller 3.
 - When you link a Kindle, the page that you must open has the address that the
   Kindle used. Before, it was `http://0.0.0.0:8001/device`.
 
+### Language
+
+- The web interface is available in French. Open the menu at your name, then
+  `English`, and choose French. The translation comes from upstream, and this
+  fork adds the French for its own pages.
+
 ### Books
 
 - A book can have several audiobooks, and each one keeps its own read-aloud. If
