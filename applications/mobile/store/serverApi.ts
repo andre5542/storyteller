@@ -4,7 +4,9 @@ import {
   createApi,
   fetchBaseQuery,
 } from "@reduxjs/toolkit/query/react"
+import Constants from "expo-constants"
 import * as SecureStore from "expo-secure-store"
+import { Platform } from "react-native"
 
 import { type CatalogFeed } from "@storyteller/web/src/catalogs/opdsAtom"
 import { type BookWithRelations } from "@storyteller/web/src/database/books"
@@ -17,6 +19,7 @@ import { upsertServerBooks } from "@/database/serverBooks"
 import { getLastListBooksResponse } from "@/database/servers"
 import { fetchLibrary, pageFetcher } from "@/lib/pagedBookSync"
 import { routeServerUrl } from "@/lib/serverRoute"
+import { appUserAgent } from "@/lib/userAgent"
 import { type ReadiumLocator } from "@/modules/readium/src/Readium.types"
 import { type UUID } from "@/uuid"
 
@@ -96,6 +99,9 @@ export const serverApi = createApi({
         routeServerUrl(server.baseUrl),
       ).toString(),
       async prepareHeaders(headers) {
+        const name = appUserAgent(Platform.OS, Constants.expoConfig?.version)
+        if (name) headers.set("User-Agent", name)
+
         if (extraOptions?.auth === false) return
 
         const accessToken = await SecureStore.getItemAsync(
@@ -377,6 +383,20 @@ export const serverApi = createApi({
         timeout: SYNC_REQUEST_TIMEOUT_MS,
       }),
     }),
+    // Fork servers only: minutes the rest of a book takes at the reader's own
+    // pace, from where this phone is in it
+    getTimeLeft: build.query<
+      { read: number | null; listen: number | null },
+      { serverUuid: UUID; bookUuid: UUID; progression: number }
+    >({
+      query: ({ serverUuid, bookUuid, progression }) => ({
+        url: "/stats/time-left",
+        apiVersion: "v3",
+        serverUuid,
+        params: { book: bookUuid, progression },
+        timeout: SYNC_REQUEST_TIMEOUT_MS,
+      }),
+    }),
     // Fork servers only: one Markdown file about the reader and their
     // library, to share with an AI assistant for book recommendations. A
     // mutation so the file isn't kept in the store's cache.
@@ -443,6 +463,7 @@ export const {
   useImportFromCatalogMutation,
   useListAnnotationsQuery,
   useGetStatsSummaryQuery,
+  useGetTimeLeftQuery,
   useGetLlmExportMutation,
 } = serverApi
 

@@ -119,11 +119,13 @@ const THIRTY_MINUTES = 30 * 60 * 1000
 export function AppSidebar({
   user,
   currentVersion,
+  forkCommit,
   initialSidebarGroups,
   ...props
 }: React.ComponentProps<typeof Sidebar> & {
   user: User
   currentVersion: string
+  forkCommit: string | null
   initialSidebarGroups: SidebarGroupWithItems[]
 }) {
   const { data: sidebarGroups = initialSidebarGroups } =
@@ -175,8 +177,18 @@ export function AppSidebar({
     {
       component: "web",
     },
-    { pollingInterval: THIRTY_MINUTES },
+    {
+      pollingInterval: THIRTY_MINUTES,
+      // Fork addition: these are the original's releases. To install one here
+      // would remove what the fork adds.
+      skip: forkCommit !== null,
+    },
   )
+
+  const versionName =
+    forkCommit === null
+      ? currentVersion
+      : `${currentVersion}, fork ${forkCommit}`
 
   const latestVersion = latestChangelog?.version ?? null
 
@@ -321,8 +333,8 @@ export function AppSidebar({
           <TooltipButton
             size="sm"
             variant="real-ghost"
-            tooltip={`Version: ${currentVersion}`}
-            aria-label={`Storyteller version ${currentVersion}`}
+            tooltip={`Version: ${versionName}`}
+            aria-label={`Storyteller version ${versionName}`}
             nativeButton={false}
             render={
               <V3Link

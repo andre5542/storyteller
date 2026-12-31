@@ -41,7 +41,8 @@ function inContainer() {
 
 /**
  * This server's watch API on the home network, or null when it can't be told.
- * A container only sees its own network, so there it has to be set.
+ * A container only sees its own network, so there it has to be set. An IP
+ * address, not a `.local` name: a real watch didn't reach one over Wi-Fi.
  */
 export function homeApiUrl(request: Pick<NextRequest, "nextUrl">) {
   const set = process.env["WATCH_HOME_URL"]?.trim()

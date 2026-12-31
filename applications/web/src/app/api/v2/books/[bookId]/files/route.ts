@@ -1,7 +1,7 @@
 import { createHash } from "node:crypto"
 import { createWriteStream } from "node:fs"
-import { type FileHandle, mkdir, open } from "node:fs/promises"
-import { relative, dirname, extname, join } from "node:path"
+import { type FileHandle, mkdir, open, stat } from "node:fs/promises"
+import { relative, dirname, extname } from "node:path"
 
 import { createReadableStreamFromReadable } from "@remix-run/node"
 import contentDisposition from "content-disposition"
@@ -81,9 +81,7 @@ async function getFilepath(
   const audioFiles = await getAudiobookTracks(filepath)
 
   if (audioFiles.length === 1 && !rpf) {
-    // We just confirmed there was one of these
-    // eslint-disable-next-line @typescript-eslint/no-non-null-assertion
-    return join(filepath, audioFiles[0])
+    return audioFiles[0]
   }
 
   const zipFilepath = scratchPath(
@@ -187,6 +185,36 @@ async function getFilepath(
   await promise
 
   return zipFilepath
+}
+
+async function isMissingFromDisk(filepath: string) {
+  try {
+    await stat(filepath)
+    return false
+  } catch (error) {
+    return error instanceof Error && "code" in error && error.code === "ENOENT"
+  }
+}
+
+async function handleOpenError(
+  error: unknown,
+  book: BookWithRelations,
+  format: Exclude<Format, "audiobook-rpf">,
+  version?: { directory: string },
+) {
+  const message = `Could not open ${format} for book with id ${book.uuid}`
+  logger.error({ msg: message, err: error })
+
+  // The error may be about another file, such as the ebook that an audiobook
+  // package takes its identifier from, so check the format's own path
+  const filepath = version?.directory ?? book[format]?.filepath
+  if (filepath && (await isMissingFromDisk(filepath))) {
+    // Fork addition: a missing audio version says nothing about the main one
+    if (!version) after(() => markFormatMissing(book.uuid, format))
+    return Response.json({ message }, { status: 404 })
+  }
+
+  return Response.json({ message }, { status: 500 })
 }
 
 /**
@@ -301,13 +329,8 @@ export const GET = withHasPermission<Params>("bookRead", {
   let filepath: string | null
   try {
     filepath = await getFilepath(book, format, rpf, version)
-  } catch {
-    if (!version) after(() => markFormatMissing(bookUuid, format))
-
-    return Response.json(
-      { message: `Could not open ${format} for book with id ${bookId}` },
-      { status: 404 },
-    )
+  } catch (error) {
+    return await handleOpenError(error, book, format, version)
   }
 
   if (!filepath) {
@@ -321,13 +344,8 @@ export const GET = withHasPermission<Params>("bookRead", {
   let file: FileHandle
   try {
     file = stack.use(await open(filepath))
-  } catch {
-    if (!version) after(() => markFormatMissing(bookUuid, format))
-
-    return Response.json(
-      { message: `Could not open ${format} for book with id ${bookId}` },
-      { status: 404 },
-    )
+  } catch (error) {
+    return await handleOpenError(error, book, format, version)
   }
 
   const stats = await file.stat()
@@ -377,6 +395,31 @@ export const GET = withHasPermission<Params>("bookRead", {
 
   const hash = await computeFileHashCached(filepath, stats)
 
+  const status = partialResponse ? 206 : 200
+  const headers = {
+    "Content-Disposition": contentDisposition(
+      `${book.title}${rpf ? packageExtension : extname(filepath)}`,
+      {
+        fallback: `${normalizedTitle}${rpf ? packageExtension : extname(filepath)}`,
+      },
+    ),
+    "Content-Type": rpf
+      ? MediaType.AUDIOBOOK_PACKAGE.mime
+      : (MediaType.fromPath(filepath) ?? MediaType.OCTET_STREAM).mime,
+    "Content-Length": `${end - start + 1}`,
+    "Accept-Ranges": "bytes",
+    "Last-Modified": new Date(stats.mtime).toISOString(),
+    Etag: etag,
+    "X-Storyteller-Hash": hash,
+    ...(partialResponse && {
+      "Content-Range": `bytes ${start}-${end}/${stats.size}`,
+    }),
+  }
+
+  if (request.method === "HEAD" || request.signal.aborted) {
+    return new Response(null, { status, headers })
+  }
+
   // dont make this `using`, we want to dispose of it manually
   const owned = stack.move()
   const readStream = file.createReadStream({ start, end })
@@ -392,28 +435,15 @@ export const GET = withHasPermission<Params>("bookRead", {
     }
     logger.error({ msg: "download stream error", err: error })
   })
-  readStream.once("close", () => void owned.disposeAsync())
+  const onAbort = () => readStream.destroy()
+  request.signal.addEventListener("abort", onAbort, { once: true })
+  readStream.once("close", () => {
+    request.signal.removeEventListener("abort", onAbort)
+    void owned.disposeAsync()
+  })
 
   return new Response(createReadableStreamFromReadable(readStream), {
-    status: partialResponse ? 206 : 200,
-    headers: {
-      "Content-Disposition": contentDisposition(
-        `${book.title}${rpf ? packageExtension : extname(filepath)}`,
-        {
-          fallback: `${normalizedTitle}${rpf ? packageExtension : extname(filepath)}`,
-        },
-      ),
-      "Content-Type": rpf
-        ? MediaType.AUDIOBOOK_PACKAGE.mime
-        : (MediaType.fromPath(filepath) ?? MediaType.OCTET_STREAM).mime,
-      "Content-Length": `${end - start + 1}`,
-      "Accept-Ranges": "bytes",
-      "Last-Modified": new Date(stats.mtime).toISOString(),
-      Etag: etag,
-      "X-Storyteller-Hash": hash,
-      ...(partialResponse && {
-        "Content-Range": `bytes ${start}-${end}/${stats.size}`,
-      }),
-    },
+    status,
+    headers,
   })
 })

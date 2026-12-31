@@ -14,6 +14,7 @@ import {
 } from "@v3/_/components/books/AuthorEditor"
 import { useBookForm } from "@v3/_/components/books/BookDetails/BookFormProvider"
 import { CoverEditor } from "@v3/_/components/books/BookDetails/CoverEditor"
+import { TimeLeft } from "@v3/_/components/books/BookDetails/TimeLeft"
 import { useProcessingRun } from "@v3/_/components/books/BookDetails/useProcessingRun"
 import {
   ProgressDisplayBar,
@@ -89,6 +90,7 @@ export function HeroSection({
   } = useBookForm()
   const t = useTranslation("BookDetailsPage")
   const tAlignment = useTranslation("BookDetailsPage.alignment")
+  const tHero = useTranslation("HomePage.hero")
   const c = useCommon()
 
   const permissions = usePermissions()
@@ -415,6 +417,14 @@ export function HeroSection({
               )
             })()}
 
+            <TimeLeft
+              book={book}
+              className={cn(
+                "text-tinted flex flex-wrap items-center gap-x-3 gap-y-1 text-xs",
+                alignRow,
+              )}
+            />
+
             <div className="mt-1">
               {hasDimensions && !ratingOverrideActive ? (
                 <button
@@ -481,7 +491,7 @@ export function HeroSection({
                     render={
                       <V3Link href={`/books/${book.uuid}/read?mode=readaloud`}>
                         <icon.Readaloud className="h-4 w-4" />
-                        Read
+                        {tHero("read")}
                       </V3Link>
                     }
                   />
@@ -496,7 +506,7 @@ export function HeroSection({
                     render={
                       <V3Link href={`/books/${book.uuid}/read?mode=epub`}>
                         <icon.BookAlt className="mr-1 h-4 w-4" />
-                        Read
+                        {tHero("read")}
                       </V3Link>
                     }
                   />
@@ -511,7 +521,7 @@ export function HeroSection({
                     render={
                       <V3Link href={`/books/${book.uuid}/read?mode=audiobook`}>
                         <icon.Headphones className="mr-1 h-4 w-4" />
-                        Listen
+                        {tHero("listen")}
                       </V3Link>
                     }
                   />

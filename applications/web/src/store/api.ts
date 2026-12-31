@@ -32,6 +32,7 @@ import {
   type User,
 } from "@/apiModels"
 import { type UpgradeResult } from "@/app/api/v2/books/[bookId]/upgrade-epub/route"
+import { type ImportedBook } from "@/app/api/v2/books/route"
 import { type BackupInfo } from "@/backups"
 import { type ApiTokenCreate } from "@/database/apiTokenTypes"
 import { type ApiTokenSummary } from "@/database/apiTokens"
@@ -127,6 +128,7 @@ import { type RunConfig } from "@/work/runConfig"
 import { type Stage } from "@/work/stages"
 
 import { subscribeToEventStream } from "./eventStream"
+import { type SessionPayload } from "./readingTime"
 
 type SingleUserSettingUpdate = {
   [K in keyof UserPreferences]: { name: K; value: UserPreferences[K] }
@@ -1031,7 +1033,7 @@ export const api = createApi({
       ],
     }),
     createBook: build.mutation<
-      BookWithRelations | { epub2Detected: true; paths: string[] },
+      ImportedBook | { epub2Detected: true; paths: string[] },
       {
         collection: UUID | undefined
         paths: string[]
@@ -2250,6 +2252,61 @@ export const api = createApi({
         `/changelog/latest?component=${component}`,
     }),
 
+    // Fork addition: reading and listening time from the web reader. It may be
+    // sent while the tab closes, which "keepalive" allows. A v3 path, too.
+    putReadingSessions: build.mutation<null, { sessions: SessionPayload[] }>({
+      queryFn: async ({ sessions }) => {
+        try {
+          const response = await fetch("/api/v3/stats/sessions", {
+            method: "PUT",
+            headers: { "Content-Type": "application/json" },
+            body: JSON.stringify({ sessions }),
+            keepalive: true,
+          })
+          if (!response.ok) {
+            return { error: { status: response.status, data: null } }
+          }
+          return { data: null }
+        } catch (error) {
+          return {
+            error: { status: "FETCH_ERROR" as const, error: String(error) },
+          }
+        }
+      },
+    }),
+
+    // Fork addition: minutes the rest of a book takes at the reader's pace. A
+    // v3 path, so it goes around the /api/v2 base.
+    getTimeLeft: build.query<
+      { read: number | null; listen: number | null },
+      { bookUuid: UUID; progression: number }
+    >({
+      queryFn: async ({ bookUuid, progression }) => {
+        const params = new URLSearchParams({
+          book: bookUuid,
+          progression: String(progression),
+        })
+        try {
+          const response = await fetch(
+            `/api/v3/stats/time-left?${params.toString()}`,
+          )
+          if (!response.ok) {
+            return { error: { status: response.status, data: null } }
+          }
+          return {
+            data: (await response.json()) as {
+              read: number | null
+              listen: number | null
+            },
+          }
+        } catch (error) {
+          return { error: { status: "FETCH_ERROR", error: String(error) } }
+        }
+      },
+      // Another device may have added time since
+      keepUnusedDataFor: 0,
+    }),
+
     // shelves
     getHomeStats: build.query<HomeStats, void>({
       query: () => "/home/stats",
@@ -3001,6 +3058,7 @@ export const {
   useDeleteUserBookRatingMutation,
   useListUserBookRatingsQuery,
   useGetHomeStatsQuery,
+  useGetTimeLeftQuery,
   useListHomeSectionsQuery,
   useSetHomeSectionsMutation,
   useUpdateHomeSectionMutation,

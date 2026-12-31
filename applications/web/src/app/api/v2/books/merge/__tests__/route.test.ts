@@ -191,6 +191,63 @@ describe("POST /api/v2/books/merge", () => {
     ).toEqual({ count: 0 })
   })
 
+  it("keeps the book with the text, whatever the order", async () => {
+    const response = await merge({
+      update: {},
+      relations: {},
+      from: [...books].reverse(),
+    })
+
+    expect(response?.status).toBe(200)
+    expect(bookRows().map(({ uuid }) => uuid)).toEqual([books[0]])
+  })
+
+  it("keeps the status of the audiobook if the ebook has none of its own", async () => {
+    ctx.sqlite
+      .prepare(`UPDATE book_to_status SET status_uuid = ? WHERE book_uuid = ?`)
+      .run(statuses["Reading"], books[1])
+
+    const response = await merge({ update: {}, relations: {}, from: books })
+
+    expect(response?.status).toBe(200)
+    expect(statusOf(books[0] ?? "", session.userId)).toBe("Reading")
+    expect(statusOf(books[0] ?? "", otherUserId)).toBe("Reading")
+  })
+
+  it("keeps the audiobook's label and its extra audio versions", async () => {
+    ctx.sqlite
+      .prepare(
+        `INSERT INTO audiobook_primary_info (book_uuid, label, kind) VALUES (?, 'Audible', 'narrated')`,
+      )
+      .run(books[1])
+    ctx.sqlite
+      .prepare(
+        `INSERT INTO audiobook_version (book_uuid, label, kind) VALUES (?, 'Kokoro', 'tts')`,
+      )
+      .run(books[1])
+
+    const response = await merge({
+      update: {},
+      relations: {},
+      from: books,
+    })
+
+    expect(response?.status).toBe(200)
+    const merged = (await response?.json()) as {
+      audiobooks: { primary: boolean; label: string; kind: string }[]
+    }
+    expect(
+      merged.audiobooks.map(({ primary, label, kind }) => [
+        primary,
+        label,
+        kind,
+      ]),
+    ).toEqual([
+      [true, "Audible", "narrated"],
+      [false, "Kokoro", "tts"],
+    ])
+  })
+
   it.each([
     ["a body that is not JSON", "{"],
     ["a missing book list", { update: {}, relations: {} }],

@@ -2,28 +2,55 @@
 
 > [!NOTE]
 >
-> This is a **personal fork** of
-> [Storyteller](https://gitlab.com/storyteller-platform/storyteller) with extra
-> features in the **Android app** and a few in the **server**. It is not a
-> mirror and isn't affiliated with the Storyteller project. For Storyteller
-> itself, use the
-> [official project on GitLab](https://gitlab.com/storyteller-platform/storyteller)
-> and please don't report this fork's changes there.
+> This is my fork of
+> [Storyteller](https://gitlab.com/storyteller-platform/storyteller), a
+> self-hosted server that lines up ebooks with their audiobooks. It is not
+> affiliated with the Storyteller project, so do not report its problems there.
 
-Storyteller+ lets the Android app and your e-readers reach your home Storyteller
-server from anywhere, through a Tailscale relay built into the app. Most changes
-are in the Android app (`applications/mobile`); the server (`applications/web`)
-adds reading stats, a sync log and some fixes, listed under
-[Server changes](#server-changes). The app still works with an upstream
-Storyteller server; it just doesn't get those server features. App features that
-need this fork's server say so below.
+With this fork, you can read and listen away from home without an open port on
+your router. The Android app, Storyteller+, contains a Tailscale relay that
+connects to your server, and your e-readers can use it too. The server syncs
+highlights, notes, bookmarks, and reading time, not only your reading position.
+
+[ereader-setup](https://github.com/andre5542/ereader-setup) shows how the
+server, the app, and the e-readers fit together.
+
+The app also works with the original server. The features marked with \* need
+this fork's server.
+
+<img src="../docs/images/highlight-sync.png" width="700" alt="A sentence highlighted on the Kindle shows in the Storyteller+ app and on the website's Highlights page" />
+
+_Highlight sync\*, with a test book._
+
+<img src="../docs/images/storyteller-stats.png" width="700" alt="Reading stats: this week, the streak, a calendar of 12 months, and the time for each book and device" />
+
+_Reading stats\* from all your devices, with made-up data._
+
+## Install
+
+Add `https://github.com/andre5542/storyteller` to
+[Obtainium](https://github.com/ImranR98/Obtainium), which installs the app and
+keeps it up to date. Or download the APK from
+[Releases](https://github.com/andre5542/storyteller/releases). It installs next
+to the Play Store app and does not replace it.
+
+By default, you get the stable release. For the untested Nightly builds, turn on
+_Include prereleases_ in Obtainium. See
+[Release channels](../docs/release-channels.md).
+
+The server image is `ghcr.io/andre5542/storyteller:latest`, for x86-64. The
+[server guide](https://github.com/andre5542/ereader-setup/blob/main/docs/server.md)
+explains how to install or upgrade it.
+
+To use Android Auto, turn on "Unknown sources" in Android Auto's developer
+settings.
 
 ## Tailscale relay
 
 ```mermaid
 flowchart LR
   subgraph away["Hotspot, or a Wi-Fi network you allow"]
-    kindle["Kindle with KOReader<br/>http://storyteller.local:8001"]
+    kindle["E-reader<br/>http://storyteller.local:8001"]
   end
   subgraph phone["Phone"]
     relay["Storyteller+ relay<br/>answers storyteller.local"]
@@ -35,125 +62,65 @@ flowchart LR
   relay == "Tailscale, encrypted" ==> server
 ```
 
-- **No Tailscale app needed**: Storyteller+ joins your tailnet itself.
-- **E-readers away from home**: devices on the phone's hotspot, or on a Wi-Fi
-  network you allow, reach the server at `http://storyteller.local:8001`, with
-  nothing to install on them.
-- **One address everywhere**: with **Switch automatically** on, the app uses
-  `http://storyteller.local:8001` and goes through the relay whenever it is
-  connected. Without the relay, the server has to publish that name (see the
-  `avahi-publish` note below).
-- **Only what you share**: just the ports you set (by default `8001` and `5758`)
-  on the one server you set. Mobile data and VPN networks never get access.
-  Allowing a Wi-Fi network needs location access, because Android shows Wi-Fi
-  names only to apps that have it.
+- You do not need the Tailscale app on the phone.
+- An e-reader on the phone's hotspot, or on a Wi-Fi network that you allow,
+  opens `http://storyteller.local:8001`. You install nothing on it for the
+  relay. A Kindle needs
+  [a small patch](https://github.com/andre5542/ereader-setup/blob/main/docs/devices.md#kindle)
+  to find `.local` names.
+- The relay only shares the ports that you list, on one server. By default,
+  these are `8001` for Storyteller and `5758` for KOSync or BookBridge. Devices
+  on mobile data or a VPN cannot use it.
+- At home, the server can answer to the same name, and the phone then stays
+  quiet.
+  [Publish the name](https://github.com/andre5542/ereader-setup/blob/main/docs/server.md#publish-storytellerlocal)
+  to use this.
 
 ### Set up the phone
 
-1. **Settings > Tailscale relay**: turn it on and log in to Tailscale.
-2. Enter the server's Tailscale IP or MagicDNS name, and save.
-3. Under **Who can use it**, turn on **Hotspot**. For Wi-Fi, turn on **Wi-Fi
-   network**, tap **Allow location access** (choose Precise), then join the
-   network and tap **Share on "name"**.
-4. Under **This phone**, turn on **Switch automatically**. If the app's server
-   is saved neither as `storyteller.local` nor as the relay's Tailscale address
-   (both switch), change it to `http://storyteller.local:8001` (Settings, pencil
-   next to the address).
-5. In the Tailscale admin console, turn off key expiry for `storyteller-relay`.
+1. In `Settings > Tailscale relay`, turn on the relay and log in to Tailscale.
+2. Enter the server's Tailscale IP address or MagicDNS name, and save.
+3. Under `Who can use it`, turn on `Hotspot`.
+4. If you want to use Wi-Fi too, turn on `Wi-Fi network`, tap
+   `Allow location access`, and choose Precise. Then join the network and tap
+   `Share on "name"`. Android only shows the names of networks to apps that have
+   this access.
+5. Under `This phone`, turn on `Switch automatically`. The app then uses the
+   relay when it is connected.
+6. If the app's server address is not `http://storyteller.local:8001` or the
+   server's Tailscale address, change it to the first one.
+7. In the Tailscale admin console, turn off key expiry for `storyteller-relay`.
 
-### Set up a Kindle
+To connect a Kindle or an Xteink, see
+[Devices](https://github.com/andre5542/ereader-setup/blob/main/docs/devices.md).
 
-Needs a jailbroken Kindle with KOReader ([guide](https://kindlemodding.org/)).
+## What is different in the app
 
-1. Install the
-   [Storyteller plugin](https://github.com/andre5542/storyteller-koreader-plugin)
-   in `koreader/plugins/` as `storyteller.koplugin`. This setup uses that fork
-   of
-   [xrishox's plugin](https://github.com/xrishox/Storyteller-Koreader-Plugin):
-   it reads the positions newer KOReader builds write, and can update itself
-   from its GitHub releases.
-2. Copy [`koreader/2-mdns-local.lua`](../koreader/2-mdns-local.lua) to
-   `koreader/patches/` and restart KOReader. It lets the Kindle find `.local`
-   names.
-3. In the plugin, set the server to `http://storyteller.local:8001` (`http`, not
-   `https`) and log in.
-4. Join the phone's hotspot or an allowed Wi-Fi network, then download a book
-   from the plugin.
-
-Optional: add `http://storyteller.local:8001/opds/v1` as an OPDS catalog, with
-the same login, to browse the library.
-
-At home without the phone, publish the name from the server instead, for example
-`avahi-publish -a -R storyteller.local <server's home IP>`.
-
-## Position sync
-
-Modeled on KOReader's progress sync: the app follows the server by default, with
-**Silently**, **Prompt** or **Never** for when the server is ahead or behind. It
-adds **Take me back**, a sync status with **Sync now**, and a sync history with
-**Restore**.
-
-## Other app changes
-
-- **Library for big collections**: sorting, filters, a compact list and an A–Z
-  bar, plus a Format filter (Ebook, Audiobook, Read-aloud).
-- **Android Auto**: chapter names, covers and a playback speed button;
-  read-alouds keep their place in the car.
-- **Audio versions**: pick which audiobook this phone plays when a book has
-  several, upload another, or make one the main audiobook.\*
-- **Browse Project Gutenberg** and add its books to the server.\*
-- **Upload to server** for books imported on the phone.
-- Background downloads and sync, server status, editable server addresses, a
-  None reading status, and a fix for books with commas in their file names.
-
-\* Needs this fork's server. Details for every item:
-[changes in detail](../docs/fork-changes.md).
-
-It installs as **Storyteller+** (`io.github.andre5542.storyteller`), next to the
-Play Store app.
+- Sync works as in KOReader. You choose what happens when the server is ahead or
+  behind, `Take me back` undoes a jump, and a history lets you go to an earlier
+  place.
+- Highlights, notes, and bookmarks sync, and so do your reading statistics.\*
+- The library has sorts, filters, and a compact list, for large collections.
+- Android Auto shows chapter names and covers, and has a speed button.
+- A book can have more than one audiobook, and you choose the one that the phone
+  plays.\*
+- You can add books from Project Gutenberg to your server.\*
+- You can upload a book from the phone to the server.
 
 ## Server changes
 
-These need the fork's image, `ghcr.io/andre5542/storyteller`
-([setup notes](https://github.com/andre5542/ereader-setup/blob/main/docs/server.md#running-the-forks-server-image)).
-It follows upstream's `main` (the Storyteller 3 beta), so you can switch between
-it and upstream's Storyteller 3 image both ways, but not back to 2.14 or older.
+- It syncs highlights, notes, bookmarks, and reading time between the app, the
+  web reader, the Kindle, and CrossInk.
+- It has pages for reading statistics and highlights, and a log of each position
+  that a device sends.
+- E-readers that cannot read WebP get JPEG covers.
+- It has an API for [WatchShelf](https://github.com/andre5542/WatchShelf), a
+  Garmin watch app. On a real watch, downloads still fail, so you cannot listen
+  there yet.
+- It fixes problems with uploads, covers, positions, and older EPUBs.
 
-- **Reading stats** page and a **sync log** of every position update.
-- **Audio versions**: several audiobooks per book.
-- **Project Gutenberg catalog** for the app.
-- **JPEG covers** for e-readers without WebP (CrossInk on the X3/X4, KOReader).
-- **Fixes**: uploads keep their cover, read-aloud-only books return "no
-  position" instead of a server error, no stale positions, and EPUB 2 imports.
-- **Diagnostics download** in Settings > Logs, and the server version in
-  Settings > Server.
-- **Garmin watch API** for the WatchShelf watch app, at `/api/watch`, so a
-  Garmin music watch can download and play audiobooks with no extra container.
-
-[Changes in detail](../docs/fork-changes.md), including what the fork adds to
-the database.
-
-## Install
-
-Download the APK from
-[Releases](https://github.com/andre5542/storyteller/releases), or add this
-repository to [Obtainium](https://github.com/ImranR98/Obtainium) to get updates.
-To use it in Android Auto, turn on "Unknown sources" in Android Auto's developer
-settings.
-
-Obtainium follows the **Stable** release; turn on _Include prereleases_ to get
-untested **Nightly** builds of `main`
-([release channels](../docs/release-channels.md)). The server image is
-`ghcr.io/andre5542/storyteller:latest`, rebuilt when server code on `main`
-changes.
-
-## How it's built
-
-GitHub Actions builds the APK and the server image from `main`, and runs checks
-on every pull request. The Tailscale relay is a Go library
-([`tsnet`](https://tailscale.com/kb/1244/tsnet)) bound with gomobile. To build
-and test locally, see
-[changes in detail](../docs/fork-changes.md#build-and-test-locally).
+[Changes in detail](../docs/fork-changes.md) lists everything, and explains how
+to build and test the code.
 
 ---
 

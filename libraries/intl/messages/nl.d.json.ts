@@ -338,7 +338,7 @@ declare const messages: {
     "createShelfWith": "Plank maken met selectie",
     "deleteTitle": "{count} {entity} verwijderen?",
     "deleteDescription": "Dit verwijdert de geselecteerde items en ontkoppelt ze van alle boeken. Dit kan niet ongedaan worden.",
-    "mergeTitle": "{target1} + {target2} samenvoegen?",
+    "mergeTitle": "{count, number} items samenvoegen in \"{target}\"?",
     "mergeDescription": "Alle boeken van de andere geselecteerde items worden toegewezen aan het doel. De andere items worden verwijderd.",
     "shiftSkipHint": "houd shift ingedrukt om dit de volgende keer over te slaan",
     "editTag": "Label bewerken",
@@ -436,7 +436,7 @@ declare const messages: {
     "upgradeTitle": "EPUB upgraden voor {count} boek(en)?",
     "upgradeDescription": "Converteert EPUB 2-bestanden naar EPUB 3.",
     "upgradeStarted": "EPUB-upgrade gestart",
-    "mergeTitle": "Samenvoegen in \"{target}\"?",
+    "mergeTitle": "{target1} + {target2} samenvoegen?",
     "mergeDescription": "De andere geselecteerde boeken worden hierin samengevoegd en daarna verwijderd. Dit kan niet ongedaan worden.",
     "addToShelf": "Aan schap toevoegen",
     "newShelf": "Nieuw schap...",
@@ -1570,6 +1570,7 @@ declare const messages: {
     "language": "Taal",
     "localeChanger": {
       "en": "Engels",
+      "fr": "Frans",
       "nl": "Nederlands"
     },
     "switchToNew": "Nieuwe interface proberen",
@@ -1619,6 +1620,8 @@ declare const messages: {
       "oddShapeWarning": "Deze afbeelding is {width}x{height} en wijkt verder af van een normale omslagvorm dan we kunnen tonen. Hij wordt overal bijgesneden of met balken getoond.",
       "viewFullScreen": "Geef weer in volledig scherm"
     },
+    "leftToRead": "Nog ongeveer {time} te lezen, in jouw tempo",
+    "leftToListen": "Nog ongeveer {time} te luisteren, in jouw tempo",
     "narratedBy": "verteld door",
     "writtenBy": "door",
     "addAuthor": "Auteur toevoegen...",
@@ -1937,7 +1940,6 @@ declare const messages: {
     "addToBookHintFolder": "Een EPUB of een map met audiobestanden. Je kiest daarna het formaat.",
     "unsupportedFiles": "Sleep één EPUB of een set audiobestanden naar het boek",
     "unsupportedPaths": "Sleep één EPUB of één map met audiobestanden naar het boek",
-    "importFailed": "De gesleepte bestanden konden niet worden geïmporteerd",
     "replaceFailed": "Het gesleepte bestand kon niet aan dit boek worden toegevoegd",
     "addConfirm": "Toevoegen",
     "replaceConfirm": "Vervangen"

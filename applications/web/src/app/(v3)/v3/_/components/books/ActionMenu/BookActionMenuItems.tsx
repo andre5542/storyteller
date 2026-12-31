@@ -77,7 +77,6 @@ import {
   useClearBooksCacheMutation,
   useDeleteBooksMutation,
   useGetBooksCacheUsageQuery,
-  useGetCurrentUserQuery,
   useMergeBooksMutation,
   useRecomputeAlignmentReportsMutation,
   useRelocateToInternalMutation,
@@ -184,8 +183,6 @@ export function useBookActionItems({
 
   const bookUuids = books.map((b) => b.uuid)
   const count = books.length
-
-  const { data: currentUser } = useGetCurrentUserQuery()
 
   const [addToCollections] = useAddBooksToCollectionsMutation()
   const [scanBooks] = useScanBooksMutation()
@@ -372,14 +369,7 @@ export function useBookActionItems({
           series: uniqueSeries,
           collections: uniqueCollections,
           tags: uniqueTags,
-          ...((ebookBook.status || audiobookBook.status) &&
-            currentUser && {
-              status: {
-                statusUuid: (ebookBook.status?.uuid ||
-                  audiobookBook.status?.uuid) as UUID,
-                userId: currentUser.id,
-              },
-            }),
+          // The server keeps the status that was set last
         },
         from: bookUuids,
         ...(mergesAudioVersions && { primaryAudiobookFrom: ebookBook.uuid }),
@@ -396,7 +386,6 @@ export function useBookActionItems({
     books,
     onAfterDestructive,
     mergeBooks,
-    currentUser,
     bookUuids,
     mergesAudioVersions,
     t,

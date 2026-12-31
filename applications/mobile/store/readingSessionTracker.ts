@@ -157,14 +157,40 @@ export function finishReading(session: OpenSession, now: number): OpenSession {
   }
 }
 
+/**
+ * How far into the whole audio the player is, from 0 to 1, or null while the
+ * tracks aren't loaded
+ */
+export function tracksProgression(
+  tracks: { duration: number }[],
+  trackIndex: number,
+  position: number,
+): number | null {
+  if (!tracks[trackIndex]) return null
+  const total = tracks.reduce((sum, track) => sum + track.duration, 0)
+  if (!(total > 0)) return null
+  const before = tracks
+    .slice(0, trackIndex)
+    .reduce((sum, track) => sum + track.duration, 0)
+  return Math.min(1, Math.max(0, (before + position) / total))
+}
+
 /** Counts the time since the last tick, up to MAX_TICK_GAP_MS */
-export function tickSession(session: OpenSession, now: number): OpenSession {
+export function tickSession(
+  session: OpenSession,
+  now: number,
+  progression: number | null = null,
+): OpenSession {
   const gap = now - session.lastTickAt
   if (gap <= 0) return session
   return {
     ...session,
     lastTickAt: now,
     activeMs: session.activeMs + Math.min(gap, MAX_TICK_GAP_MS),
+    // Known from the first tick on: when play is pressed, the player may not
+    // have said yet where it is
+    startProgression: session.startProgression ?? progression,
+    endProgression: progression ?? session.endProgression,
   }
 }
 

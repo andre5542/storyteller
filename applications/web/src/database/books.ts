@@ -1208,6 +1208,187 @@ export async function getBookByAudiobookFilepathPrefix(
     .executeTakeFirst()
 }
 
+/**
+ * Fork addition. Moves what a merge would otherwise delete along with the
+ * merged books: highlights, notes and bookmarks, reading and listening
+ * sessions, the position log, and v3 progressions.
+ */
+async function moveReadingDataToBook(
+  tr: Transaction<DB>,
+  bookUuid: UUID,
+  fromBookUuids: UUID[],
+) {
+  // Devices ask for a book's changes since the last revision they saw, so
+  // each moved annotation needs a revision newer than any they have
+  const annotations = await tr
+    .selectFrom("annotation")
+    .select("uuid")
+    .where("bookUuid", "in", fromBookUuids)
+    .orderBy("revision")
+    .execute()
+  if (annotations.length) {
+    const { latest } = await tr
+      .selectFrom("annotation")
+      .select((eb) => eb.fn.max("revision").as("latest"))
+      .executeTakeFirstOrThrow()
+    let revision = latest
+    for (const annotation of annotations) {
+      await tr
+        .updateTable("annotation")
+        .set({ bookUuid, revision: ++revision })
+        .where("uuid", "=", annotation.uuid)
+        .execute()
+    }
+  }
+
+  await tr
+    .updateTable("readingSession")
+    .set({ bookUuid })
+    .where("bookUuid", "in", fromBookUuids)
+    .execute()
+
+  await tr
+    .updateTable("positionUpdateLog")
+    .set({ bookUuid })
+    .where("bookUuid", "in", fromBookUuids)
+    .execute()
+
+  // Both tables have a unique key that a book of the merge may already use.
+  // The target's own row wins; the other goes with its book.
+  const from = sql.join(fromBookUuids)
+  await sql`UPDATE OR IGNORE progression_history SET book_uuid = ${bookUuid} WHERE book_uuid IN (${from})`.execute(
+    tr,
+  )
+  await sql`UPDATE OR IGNORE progression SET book_uuid = ${bookUuid} WHERE book_uuid IN (${from})`.execute(
+    tr,
+  )
+
+  // The books' formats now share one place. Keep only each reader's newest,
+  // so that no format answers with where they were in the other book.
+  const positions = await tr
+    .selectFrom("position")
+    .select(["userId", "timestamp"])
+    .where("bookUuid", "=", bookUuid)
+    .execute()
+  const progressions = await tr
+    .selectFrom("progression")
+    .select(["uuid", "userId", "modified"])
+    .where("bookUuid", "=", bookUuid)
+    .execute()
+
+  const newest = new Map<string, number>()
+  for (const { userId, time } of [
+    ...positions.map((row) => ({
+      userId: row.userId,
+      time: row.timestamp,
+    })),
+    ...progressions.map((row) => ({
+      userId: row.userId,
+      time: row.modified.valueOf(),
+    })),
+  ]) {
+    newest.set(userId, Math.max(newest.get(userId) ?? 0, time))
+  }
+
+  const stale = progressions.filter(
+    (row) => row.modified.valueOf() < (newest.get(row.userId) ?? 0),
+  )
+  if (stale.length) {
+    await tr
+      .deleteFrom("progression")
+      .where(
+        "uuid",
+        "in",
+        stale.map((row) => row.uuid),
+      )
+      .execute()
+  }
+}
+
+/**
+ * Fork addition. Each reader keeps one status and one rating when books are
+ * merged. The status is the one they set last, where the one that every new
+ * book starts with counts for nothing. The rating is their newest, and a
+ * review that only the other book has stays too. The book that stays is on
+ * every shelf that one of them was on.
+ */
+async function mergeStatusesRatingsAndShelves(
+  tr: Transaction<DB>,
+  bookUuid: UUID,
+  fromBookUuids: UUID[],
+) {
+  const all = [bookUuid, ...fromBookUuids]
+
+  const statuses = await tr
+    .selectFrom("bookToStatus")
+    .innerJoin("status", "status.uuid", "bookToStatus.statusUuid")
+    .select([
+      "bookToStatus.bookUuid",
+      "bookToStatus.userId",
+      "bookToStatus.statusUuid",
+    ])
+    .where("bookToStatus.bookUuid", "in", all)
+    .orderBy("status.isDefault")
+    .orderBy("bookToStatus.updatedAt", "desc")
+    .execute()
+  const decided = new Set<UUID>()
+  for (const { userId, statusUuid, bookUuid: from } of statuses) {
+    if (decided.has(userId)) continue
+    decided.add(userId)
+    if (from === bookUuid) continue
+    const { numUpdatedRows } = await tr
+      .updateTable("bookToStatus")
+      .set({ statusUuid })
+      .where("bookUuid", "=", bookUuid)
+      .where("userId", "=", userId)
+      .executeTakeFirstOrThrow()
+    if (numUpdatedRows > 0n) continue
+    await tr
+      .insertInto("bookToStatus")
+      .values({ bookUuid, userId, statusUuid })
+      .execute()
+  }
+
+  const ratings = await tr
+    .selectFrom("userBookRating")
+    .select(["uuid", "bookUuid", "userId", "rating", "review"])
+    .where("bookUuid", "in", all)
+    .orderBy("updatedAt", "desc")
+    .execute()
+  for (const userId of new Set(ratings.map((row) => row.userId))) {
+    const theirs = ratings.filter((row) => row.userId === userId)
+    const kept = theirs.find((row) => row.rating !== null) ?? theirs[0]
+    if (!kept || (theirs.length === 1 && kept.bookUuid === bookUuid)) continue
+    const review =
+      kept.review ?? theirs.find((row) => row.review !== null)?.review ?? null
+    await tr
+      .deleteFrom("userBookRating")
+      .where("bookUuid", "in", all)
+      .where("userId", "=", userId)
+      .where("uuid", "!=", kept.uuid)
+      .execute()
+    await tr
+      .updateTable("userBookRating")
+      .set({ bookUuid, review })
+      .where("uuid", "=", kept.uuid)
+      .execute()
+  }
+
+  for (const from of fromBookUuids) {
+    await tr
+      .updateTable("shelfBook")
+      .set({ bookUuid })
+      .where("bookUuid", "=", from)
+      .where("shelfUuid", "not in", (eb) =>
+        eb
+          .selectFrom("shelfBook as kept")
+          .select("kept.shelfUuid")
+          .where("kept.bookUuid", "=", bookUuid),
+      )
+      .execute()
+  }
+}
+
 export async function deleteBook(
   bookUuid: UUID,
   options?: {
@@ -1808,6 +1989,9 @@ export async function updateBook(
           )
           .execute()
       }
+
+      await moveReadingDataToBook(tr, uuid, relations.books)
+      await mergeStatusesRatingsAndShelves(tr, uuid, relations.books)
 
       // copy the import rules to the target book
       await tr

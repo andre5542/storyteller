@@ -3,6 +3,7 @@ import { z } from "zod"
 import {
   AudiobookVersionError,
   moveAudiobookIntoVersion,
+  moveAudiobookVersions,
 } from "@/assets/audiobookVersions"
 import {
   extractAndPersistAudioCover,
@@ -11,6 +12,7 @@ import {
 import { relocateAssetsIntoBook } from "@/assets/fs"
 import { pathBelongsTo } from "@/assets/library/paths"
 import { withHasPermission } from "@/auth/auth"
+import { setAudiobookPrimaryInfo } from "@/database/audiobookVersions"
 import { getBook, getBooks, updateBook } from "@/database/books"
 import { ASSETS_DIR } from "@/directories"
 import { uuidv4 } from "@/schemas/uuid"
@@ -105,7 +107,15 @@ export const POST = withHasPermission("bookCreate")(async (request) => {
     )
   }
 
-  let [first, ...toMerge] = books
+  // Fork addition: the book with the read-aloud stays, or else the one with the
+  // ebook. What the read-aloud was made with belongs to its book.
+  let first =
+    books.find((book) => book.readaloud) ??
+    books.find((book) => book.ebook) ??
+    books[0]
+  let toMerge = books.filter((book) => book.uuid !== first?.uuid)
+  // The book whose audiobook is the main one after the merge
+  let mainAudioBook = books.find((book) => book.audiobook)
 
   // Fork addition: several audiobooks become audio versions of one book.
   if (counts.audiobook > 1) {
@@ -116,6 +126,7 @@ export const POST = withHasPermission("bookCreate")(async (request) => {
       withAudio.find((book) => book.readaloud) ||
       withAudio.find((book) => book.ebook) ||
       withAudio[0]
+    mainAudioBook = primaryBook
     const target =
       books.find((book) => book.readaloud) ??
       books.find((book) => book.ebook) ??
@@ -141,7 +152,11 @@ export const POST = withHasPermission("bookCreate")(async (request) => {
 
     try {
       for (const source of sources) {
-        await moveAudiobookIntoVersion(first, source)
+        const main = source.audiobooks.find((entry) => entry.primary)
+        await moveAudiobookIntoVersion(first, source, {
+          ...(main?.label && { label: main.label }),
+          kind: main?.kind ?? null,
+        })
       }
     } catch (error) {
       if (error instanceof AudiobookVersionError) {
@@ -155,6 +170,19 @@ export const POST = withHasPermission("bookCreate")(async (request) => {
 
     // The target's audiobook may have just become a version of itself.
     first = (await getBook(first.uuid)) ?? first
+  }
+
+  if (first) {
+    for (const source of toMerge) {
+      await moveAudiobookVersions(first, source)
+    }
+    if (mainAudioBook && mainAudioBook.uuid !== first.uuid) {
+      const main = mainAudioBook.audiobooks.find((entry) => entry.primary)
+      await setAudiobookPrimaryInfo(first.uuid, {
+        label: main?.label ?? null,
+        kind: main?.kind ?? null,
+      })
+    }
   }
 
   let merged = await updateBook(

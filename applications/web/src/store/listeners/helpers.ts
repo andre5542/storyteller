@@ -4,6 +4,7 @@ import {
   Link,
   Locator,
   LocatorLocations,
+  type GuidedNavigationDocument,
   type Publication,
   getTime,
 } from "@readium/shared"
@@ -11,6 +12,7 @@ import {
 import {
   type AudioClip,
   type TocItem,
+  collectAllFragments,
   getAudiobookLocator,
   getClip,
   getFragmentForClip,
@@ -20,6 +22,7 @@ import {
   getResourceHrefFromApiUrl,
 } from "@/reader/BookService"
 import { withActiveFrame } from "@/reader/frameUtils"
+import { spokenFragmentAt } from "@/reader/spokenPlace"
 import { readerPlayer } from "@/services/AudioPlayerService"
 import {
   getAudioToTextMap,
@@ -277,6 +280,63 @@ export const getHrefFromActiveFrame = (frame?: FrameManager) => {
 
     return href
   }, frame)
+}
+
+/** The html of a chapter; the last one read is kept */
+async function readChapter(publication: Publication, href: string) {
+  let resource = getResource()
+  if (!resource || resource.href !== href) {
+    resource = {
+      href,
+      content:
+        (await publication.get(new Link({ href })).readAsString()) ?? null,
+    }
+    registerResource(resource)
+  }
+  return resource.content
+}
+
+/**
+ * Fork addition: where the audio is at a place in the text, also when the place
+ * doesn't name a sentence. Read without audio, the web reader only saves how
+ * much of the chapter comes before it, and the audio used to start at the top
+ * of the chapter then.
+ */
+export async function getClipForPlace(
+  publication: Publication,
+  guide: GuidedNavigationDocument,
+  locator: Locator,
+  progression = locator.locations.progression,
+): Promise<AudioClip | null> {
+  const fragment = locator.locations.fragments[0]
+  const spoken = collectAllFragments(guide.guided ?? [])
+    .filter(({ href }) => href === locator.href)
+    .map(({ fragment }) => fragment)
+  if (spoken.length === 0) return null
+  if (fragment !== undefined && spoken.includes(fragment)) {
+    return getClip(guide, locator)
+  }
+
+  const html = await readChapter(publication, locator.href)
+  const found =
+    html && spokenFragmentAt(html, spoken, { fragment, progression })
+  if (!found) return getClip(guide, locator)
+  return getClip(
+    guide,
+    locator.copyWithLocations(new LocatorLocations({ fragments: [found] })),
+  )
+}
+
+/**
+ * Fork addition: the same for a move in the text while the audio is paused, to
+ * a chapter in the contents for example. Undefined if nothing is spoken there.
+ */
+export async function getClipForPausedPlace(locator: Locator) {
+  const publication = getPublication()
+  if (!publication || !getTextToAudioMap()?.get(locator.href)) return
+  const guide = (await getGuidesForText(publication, locator.href))?.[0]
+  if (!guide) return
+  return getClipForPlace(publication, guide, locator)
 }
 
 /**

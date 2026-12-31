@@ -5,7 +5,12 @@ import Link from "next/link"
 import { usePathname } from "next/navigation"
 import { type SingleParser, parseAsString, useQueryState } from "nuqs"
 import { useEffect, useEffectEvent, useMemo, useRef, useState } from "react"
-import { type FieldErrors, useForm, useFormState } from "react-hook-form"
+import {
+  type FieldErrors,
+  useForm,
+  useFormState,
+  useWatch,
+} from "react-hook-form"
 import { toast } from "sonner"
 import { type z } from "zod"
 
@@ -72,6 +77,7 @@ import { MaintenanceTab } from "./maintenance-tab"
 import { MetadataPage } from "./metadata-page"
 import { ProcessingPage } from "./processing-page"
 import { QueueTab } from "./queue-tab"
+import { useScheduleInterval } from "./schedule-interval"
 import { ServerPage } from "./server-page"
 import { type IsMatch, SearchContext } from "./shared"
 import { TAB_ICONS } from "./tab-icons"
@@ -237,6 +243,7 @@ export function SettingsForm({
   configLockedKeys,
   capabilities,
   currentVersion,
+  forkCommit,
   initialUsers,
   initialInvites,
 }: {
@@ -245,6 +252,7 @@ export function SettingsForm({
   configLockedKeys: (keyof Settings)[]
   capabilities: ServerCapabilities
   currentVersion: string
+  forkCommit: string | null
   initialUsers?: User[]
   initialInvites?: Invite[]
 }) {
@@ -268,6 +276,11 @@ export function SettingsForm({
   const { errors, dirtyFields, isDirty } = useFormState({
     control: form.control,
   })
+  const scanCron = useWatch({
+    control: form.control,
+    name: "scanCronExpression",
+  })
+  const interval = useScheduleInterval(scanCron)
   const errorCount = Object.keys(errors).length
 
   const lastSavedAudioSuffix = useRef(settings.audioTranscodeSuffix)
@@ -277,16 +290,31 @@ export function SettingsForm({
   } | null>(null)
 
   const onSubmit = async (data: z.output<typeof SettingsSchema>) => {
+    if (interval.invalid) {
+      const section = t("tabs.files.sections.scanning.title")
+      const field = interval.advanced
+        ? t("tabs.files.sections.scanning.cronExpression")
+        : t("tabs.files.sections.scanning.scanInterval")
+      toast.error(`${section}: ${field}`, {
+        description: interval.advanced
+          ? t("emptyCronExpression")
+          : t("invalidScheduleInterval"),
+      })
+      return
+    }
     const changed = Object.keys(dirtyFields) as (keyof Settings)[]
     const payload = Object.fromEntries(
       changed.map((key) => [key, data[key]]),
     ) as Partial<Settings>
+
+    if (interval.changed) payload.scanCronExpression = interval.expression
 
     try {
       const saved = await updateSettings(payload).unwrap()
       const fromSuffix = resolveTranscodeSuffix(lastSavedAudioSuffix.current)
       const toSuffix = resolveTranscodeSuffix(data.audioTranscodeSuffix)
       lastSavedAudioSuffix.current = saved.audioTranscodeSuffix
+      interval.reset()
       form.reset(settingsFormValues(saved))
       toast.success(t("settingsSavedSuccessfully"))
       if (fromSuffix !== toSuffix) {
@@ -467,7 +495,7 @@ export function SettingsForm({
   const tabContent = (
     <>
       <DocumentTitle parts={[activeTabDef?.label, title]} />
-      {activeTab === "files" && <FilesPage />}
+      {activeTab === "files" && <FilesPage interval={interval} />}
       {activeTab === "metadata" && <MetadataPage />}
       {activeTab === "processing" && <ProcessingPage />}
       {activeTab === "server" && (
@@ -481,7 +509,7 @@ export function SettingsForm({
         />
       )}
       {activeTab === "changelog" && (
-        <ChangelogTab currentVersion={currentVersion} />
+        <ChangelogTab currentVersion={currentVersion} forkCommit={forkCommit} />
       )}
       {activeTab === "maintenance" && <MaintenanceTab />}
       {activeTab === "logs" && <LogsTab />}
@@ -521,7 +549,7 @@ export function SettingsForm({
           <Button
             type="submit"
             form="settings-form"
-            disabled={isSaving || !isDirty}
+            disabled={isSaving || (!isDirty && !interval.changed)}
             size="sm"
           >
             {isSaving && <Spinner />}
@@ -617,7 +645,7 @@ export function SettingsForm({
                   <Button
                     type="submit"
                     form="settings-form"
-                    disabled={isSaving || !isDirty}
+                    disabled={isSaving || (!isDirty && !interval.changed)}
                     size="sm"
                   >
                     {isSaving && <Spinner />}
