@@ -30,6 +30,9 @@ _The home screen in an Android emulator, with test books._
 - The app sends the place of a book when it changes. It asks the server about
   the other downloaded books every 3 minutes, not every 3 seconds as before. The
   open book is still checked every few seconds.
+- The original app got a new sync for Storyteller 3 servers in December 2026. Its
+  code is here, but this fork does not use it. It follows the server without a
+  question, has no `Take me back` or history, and only checks the open book.
 - The app gets the library in pages of 100 books, and gets a cover only when you
   scroll to it.
 
@@ -70,9 +73,10 @@ The server needs this fork's image, `ghcr.io/andre5542/storyteller`. The
 explains the upgrade.
 
 The image follows upstream's `main` branch, which is the Storyteller 3 beta, and
-adds its own tables to the database. Upstream's Storyteller 3 image ignores
-them, so you can switch between the two images. Do not switch to 2.14 or older,
-because those versions cannot read a database from Storyteller 3.
+adds its own tables to the database. The last update from upstream is of
+December 31, 2026. Upstream's Storyteller 3 image ignores those tables, so you
+can switch between the two images. Do not switch to 2.14 or older, because those
+versions cannot read a database from Storyteller 3.
 
 The server does not announce the releases of the original Storyteller. Before,
 it showed "A new version (v2.14.28) is available", which is one of the versions
