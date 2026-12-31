@@ -52,9 +52,9 @@ def main() -> int:
                 "localStorage.setItem('storyteller_dismissed_changelog_version', '9999.0.0')")
             context.add_cookies([{"name": "st_token", "value": server.token, "url": server.base}])
             tab = context.new_page()
-            # The server's one-time notices can open at any moment after a page loads
+            # The server's one-time notices open one after the other, at any moment after a page loads
             tab.add_locator_handler(tab.get_by_role("button", name="Got it").first,
-                                    lambda button: button.click())
+                                    lambda button: button.click(), no_wait_after=True)
 
             def picture(name: str) -> None:
                 tab.wait_for_timeout(800)
