@@ -191,6 +191,29 @@ describe("POST /api/v2/books/merge", () => {
     ).toEqual({ count: 0 })
   })
 
+  it("keeps the book with the text, whatever the order", async () => {
+    const response = await merge({
+      update: {},
+      relations: {},
+      from: [...books].reverse(),
+    })
+
+    expect(response?.status).toBe(200)
+    expect(bookRows().map(({ uuid }) => uuid)).toEqual([books[0]])
+  })
+
+  it("keeps the status of the audiobook if the ebook has none of its own", async () => {
+    ctx.sqlite
+      .prepare(`UPDATE book_to_status SET status_uuid = ? WHERE book_uuid = ?`)
+      .run(statuses["Reading"], books[1])
+
+    const response = await merge({ update: {}, relations: {}, from: books })
+
+    expect(response?.status).toBe(200)
+    expect(statusOf(books[0] ?? "", session.userId)).toBe("Reading")
+    expect(statusOf(books[0] ?? "", otherUserId)).toBe("Reading")
+  })
+
   it("keeps the audiobook's label and its extra audio versions", async () => {
     ctx.sqlite
       .prepare(

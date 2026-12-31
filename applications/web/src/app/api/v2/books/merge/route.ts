@@ -107,7 +107,13 @@ export const POST = withHasPermission("bookCreate")(async (request) => {
     )
   }
 
-  let [first, ...toMerge] = books
+  // Fork addition: the book with the read-aloud stays, or else the one with the
+  // ebook. What the read-aloud was made with belongs to its book.
+  let first =
+    books.find((book) => book.readaloud) ??
+    books.find((book) => book.ebook) ??
+    books[0]
+  let toMerge = books.filter((book) => book.uuid !== first?.uuid)
   // The book whose audiobook is the main one after the merge
   let mainAudioBook = books.find((book) => book.audiobook)
 

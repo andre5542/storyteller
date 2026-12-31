@@ -1305,6 +1305,90 @@ async function moveReadingDataToBook(
   }
 }
 
+/**
+ * Fork addition. Each reader keeps one status and one rating when books are
+ * merged. The status is the one they set last, where the one that every new
+ * book starts with counts for nothing. The rating is their newest, and a
+ * review that only the other book has stays too. The book that stays is on
+ * every shelf that one of them was on.
+ */
+async function mergeStatusesRatingsAndShelves(
+  tr: Transaction<DB>,
+  bookUuid: UUID,
+  fromBookUuids: UUID[],
+) {
+  const all = [bookUuid, ...fromBookUuids]
+
+  const statuses = await tr
+    .selectFrom("bookToStatus")
+    .innerJoin("status", "status.uuid", "bookToStatus.statusUuid")
+    .select([
+      "bookToStatus.bookUuid",
+      "bookToStatus.userId",
+      "bookToStatus.statusUuid",
+    ])
+    .where("bookToStatus.bookUuid", "in", all)
+    .orderBy("status.isDefault")
+    .orderBy("bookToStatus.updatedAt", "desc")
+    .execute()
+  const decided = new Set<UUID>()
+  for (const { userId, statusUuid, bookUuid: from } of statuses) {
+    if (decided.has(userId)) continue
+    decided.add(userId)
+    if (from === bookUuid) continue
+    const { numUpdatedRows } = await tr
+      .updateTable("bookToStatus")
+      .set({ statusUuid })
+      .where("bookUuid", "=", bookUuid)
+      .where("userId", "=", userId)
+      .executeTakeFirstOrThrow()
+    if (numUpdatedRows > 0n) continue
+    await tr
+      .insertInto("bookToStatus")
+      .values({ bookUuid, userId, statusUuid })
+      .execute()
+  }
+
+  const ratings = await tr
+    .selectFrom("userBookRating")
+    .select(["uuid", "bookUuid", "userId", "rating", "review"])
+    .where("bookUuid", "in", all)
+    .orderBy("updatedAt", "desc")
+    .execute()
+  for (const userId of new Set(ratings.map((row) => row.userId))) {
+    const theirs = ratings.filter((row) => row.userId === userId)
+    const kept = theirs.find((row) => row.rating !== null) ?? theirs[0]
+    if (!kept || (theirs.length === 1 && kept.bookUuid === bookUuid)) continue
+    const review =
+      kept.review ?? theirs.find((row) => row.review !== null)?.review ?? null
+    await tr
+      .deleteFrom("userBookRating")
+      .where("bookUuid", "in", all)
+      .where("userId", "=", userId)
+      .where("uuid", "!=", kept.uuid)
+      .execute()
+    await tr
+      .updateTable("userBookRating")
+      .set({ bookUuid, review })
+      .where("uuid", "=", kept.uuid)
+      .execute()
+  }
+
+  for (const from of fromBookUuids) {
+    await tr
+      .updateTable("shelfBook")
+      .set({ bookUuid })
+      .where("bookUuid", "=", from)
+      .where("shelfUuid", "not in", (eb) =>
+        eb
+          .selectFrom("shelfBook as kept")
+          .select("kept.shelfUuid")
+          .where("kept.bookUuid", "=", bookUuid),
+      )
+      .execute()
+  }
+}
+
 export async function deleteBook(
   bookUuid: UUID,
   options?: {
@@ -1907,6 +1991,7 @@ export async function updateBook(
       }
 
       await moveReadingDataToBook(tr, uuid, relations.books)
+      await mergeStatusesRatingsAndShelves(tr, uuid, relations.books)
 
       // copy the import rules to the target book
       await tr
