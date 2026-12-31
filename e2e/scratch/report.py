@@ -35,9 +35,9 @@ def main():
         href = lambda c: first.replace("ch1.", f"ch{c}.")
         ctx = lambda t: {"prevSentence": None, "matchedSentence": t, "nextSentence": None}
         ch = [{"href":href(c),"firstMatchedSentenceId":0 if c!=3 else 6,"lastMatchedSentenceId":book.PARAGRAPHS*2-1,"firstMatchedSentenceContext":ctx("a"),"lastMatchedSentenceContext":ctx("b"),"chapterSentenceCount":book.PARAGRAPHS*2,"alignedSentenceCount":book.PARAGRAPHS*2-(6 if c==3 else 0),"audioFiles":[{"filepath":f"ch{c}.mp3","start":0,"end":dur}]} for c in range(2,n)]
-        rep = {"chapters":ch,"unalignedChapters":[{"href":href(1),"sentenceCount":0,"reason":"too-short"},{"href":href(n),"sentenceCount":40,"reason":"not-found"}],"audioFiles":[{"filepath":f"ch{c}.mp3","duration":dur} for c in range(1,n+1)],"unalignedAudioFiles":[{"filepath":"ch1.mp3","start":0,"end":dur},{"filepath":f"ch{n}.mp3","start":0,"end":dur}]}
+        rep = {"chapters":ch,"unalignedChapters":[{"href":href(1),"chapterSentenceCount":0,"reason":"no-text"},{"href":href(n),"chapterSentenceCount":40,"reason":"not-found"}],"audioFiles":[{"filepath":f"ch{c}.mp3","duration":dur} for c in range(1,n+1)],"unalignedAudioFiles":[{"filepath":"ch1.mp3","start":0,"end":dur},{"filepath":f"ch{n}.mp3","start":0,"end":dur}]}
         db = s.db(); db.create_function("uuid",0,lambda:str(uuid.uuid4()))
-        db.execute("insert into alignment_report(uuid,book_uuid,report) values(?,?,?)",(str(uuid.uuid4()),s.book_uuid,json.dumps(rep))); db.commit(); db.close()
+        db.execute("insert into alignment_report(uuid,book_uuid,report,grade,score,chapters,missing_sentences,muted_chapters,failed_chapters,unaligned_audio,confidence,sentence_coverage,audio_coverage) values(?,?,?,'B',0.86,6,46,0,1,2,0.95,0.86,0.7)",(str(uuid.uuid4()),s.book_uuid,json.dumps(rep))); db.commit(); db.close()
         from playwright.sync_api import sync_playwright
         with sync_playwright() as p:
             b = p.chromium.launch(channel="chrome"); c = b.new_context(viewport={"width":1300,"height":800})
