@@ -8,12 +8,11 @@ import {
   setupTestDb,
 } from "@/__tests__/harness/testDb"
 import { pruneExpiredSessions, runSessionPruning } from "@/sessionPruning"
-import { type UUID } from "@/uuid"
 
 const NOW = new Date("2026-12-31T12:00:00.000Z")
 
 async function addSessions(ctx: TestDbContext, expiries: string[]) {
-  const userId = randomUUID() as UUID
+  const userId = randomUUID()
   seedUser(ctx, userId)
   await ctx.db
     .insertInto("session")
