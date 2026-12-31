@@ -49,8 +49,8 @@ _Reading stats\* from all your devices, with made-up data._
   that a device sends.
 - E-readers that cannot read WebP get JPEG covers.
 - It has an API for [WatchShelf](https://github.com/andre5542/WatchShelf), a
-  Garmin watch app. On a real watch, downloads still fail, so you cannot listen
-  there yet.
+  Garmin watch app. On a real watch, books download over home Wi-Fi and play,
+  but nobody has played a whole book yet.
 - It fixes problems with uploads, covers, positions, and older EPUBs.
 
 [Changes in detail](../docs/fork-changes.md) lists everything, and explains how
