@@ -158,9 +158,11 @@ export function Bookmarks({
             <Button
               testID={`bookmark-${bookmark.uuid}`}
               onPress={() => {
+                if (!format) return
                 dispatch(
                   bookmarkPressed({
                     bookUuid,
+                    format,
                     locator: bookmark.locator,
                     timestamp: Date.now(),
                     currentLocator: book?.position?.locator,

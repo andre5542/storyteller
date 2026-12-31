@@ -10,13 +10,15 @@ import {
 } from "@readium/shared"
 
 import {
-  type AudioClip,
+  type GuideClip,
   type TocItem,
   collectAllFragments,
+  findClip,
   getAudiobookLocator,
   getClip,
   getFragmentForClip,
   getFragmentNavigation,
+  getGuideClips,
   getLocatorForFragment,
   getLocatorWithClosestPositionAsync,
   getResourceHrefFromApiUrl,
@@ -107,26 +109,19 @@ export async function getGuideForTrack(
   // check if current guide is good enough
   if (
     guide &&
-    guide.guided?.some((g) =>
-      g.children?.some((c) => c.clip?.audioResource === audioResource),
-    )
+    getGuideClips(guide).some((clip) => clip.audioResource === audioResource)
   ) {
     if (!targetTextHref) {
       return [guide]
     }
 
     // if we have a target text href, check if the guide matches it
-    const guideMatchesTarget = guide.guided.some((g) =>
-      g.children?.some(
-        (c) =>
-          new URL(c.textref ?? "non-existent", publication.baseURL).pathname ===
-            new URL(targetTextHref, publication.baseURL).pathname &&
-          // and check if the clip start is within the segment start and end
-          c.clip?.start !== undefined &&
-          c.clip.start >= segment.startTime &&
-          c.clip.end !== undefined &&
-          c.clip.end <= segment.endTime,
-      ),
+    const guideMatchesTarget = getGuideClips(guide).some(
+      (clip) =>
+        clip.start >= segment.startTime &&
+        clip.end <= segment.endTime &&
+        new URL(clip.href, publication.baseURL).pathname ===
+          new URL(targetTextHref, publication.baseURL).pathname,
     )
 
     if (guideMatchesTarget) {
@@ -307,15 +302,14 @@ export async function getClipForPlace(
   guide: GuidedNavigationDocument,
   locator: Locator,
   progression = locator.locations.progression,
-): Promise<AudioClip | null> {
+): Promise<GuideClip | null> {
   const fragment = locator.locations.fragments[0]
-  const spoken = collectAllFragments(guide.guided ?? [])
+  const spoken = collectAllFragments(guide)
     .filter(({ href }) => href === locator.href)
     .map(({ fragment }) => fragment)
   if (spoken.length === 0) return null
-  if (fragment !== undefined && spoken.includes(fragment)) {
-    return getClip(guide, locator)
-  }
+  const exact = findClip(guide, locator.href, fragment)
+  if (exact) return exact
 
   const html = await readChapter(publication, locator.href)
   const found =
@@ -369,14 +363,12 @@ export async function getClipForLocatorMultipleAudioForOneHtml(
 
   if (!guide || !guide[0]) return
 
-  // if (clips.length === 1) {
-  const clip = getClip(guide[0], locator)
+  // if we have an exact match let it slide, or if we only have one clip
+  const clip =
+    findClip(guide[0], locator.href, locator.locations.fragments[0]) ??
+    (clips.length === 1 ? getClip(guide[0], locator) : null)
 
-  if (
-    clip &&
-    (clip.fragmentId === locator.locations.fragments[0] || clips.length === 1)
-  ) {
-    // if we have an exact match let it slide, or if we only have one clip
+  if (clip) {
     return clip
   }
 
@@ -407,7 +399,7 @@ export async function getClipForLocatorMultipleAudioForOneHtml(
 
   let attempts = 0
 
-  let result: AudioClip | null = null
+  let result: GuideClip | null = null
   const matches = everythingAfterFragment.matchAll(idRegex)
 
   while (attempts < 10) {
@@ -421,26 +413,12 @@ export async function getClipForLocatorMultipleAudioForOneHtml(
     }
 
     // now check whether that id has a guide :))))
-    const guideLocator = guide[0].guided?.[0]?.children?.find((c) => {
-      return c.fragmentId === id
-    })
+    result = findClip(guide[0], locator.href, id) ?? null
 
-    if (!guideLocator) {
-      continue
+    if (result) {
+      break
     }
 
-    if (!guideLocator.clip) {
-      continue
-    }
-
-    result = {
-      audioResource: guideLocator.clip.audioResource,
-      fragmentId: guideLocator.fragmentId,
-      start: guideLocator.clip.start ?? 0,
-      end: guideLocator.clip.end ?? 0,
-      duration: guideLocator.clip.end ?? 0 - (guideLocator.clip.start ?? 0),
-    }
-    break
     // okay we have multiple audio files for the same html file, so this is tricky
     // we will go through the html file manually, find the place where the locator starts, then find the first guide locator afterwards
   }

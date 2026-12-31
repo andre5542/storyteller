@@ -17,7 +17,7 @@ import {
   syncPosition,
   userRequestedTextNavigation,
 } from "@/store/actions"
-import { api } from "@/store/api"
+import { api, selectIsReadOnly } from "@/store/api"
 import { type AppDispatch, type RootState } from "@/store/appState"
 import { getNavigator, getPositions } from "@/store/readerRegistry"
 import { preferencesSlice } from "@/store/slices/preferencesSlice"
@@ -90,7 +90,7 @@ async function sendPosition(store: StoreApi): Promise<void> {
   const state = store.getState()
   const book = selectCurrentBook(state)
   const locator = selectCurrentLocator(state)
-  if (!book || !locator || sending) return
+  if (!book || !locator || sending || selectIsReadOnly(state)) return
   if (selectNewerServerPosition(state) || selectCurrentSyncTimeout(state)) {
     return
   }

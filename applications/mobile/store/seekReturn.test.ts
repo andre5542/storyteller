@@ -207,11 +207,26 @@ void test("a sync's way back and a seek's don't replace each other", () => {
 })
 
 void test("nothing is offered once the book was moved some other way", () => {
+  const format = "audiobook"
   const locator = { href: "track-1.mp3", type: "audio/mpeg" }
   const moves = [
-    actions.navItemPressed({ bookUuid: BOOK, locator, timestamp: NOW }),
-    actions.bookmarkPressed({ bookUuid: BOOK, locator, timestamp: NOW }),
-    actions.returnToPreviousPosition({ bookUuid: BOOK, timestamp: NOW }),
+    actions.navItemPressed({
+      bookUuid: BOOK,
+      format,
+      locator,
+      timestamp: NOW,
+    }),
+    actions.bookmarkPressed({
+      bookUuid: BOOK,
+      format,
+      locator,
+      timestamp: NOW,
+    }),
+    actions.returnToPreviousPosition({
+      bookUuid: BOOK,
+      format,
+      timestamp: NOW,
+    }),
     actions.seekReturnDismissed(),
     bookshelfSlice.actions.miniPlayerWidgetSwiped(),
   ]

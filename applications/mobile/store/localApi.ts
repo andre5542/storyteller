@@ -59,6 +59,7 @@ import {
   type BookPreferences,
   type Preferences,
 } from "@/database/preferencesTypes"
+import { type ProgressFormat } from "@/database/schema"
 import { type Series, getSeries } from "@/database/series"
 import {
   type Server,
@@ -515,13 +516,14 @@ export const localApi = createApi({
       null,
       {
         bookUuid: UUID
+        format: ProgressFormat
         locator: ReadiumLocator
         timestamp: number
         cause: PositionChangeCause
       }
     >({
-      async queryFn({ bookUuid, locator, timestamp, cause }) {
-        await updateBookPosition(bookUuid, {
+      async queryFn({ bookUuid, format, locator, timestamp, cause }) {
+        await updateBookPosition(bookUuid, format, {
           locator: JSON.stringify(locator),
           timestamp,
         })

@@ -104,6 +104,9 @@ vi.mock("@/store/selectors/bookshelfSelectors", () => ({
   getIsPlaying: () => false,
   getCurrentlyPlayingBookUuid: () => fake.playingBook,
 }))
+vi.mock("@/store/placeFormat", () => ({
+  getPlaceFormat: async () => "readaloud",
+}))
 vi.mock("@/store/slices/bookshelfSlice", () => ({
   bookshelfSlice: { actions: { isPlayingChanged: { type: "isPlaying" } } },
 }))

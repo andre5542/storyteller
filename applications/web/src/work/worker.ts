@@ -248,6 +248,7 @@ export default async function processBook({
                 language: locale,
                 serverUrl: settings.ctcServerUrl,
                 serverApiKey: settings.ctcServerApiKey,
+                serverMaxChunkSize: settings.ctcServerMaxChunkSize,
                 fallbackToLocal: settings.ctcServerFallback,
                 onProgress,
                 logger,

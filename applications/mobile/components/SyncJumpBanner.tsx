@@ -21,6 +21,7 @@ import { SEEK_RETURN_MS } from "@/store/seekReturn"
 import {
   formatTime,
   getCurrentTrackIndex,
+  getCurrentlyPlayingFormat,
   getPlaybackRate,
   getReturnToPosition,
   getSeekReturn,
@@ -53,6 +54,7 @@ export function SyncJumpBanner({
   const returnPosition = useAppSelector((state) =>
     getReturnToPosition(state, bookUuid),
   )
+  const format = useAppSelector(getCurrentlyPlayingFormat)
   const jumpAt =
     returnPosition?.source === "sync" ? (returnPosition.at ?? 0) : null
   const [hiddenFor, setHiddenFor] = useState<number | null>(null)
@@ -83,7 +85,10 @@ export function SyncJumpBanner({
       accessibilityLabel={`Take me back to ${back}`}
       dismissLabel="Dismiss take me back"
       onBack={() => {
-        dispatch(returnToPreviousPosition({ bookUuid, timestamp: Date.now() }))
+        if (!format) return
+        dispatch(
+          returnToPreviousPosition({ bookUuid, format, timestamp: Date.now() }),
+        )
       }}
       onDismiss={() => {
         dispatch(clearReturnPosition({ bookUuid }))

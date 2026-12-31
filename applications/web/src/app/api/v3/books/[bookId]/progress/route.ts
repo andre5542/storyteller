@@ -21,7 +21,6 @@ import {
   upsertProgression,
 } from "@/database/progressions.ts"
 import { getStorytellerBaseUrl } from "@/deviceAuthorization.ts"
-import { env } from "@/env.ts"
 import { logger } from "@/logging.ts"
 import { entries } from "@/objects.ts"
 import { locatorFromReferences } from "@/progress/locators/fromReferences.ts"
@@ -44,10 +43,6 @@ export const POST = withHasPermission<Params>("bookRead")(async (
   request,
   context,
 ) => {
-  if (env.STORYTELLER_DEMO_MODE) {
-    return new Response(null, { status: 403 })
-  }
-
   const bookUuidResult = z.safeParse(uuidv4, (await context.params).bookId)
   if (!bookUuidResult.success) {
     return Response.json(flattenError(bookUuidResult.error), { status: 400 })
@@ -228,10 +223,6 @@ export const GET = withHasPermission<Params>("bookRead")(async (
   request,
   context,
 ) => {
-  if (env.STORYTELLER_DEMO_MODE) {
-    return new Response(null, { status: 403 })
-  }
-
   const bookUuidResult = z.safeParse(uuidv4, (await context.params).bookId)
   if (!bookUuidResult.success) {
     return Response.json(flattenError(bookUuidResult.error), { status: 400 })
