@@ -12,13 +12,18 @@ import {
 import { logger } from "@/logger"
 import { areLocatorsEqual } from "@/modules/readium"
 import { type ReadiumLocator } from "@/modules/readium/src/Readium.types"
-import { serverPositionUpdated, syncPromptShown } from "@/store/actions"
+import {
+  databaseReady,
+  serverPositionUpdated,
+  syncPromptShown,
+} from "@/store/actions"
 import { type AppDispatch } from "@/store/appState"
 import { localApi } from "@/store/localApi"
 import {
   describePosition,
   isNotablePositionChange,
 } from "@/store/locatorFormat"
+import { getPlaceFormat } from "@/store/placeFormat"
 import {
   formatPercent,
   totalProgressionOf,
@@ -189,9 +194,12 @@ async function pushLocalPosition(
   if (!current) return null
 
   const pushed = { locator: current.locator, timestamp: Date.now() }
+  const format = await dispatch((_, getState) =>
+    getPlaceFormat(getState(), bookUuid, current.locator),
+  )
   await dispatch(
     localApi.endpoints.updatePosition.initiate(
-      { bookUuid, ...pushed, cause },
+      { bookUuid, format, ...pushed, cause },
       { track: false },
     ),
   ).unwrap()
@@ -690,8 +698,11 @@ export function requestPositionSync(dispatch: AppDispatch): Promise<void> {
   return syncInFlight
 }
 
+// Upstream's own sync for Storyteller 3 servers (store/progressSync.ts) is in
+// the app but isn't started. It follows the server without asking, has no way
+// back, and only looks at the open book.
 startAppListening({
-  predicate: () => true,
+  actionCreator: databaseReady,
   effect: async (_, listenerApi) => {
     listenerApi.unsubscribe()
 

@@ -2,15 +2,19 @@
 * @smoores
 !/applications/clients/
 !/applications/docs/
+!/applications/estie/
 !/applications/mobile/
 !/applications/tauri/
 !/applications/web/
 !/Dockerfile*
 !/compose.yaml
 !/.dockerignore
+!/libraries/alignment-reviewer/
+!/libraries/alignment-reports/
 !/libraries/epub/
 !/libraries/epubcfi/
 !/libraries/ghost-story/
+!/libraries/intl/
 !/libraries/okmain/
 !/libraries/opds/
 !/libraries/StorytellerKit/
@@ -18,14 +22,15 @@
 !/libraries/nodekit/
 !/libraries/mlx-audio/
 !/libraries/uri-fragment/
+!/libraries/web-ui/
 !/Package.swift
 !/Package.resolved
 !/config/
 !/yarn.lock
 !/crowdin.yml
 !/package.json
-!/oxlintrc.json
-!/oxfmtrc.json
+!/.oxlintrc.json
+!/.oxfmtrc.json
 !/.yarn/versions/*.yml
 !/scripts
 !/docker-scripts
@@ -33,6 +38,7 @@
 [Applications]
 /applications/clients/ @smoores @kyonifer
 /applications/docs/ @smoores @@maintainer
+/applications/estie/ @smoores @tefkah
 /applications/mobile/ @smoores @trcoffman
 /applications/tauri/ @smoores @tefkah
 /applications/web/ @smoores @tefkah

@@ -23,6 +23,9 @@ plugins {
 val developmentDebugging = providers.gradleProperty("storyteller.debugBuild")
     .map(String::toBoolean).getOrElse(false)
 
+val defaultAppIdSuffix = ".dev3"
+val appIdSuffix = System.getenv("STORYTELLER_ANDROID_APP_ID_SUFFIX") ?: defaultAppIdSuffix
+
 val ciSigningKeystorePath = System.getenv("ANDROID_SIGNING_KEYSTORE_PATH")
 val ciSigningStorePassword = System.getenv("ANDROID_SIGNING_STORE_PASSWORD")
 val ciSigningKeyAlias = System.getenv("ANDROID_SIGNING_KEY_ALIAS")
@@ -39,6 +42,7 @@ android {
         targetSdk = 36
         versionCode = 1
         versionName = "0.1"
+        manifestPlaceholders["appLabel"] = "Storyteller v3"
         ndk {
             abiFilters += "arm64-v8a"
         }
@@ -53,7 +57,10 @@ android {
         getByName("debug") {
             // Keeps debug installs from colliding with the store app or the v2
             // app's .dev builds, which share the dev.smoores.Storyteller namespace.
-            applicationIdSuffix = ".dev3"
+            applicationIdSuffix = appIdSuffix
+            if (appIdSuffix != defaultAppIdSuffix) {
+                manifestPlaceholders["appLabel"] = "Storyteller v3 (${appIdSuffix.removePrefix(".")})"
+            }
             isDebuggable = developmentDebugging
             isJniDebuggable = developmentDebugging
             isMinifyEnabled = !developmentDebugging
@@ -125,14 +132,25 @@ abstract class GenerateSharedResources : DefaultTask() {
 
     @TaskAction
     fun generate() {
-        val appIconOutput = outputDirectory.file("mipmap/app_icon.png").get().asFile
-        appIconOutput.parentFile.mkdirs()
-        appIcon.get().asFile.copyTo(appIconOutput, overwrite = true)
+        // Clear outputs from earlier versions of this task, such as the
+        // full-size icons it used to copy into density-less folders.
+        outputDirectory.get().asFile.deleteRecursively()
 
-        val adaptiveIconForegroundOutput =
-            outputDirectory.file("drawable/app_icon_foreground.png").get().asFile
-        adaptiveIconForegroundOutput.parentFile.mkdirs()
-        adaptiveIconForeground.get().asFile.copyTo(adaptiveIconForegroundOutput, overwrite = true)
+        // The source icons are 1024–2048px, 16 bits per channel. Unscaled in a
+        // density-less folder, Android treats them as mdpi and scales them up
+        // further on load, and System UI decodes the app icon for every update
+        // of the app's notifications. So render each density at its real size:
+        // 48dp for the legacy icon, 108dp for the adaptive foreground layer.
+        val appIconSource = ImageIO.read(appIcon.get().asFile)
+        val foregroundSource = ImageIO.read(adaptiveIconForeground.get().asFile)
+        for ((qualifier, scale) in iconDensities) {
+            writeIcon(appIconSource, (48 * scale).toInt(), "mipmap-$qualifier/app_icon.png")
+            writeIcon(
+                foregroundSource,
+                (108 * scale).toInt(),
+                "drawable-$qualifier/app_icon_foreground.png",
+            )
+        }
 
         val iconOutput = outputDirectory.file("drawable/ic_readaloud.xml").get().asFile
         iconOutput.parentFile.mkdirs()
@@ -144,6 +162,42 @@ abstract class GenerateSharedResources : DefaultTask() {
         val fontOutput = outputDirectory.file("font/young_serif.ttf").get().asFile
         fontOutput.parentFile.mkdirs()
         youngSerifFont.get().asFile.copyTo(fontOutput, overwrite = true)
+    }
+
+    private val iconDensities = linkedMapOf(
+        "mdpi" to 1.0,
+        "hdpi" to 1.5,
+        "xhdpi" to 2.0,
+        "xxhdpi" to 3.0,
+        "xxxhdpi" to 4.0,
+    )
+
+    private fun writeIcon(source: BufferedImage, sizePixels: Int, path: String) {
+        val file = outputDirectory.file(path).get().asFile
+        file.parentFile.mkdirs()
+        ImageIO.write(scaled(source, sizePixels), "png", file)
+    }
+
+    /** Halves repeatedly before the last step, so a large downscale stays smooth. */
+    private fun scaled(source: BufferedImage, sizePixels: Int): BufferedImage {
+        var image = source
+        do {
+            val next = maxOf(sizePixels, image.width / 2)
+            val target = BufferedImage(next, next, BufferedImage.TYPE_INT_ARGB)
+            val graphics = target.createGraphics()
+            graphics.setRenderingHint(
+                RenderingHints.KEY_INTERPOLATION,
+                RenderingHints.VALUE_INTERPOLATION_BICUBIC,
+            )
+            graphics.setRenderingHint(
+                RenderingHints.KEY_RENDERING,
+                RenderingHints.VALUE_RENDER_QUALITY,
+            )
+            graphics.drawImage(image, 0, 0, next, next, null)
+            graphics.dispose()
+            image = target
+        } while (image.width > sizePixels)
+        return image
     }
 }
 
@@ -216,7 +270,6 @@ abstract class GeneratePlaybackSpeedIcons : DefaultTask() {
 
     @TaskAction
     fun generate() {
-        System.setProperty("java.awt.headless", "true")
         val densities = linkedMapOf(
             "mdpi" to 48,
             "hdpi" to 72,

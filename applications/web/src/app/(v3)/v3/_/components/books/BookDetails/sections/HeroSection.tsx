@@ -37,6 +37,7 @@ import {
 } from "@/app/(v3)/v3/_/components/books/BookDetails/MetricEdit"
 import { cn } from "@/cn"
 import { usePermissions } from "@/hooks/usePermissions"
+import { useReadOnly } from "@/hooks/useReadOnly"
 import * as icon from "@/icons"
 import {
   useDeleteUserBookRatingMutation,
@@ -94,6 +95,7 @@ export function HeroSection({
   const c = useCommon()
 
   const permissions = usePermissions()
+  const readOnly = useReadOnly()
   const { start: startProcessing, dialog: processingDialog } = useProcessingRun(
     [book],
   )
@@ -425,7 +427,7 @@ export function HeroSection({
               )}
             />
 
-            <div className="mt-1">
+            <div className="mt-1" inert={readOnly}>
               {hasDimensions && !ratingOverrideActive ? (
                 <button
                   type="button"

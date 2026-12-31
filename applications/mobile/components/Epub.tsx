@@ -322,6 +322,13 @@ export function Epub({ book, format, locator }: Props) {
             )
           }}
           onLocatorChange={(event) => {
+            dispatch(
+              bookshelfSlice.actions.readerLocatorChanged({
+                bookUuid: book.uuid,
+                format,
+                locator: event.nativeEvent,
+              }),
+            )
             if (isPlaying) {
               return
             }
@@ -329,6 +336,7 @@ export function Epub({ book, format, locator }: Props) {
             dispatch(
               bookLocatorChanged({
                 bookUuid: book.uuid,
+                format,
                 locator: event.nativeEvent,
                 timestamp: Date.now(),
               }),
@@ -344,6 +352,7 @@ export function Epub({ book, format, locator }: Props) {
             dispatch(
               bookDoubleTapped({
                 bookUuid: book.uuid,
+                format,
                 locator: event.nativeEvent,
                 timestamp: Date.now(),
               }),

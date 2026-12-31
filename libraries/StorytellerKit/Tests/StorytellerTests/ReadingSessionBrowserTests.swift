@@ -192,32 +192,35 @@ struct ReadingSessionBrowserTests {
             #expect(await h.engine.getCurrentState()?.isPlaying == playing)
             if playing { #expect(try await reader.highlightedID() == expected) }
             if !playing, direction == 1 {
-                #expect(h.session.canSnapBack)
+                #expect(!h.session.canSnapBack)
                 let receive = bridge.onReadingState
                 defer { bridge.onReadingState = receive }
                 var samples = 0
                 bridge.onReadingState = { snapshot in
                     receive?(snapshot)
                     samples += 1
-                    #expect(h.session.freeBrowseIndicatorActive)
+                    #expect(!h.session.freeBrowseIndicatorActive)
                 }
                 try await reader.swipe(-1, canceled: true)
                 try await reader.waitUntil("canceled swipe settles away from audio") {
                     let snapshot = try await bridge.readingSnapshot()
                     return samples > 0 && snapshot.gesture == nil && h.session.navigation.syncTask == nil
                 }
-                #expect(h.session.freeBrowseIndicatorActive)
+                #expect(!h.session.freeBrowseIndicatorActive)
             }
         }
 
-        h.settings.freeBrowseMode = "always"
+        await h.session.toggleFreeBrowse()
+        _ = await h.session.ensureSynced()
         let seeks = await h.factory.player.seeks.count
         let writes = await h.progress.writes.count
         let fragment = await h.engine.getBackgroundSyncData()?.fragment
+        let previousGesture = try await reader.lastCompletedGesture()?.id
         try await reader.swipe(1)
         try await reader.waitUntil("free browse swipe settles") {
             let snapshot = try await bridge.readingSnapshot()
-            return snapshot.gesture == nil && h.session.isBrowsing
+            return try await reader.lastCompletedGesture()?.id != previousGesture
+                && snapshot.gesture == nil && h.session.isBrowsing
                 && h.session.navigation.syncTask == nil
         }
         #expect(await h.factory.player.seeks.count == seeks)
@@ -320,7 +323,6 @@ struct ReadingSessionBrowserTests {
     {
         let h = try await ProtocolTestSession.make(
             audio: audio,
-            freeBrowse: "always",
             audioEntries: pageTurnEntries(),
         )
         let reader = try SessionBrowser(browser: "chromium", fixture: "page-turns")
@@ -471,13 +473,15 @@ struct ReadingSessionBrowserTests {
         }
         let seeks = await h.factory.player.seeks.count
 
+        await h.session.toggleFreeBrowse()
+        _ = await h.session.ensureSynced()
         try await reader.wheel(1200)
         try await reader.waitUntil("free browse scroll is accepted") {
             let snapshot = try await bridge.readingSnapshot()
-            return h.session.isBrowsing && snapshot.gesture == nil
+            return try await reader.lastCompletedGesture() != nil && h.session.isBrowsing && snapshot.gesture == nil
                 && h.session.navigation.syncTask == nil
         }
-        #expect(h.session.navigation.freeBrowseFromScroll)
+        #expect(h.session.isFreeBrowsing)
         #expect(try await reader.evaluate("String(Boolean(window.reader.document().getElementById('storyteller-scroll-browse-selection')))") == "true")
         let gesture = try #require(try await reader.lastCompletedGesture())
         #expect(h.session.readerLocation?.cfi == gesture.location?.cfi)
@@ -490,9 +494,19 @@ struct ReadingSessionBrowserTests {
         #expect(await h.factory.player.seeks.count == seeks)
         #expect(await h.engine.getCurrentState()?.isPlaying == true)
 
+        await h.session.pause()
+        _ = await h.session.ensureSynced()
+        try await h.session.play()
+        _ = await h.session.ensureSynced()
+        #expect(h.session.isFreeBrowsing)
+        #expect(h.session.readerLocation?.cfi == gesture.location?.cfi)
+        #expect(await h.factory.player.currentTime == 411)
+
         await h.session.returnToPlayhead()
         #expect(!h.session.isBrowsing)
-        #expect(try await reader.evaluate("String(Boolean(window.reader.document().getElementById('storyteller-scroll-browse-selection')))") == "false")
+        #expect(h.session.isFreeBrowsing)
+        #expect(!h.session.canSnapBack)
+        #expect(try await reader.evaluate("String(Boolean(window.reader.document().getElementById('storyteller-scroll-browse-selection')))") == "true")
         #expect(try await reader.visibleArea("sentence-41") > 0)
         #expect(await h.factory.player.seeks.count == seeks)
         #expect(reader.errors.isEmpty)
@@ -612,12 +626,8 @@ struct ReadingSessionBrowserTests {
                     """
                 )
             )
-            if playing {
-                #expect(h.session.isFreeBrowsing)
-                #expect(await h.engine.getBackgroundSyncData()?.fragment == "sentence-40")
-            } else {
-                #expect(await h.engine.getBackgroundSyncData()?.fragment == firstVisibleSentence)
-            }
+            #expect(!h.session.isFreeBrowsing)
+            #expect(await h.engine.getBackgroundSyncData()?.fragment == firstVisibleSentence)
             #expect(await h.engine.getCurrentState()?.isPlaying == playing)
         }
         #expect(reader.errors.isEmpty)
@@ -739,6 +749,40 @@ struct ReadingSessionBrowserTests {
                 && h.session.navigation.syncTask == nil && !snapshot.navigationBlocked
         }
         return bridge
+    }
+
+    @Test func relinkAtSwipeReleasePreservesAudioProgress() async throws {
+        let h = try await ProtocolTestSession.make(audio: true, audioEntries: pageTurnEntries())
+        let reader = try SessionBrowser(browser: "chromium", fixture: "page-turns")
+        defer {
+            reader.close()
+            Task { await h.close() }
+        }
+        let bridge = try await openPageSession(h, reader, playing: false)
+        await h.session.toggleFreeBrowse()
+        _ = await h.session.ensureSynced()
+        try await reader.swipe(1)
+        try await reader.waitUntil("first swipe disconnects the reader") {
+            let snapshot = try await bridge.readingSnapshot()
+            return snapshot.gesture == nil && h.session.canSnapBack && h.session.navigation.syncTask == nil
+        }
+
+        let writes = await h.progress.writes.count
+        let seeks = await h.factory.player.seeks.count
+        try await reader.swipe(1)
+        #expect(h.session.canSnapBack)
+        // Tap the link on release, before the second swipe settles.
+        await h.session.returnToPlayhead()
+        try await reader.waitUntil("relink finishes after the swipe") {
+            let snapshot = try await bridge.readingSnapshot()
+            return snapshot.gesture == nil && !snapshot.navigationBlocked && !h.session.canSnapBack
+                && h.session.navigation.pending == nil && h.session.navigation.syncTask == nil
+        }
+        #expect(h.session.isFreeBrowsing)
+        #expect(await h.factory.player.seeks.count == seeks)
+        #expect(await h.progress.writes.count == writes)
+        #expect(await h.engine.getBackgroundSyncData()?.fragment == "sentence-0")
+        #expect(try await reader.visibleArea("sentence-0") > 0)
     }
 
     /// A fast flick can lift before the browser delivers its first scroll event. The momentum
@@ -1026,6 +1070,48 @@ struct ReadingSessionBrowserTests {
         }
         #expect(try await reader.visibleArea("s1") > 0)
         #expect(await h.factory.player.seeks.count == seeks)
+        #expect(reader.errors.isEmpty)
+        await h.close()
+    }
+
+    /// A part opener that is only a full-page image, sized in `vh` as in the book that exposed
+    /// the bug. Its location's CFI covers nothing visible, so projecting it back fails, and each
+    /// failure's relocation used to start the projection again. Turning onto it from the
+    /// narrated chapter, by swipe or by tap (a page-turn command), must land there and settle.
+    @Test(arguments: ["swipe", "tap"], [false, true])
+    func turningOntoAnImageOnlyChapterSettlesThere(input: String, playing: Bool) async throws {
+        let h = try await ProtocolTestSession.make(audio: true)
+        let reader = try SessionBrowser(browser: "chromium", fixture: "image-chapter")
+        defer {
+            reader.close()
+            Task { await h.close() }
+        }
+        try await reader.waitUntil("browser loads") { reader.ready }
+        let bridge = ReaderBridge(js: reader)
+        reader.bridge = bridge
+        h.session.attachBridge(bridge)
+        #expect(await h.session.ensureSynced(reason: "browser setup") == .synced)
+        await h.session.installPlaybackObservation()
+        if playing { try await h.session.play() }
+        try await reader.waitUntil("session settles on the narrated chapter") {
+            h.session.readerLocation?.sectionIndex == 0 && h.session.navigation.pending == nil
+                && h.session.navigation.syncTask == nil
+        }
+
+        if input == "swipe" { try await reader.swipe(1) } else { h.session.turnPageRight() }
+        try await reader.waitUntil("\(input) settles on the image chapter") {
+            let snapshot = try await bridge.readingSnapshot()
+            return snapshot.gesture == nil && h.session.readerLocation?.sectionIndex == 1
+                && h.session.navigation.pending == nil && h.session.navigation.syncTask == nil
+        }
+        // A snap back or a projection retry loop keeps relocating the reader.
+        let relocations = "window.reader.snapshot().relocations.length"
+        let settled = try await reader.evaluate(relocations)
+        try await Task.sleep(for: .seconds(1))
+        #expect(try await reader.evaluate(relocations) == settled)
+        #expect(h.session.readerLocation?.sectionIndex == 1)
+        #expect(h.session.lastSyncResult == .synced)
+        #expect(h.session.navigation.pending == nil)
         #expect(reader.errors.isEmpty)
         await h.close()
     }

@@ -321,6 +321,7 @@ export const SettingsSchema = z.object({
   ctcServerUrl: z.string().nullable(),
   ctcServerApiKey: z.string().nullable(),
   ctcServerFallback: z.boolean().nullable().optional(),
+  ctcServerMaxChunkSize: z.coerce.number<number>().int().positive().nullable(),
   hardcoverApiToken: z.string().nullable().optional(),
   metadataAutoImportThresholds: z.object({
     audnexus: z.enum(MATCH_CONFIDENCES),
@@ -399,6 +400,7 @@ export const SETTINGS_DEFAULTS = {
   ctcServerUrl: null,
   ctcServerApiKey: null,
   ctcServerFallback: false,
+  ctcServerMaxChunkSize: null,
   hardcoverApiToken: null,
   parallelTranscodes: 1,
   authProviders: [],

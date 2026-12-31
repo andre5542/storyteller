@@ -52,6 +52,9 @@ def main() -> int:
                 "localStorage.setItem('storyteller_dismissed_changelog_version', '9999.0.0')")
             context.add_cookies([{"name": "st_token", "value": server.token, "url": server.base}])
             tab = context.new_page()
+            # The server's one-time notices open one after the other, at any moment after a page loads
+            tab.add_locator_handler(tab.get_by_role("button", name="Got it").first,
+                                    lambda button: button.click(), no_wait_after=True)
 
             def picture(name: str) -> None:
                 tab.wait_for_timeout(800)
@@ -62,9 +65,6 @@ def main() -> int:
             def pick(files: list[str]):
                 """Opens the window and picks files, each from its own folder."""
                 tab.goto(f"{server.base}/v3/books", wait_until="networkidle", timeout=90000)
-                while (understood := tab.get_by_role("button", name="Got it")).count():
-                    understood.first.click()
-                    tab.wait_for_timeout(1500)
                 tab.get_by_role("button", name="Add Book").first.click()
                 tab.get_by_text(re.compile("Import Book from server", re.I)).first.click()
                 window = tab.get_by_role("dialog")

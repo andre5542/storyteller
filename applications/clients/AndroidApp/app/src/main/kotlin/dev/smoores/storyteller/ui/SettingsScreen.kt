@@ -343,6 +343,7 @@ internal fun SettingsScreen(
                         }
                     }
                     SettingsTab.Player -> {
+                        Text("Reader behavior", style = MaterialTheme.typography.titleMedium)
                         SettingToggleRow(
                             title = "Keep Awake",
                             subtitle = "Keep the screen awake while reading.",
@@ -356,6 +357,9 @@ internal fun SettingsScreen(
                             checked = displayOptions.volumeKeyPageTurn,
                             onCheckedChange = { updateDisplayOptions(displayOptions.copy(volumeKeyPageTurn = it)) },
                         )
+                        HorizontalDivider(Modifier.padding(vertical = 8.dp))
+                        Text("Selected text", style = MaterialTheme.typography.titleMedium)
+                        DictionaryPicker()
                         HorizontalDivider(Modifier.padding(vertical = 8.dp))
                         if (appSettings != null) {
                             Text("Playback", style = MaterialTheme.typography.titleMedium)
@@ -446,7 +450,7 @@ private fun ReaderShortcuts(
     var locked by remember { mutableStateOf(false) }
     var browsing by remember { mutableStateOf(false) }
     ReaderEditors(
-        state = if (browsing) state.copy(playbackModes = state.playbackModes.copy(freeBrowseMode = "always")) else state,
+        state = state.copy(freeBrowseIndicatorActive = browsing),
         customizeCard = card,
         displaySettings = display,
         onPreview = { display = it },

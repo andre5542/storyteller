@@ -207,12 +207,7 @@ async function ingestNewEbook(
     format: epubFormat,
     isNew: true,
     hadBothFormats: false,
-    // unix rename/unlink keeps the fd valid against the original inode, so
-    // the handle still reads correctly after relocateIfNeeded. this relies on
-    // @storyteller/epub reading entries through its open file handle rather
-    // than reopening the original path (see FileHandleReader in zip.node.ts).
-    // the cover and manifest steps read entries after the move.
-    preopenedEpub: openedEpub,
+    preopenedEpub: importMode === "move" ? null : openedEpub,
   }
 }
 

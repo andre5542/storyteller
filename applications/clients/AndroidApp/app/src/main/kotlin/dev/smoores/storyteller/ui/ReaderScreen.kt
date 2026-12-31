@@ -35,19 +35,22 @@ import androidx.compose.animation.ExitTransition
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.foundation.background
-import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.layout.size
+import androidx.compose.material3.MaterialTheme
+import dev.smoores.storyteller.model.MiniPlayerSize
+import androidx.compose.foundation.shape.AbsoluteRoundedCornerShape
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.Close
+import androidx.compose.material.icons.filled.Link
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.asPaddingValues
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.navigationBars
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.statusBars
+import androidx.compose.foundation.layout.statusBarsIgnoringVisibility
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Text
@@ -63,6 +66,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.AbsoluteAlignment
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.ImageBitmap
@@ -105,6 +109,7 @@ import org.json.JSONObject
 private const val READER_ORIGIN = "https://appassets.androidplatform.net"
 private const val READER_PAGE_URL = "$READER_ORIGIN/reader/foliate_wrap.html"
 
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
 internal fun ReaderScreen(
     book: Book,
@@ -147,10 +152,6 @@ internal fun ReaderScreen(
     var displaySettings by remember(book.id, mode) { mutableStateOf(ReaderDisplaySettings()) }
     var settingsInitialized by remember(book.id, mode) { mutableStateOf(false) }
     var chromeVisible by remember(book.id, mode) { mutableStateOf(true) }
-    var snapbackDismissed by remember(book.id, mode) { mutableStateOf(false) }
-    LaunchedEffect(readerState?.isPlaying == true) {
-        if (readerState?.isPlaying == true) snapbackDismissed = false
-    }
     var lastToggleCount by remember(book.id, mode) { mutableIntStateOf(0) }
     var showToc by remember { mutableStateOf(false) }
     var showSearch by remember { mutableStateOf(false) }
@@ -260,13 +261,9 @@ internal fun ReaderScreen(
     // WKWebView shrinks its layout viewport by the safe area, so on iOS the
     // page's top margin starts below the status bar. Android's WebView gets
     // the raw window; without this inset the toolbar lands on the first line
-    // of text. Sticky maximum so hiding the bars doesn't re-paginate.
+    // of text. Ignores visibility so hiding the bars doesn't re-paginate.
     val density = LocalDensity.current
-    val statusBarTop = WindowInsets.statusBars.getTop(density)
-    var webViewTopInset by remember(book.id, mode) { mutableIntStateOf(0) }
-    LaunchedEffect(statusBarTop) {
-        if (statusBarTop > webViewTopInset) webViewTopInset = statusBarTop
-    }
+    val webViewTopInset = WindowInsets.statusBarsIgnoringVisibility.getTop(density)
 
     val overlayOptions = readerState?.overlay ?: ReaderOverlayOptions()
     val hasAudioNarration = readerState?.hasAudioNarration == true
@@ -323,9 +320,22 @@ internal fun ReaderScreen(
         readerControl("updateReaderSettings", 0.0, updated.toUpdateJson())
     }
 
-    // "always" is only reachable through the freeBrowseLock complication.
+    val freeBrowse = PlayerComplication.FREE_BROWSE_LOCK
+    val hasFreeBrowseComplication = hasAudioNarration && (
+        freeBrowse in menuBarConfig.slots || freeBrowse in dockConfig.leadingSlots ||
+            freeBrowse in dockConfig.trailingSlots || freeBrowse in dockConfig.centerSlots ||
+            freeBrowse in miniConfig.contentRowSlots ||
+            (miniConfig.size != MiniPlayerSize.COMPACT && freeBrowse in miniConfig.scrubRowSlots) ||
+            (miniConfig.size == MiniPlayerSize.LARGE && freeBrowse in miniConfig.extraSlots)
+        )
+    LaunchedEffect(hasFreeBrowseComplication, readerState?.freeBrowseIndicatorActive) {
+        if (!hasFreeBrowseComplication && readerState?.freeBrowseIndicatorActive == true) {
+            readerControl("disableFreeBrowse", 0.0, "")
+        }
+    }
+
     fun toggleFreeBrowse() {
-        readerControl("toggleFreeBrowse", 0.0, "")
+        if (hasFreeBrowseComplication) readerControl("toggleFreeBrowse", 0.0, "")
     }
 
     val playerActions = PlayerActions(
@@ -455,22 +465,25 @@ internal fun ReaderScreen(
             )
         }
 
-        val hasFreeBrowseComplication = (menuBarConfig.slots + dockConfig.leadingSlots + dockConfig.trailingSlots +
-            dockConfig.centerSlots + miniConfig.contentRowSlots + miniConfig.scrubRowSlots + miniConfig.extraSlots)
-            .contains(PlayerComplication.FREE_BROWSE_LOCK)
-        if (chromeVisible && readerState?.canSnapBack == true && !hasFreeBrowseComplication && !snapbackDismissed) {
-            Row(
-                verticalAlignment = Alignment.CenterVertically,
-                modifier = Modifier.align(Alignment.BottomEnd)
-                    .padding(end = 16.dp, bottom = reservedBottomInset + 70.dp)
-                    .background(chromeBg, RoundedCornerShape(24.dp)),
+        if (hasFreeBrowseComplication && readerState?.canSnapBack == true) {
+            val onLeft = miniConfig.mirrored
+            IconButton(
+                onClick = { readerControl("returnToPlayhead", 0.0, "") },
+                modifier = Modifier
+                    .align(if (onLeft) AbsoluteAlignment.CenterLeft else AbsoluteAlignment.CenterRight)
+                    .size(width = 48.dp, height = 56.dp)
+                    .background(
+                        chromeBg.copy(alpha = 0.88f),
+                        if (onLeft) AbsoluteRoundedCornerShape(topRight = 28.dp, bottomRight = 28.dp)
+                        else AbsoluteRoundedCornerShape(topLeft = 28.dp, bottomLeft = 28.dp),
+                    ),
             ) {
-                TextButton(onClick = { readerControl("returnToPlayhead", 0.0, "") }) {
-                    Text("Snap back", color = chromeFg)
-                }
-                IconButton(onClick = { snapbackDismissed = true }) {
-                    Icon(Icons.Default.Close, contentDescription = "Dismiss snapback", tint = chromeFg)
-                }
+                Icon(
+                    Icons.Filled.Link,
+                    contentDescription = "Return to audio",
+                    tint = MaterialTheme.colorScheme.primary,
+                    modifier = Modifier.size(18.dp),
+                )
             }
         }
 
@@ -847,7 +860,7 @@ internal fun ReaderEditors(
             alwaysShowMiniPlayer = overlayOptions.alwaysShowMiniPlayer,
             hasAudioNarration = hasAudioNarration,
             isScrollingMode = displaySettings.scrollingMode,
-            freeBrowseMode = playbackModes.freeBrowseMode,
+            freeBrowseMode = if (state.freeBrowseIndicatorActive) "always" else "never",
             isOrientationLocked = isOrientationLocked,
             backgroundColor = chromeBg,
             foregroundColor = chromeFg,
@@ -878,7 +891,7 @@ internal fun ReaderEditors(
             alwaysShowMiniPlayer = overlayOptions.alwaysShowMiniPlayer,
             hasAudioNarration = hasAudioNarration,
             isScrollingMode = displaySettings.scrollingMode,
-            freeBrowseMode = playbackModes.freeBrowseMode,
+            freeBrowseMode = if (state.freeBrowseIndicatorActive) "always" else "never",
             isOrientationLocked = isOrientationLocked,
             backgroundColor = chromeBg,
             foregroundColor = chromeFg,
@@ -1043,25 +1056,25 @@ private fun shareSelection(context: Context, text: String) {
     context.startActivity(Intent.createChooser(send, null))
 }
 
-private fun processTextIntent(text: String) = Intent(Intent.ACTION_PROCESS_TEXT).apply {
+internal fun processTextIntent(text: String) = Intent(Intent.ACTION_PROCESS_TEXT).apply {
     type = "text/plain"
     putExtra(Intent.EXTRA_PROCESS_TEXT, text)
     putExtra(Intent.EXTRA_PROCESS_TEXT_READONLY, true)
 }
 
-private fun defineSelection(context: Context, text: String) {
-    if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
-        val define = Intent(Intent.ACTION_DEFINE).putExtra(Intent.EXTRA_TEXT, text)
-        val handler = define.resolveActivity(context.packageManager)
-        if (handler != null && handler.packageName != "com.google.android.googlequicksearchbox") {
-            context.startActivity(define)
-            return
-        }
+private fun tryStartDictionary(context: Context, intent: Intent): Boolean =
+    try {
+        context.startActivity(intent)
+        true
+    } catch (e: SecurityException) {
+        Log.w("Storyteller", "Not allowed to open dictionary for ${intent.action}", e)
+        false
     }
-    openWebSheet(
-        context,
-        "https://en.wiktionary.org/w/index.php?go=Go&search=" + Uri.encode(text.trim()),
-    )
+
+private fun defineSelection(context: Context, text: String) {
+    val lookup = dictionaryLookup(context, text)
+    val opened = lookup.appIntents.any { tryStartDictionary(context, it) }
+    if (!opened) openWebSheet(context, lookup.webUrl)
 }
 
 private fun translateSelection(context: Context, text: String) {

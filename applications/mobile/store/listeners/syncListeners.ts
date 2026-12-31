@@ -1,6 +1,7 @@
 import { isAnyOf } from "@reduxjs/toolkit"
 
 import { getOverlayClipsForBook } from "@/database/books"
+import { type ProgressFormat } from "@/database/schema"
 import { logger } from "@/logger"
 import {
   Storyteller,
@@ -34,6 +35,7 @@ import { type AppDispatch, type RootState } from "@/store/appState"
 import { localApi } from "@/store/localApi"
 import { firstClipInResource } from "@/store/locatorFormat"
 import { type PositionChangeCause } from "@/store/positionHistoryFormat"
+import { getPlaceFormat } from "@/store/placeFormat"
 import {
   getCurrentlyPlayingBookUuid,
   getCurrentlyPlayingFormat,
@@ -72,14 +74,20 @@ startAppListening({
   matcher: matchReaderLocatorUpdate,
   effect: async (action, listenerApi) => {
     let bookUuid: UUID
+    let format: ProgressFormat
     let locator: ReadiumLocator
     let timestamp: number
 
     if (action.type === returnToPreviousPosition.type) {
-      const { bookUuid: uuid, timestamp: ts } = action.payload as ReturnType<
+      const {
+        bookUuid: uuid,
+        format: actionFormat,
+        timestamp: ts,
+      } = action.payload as ReturnType<
         typeof returnToPreviousPosition
       >["payload"]
       bookUuid = uuid
+      format = actionFormat
       timestamp = ts
       const returnPos = getReturnToPosition(
         listenerApi.getOriginalState(),
@@ -89,12 +97,17 @@ startAppListening({
       locator = returnPos.locator
     } else {
       ;({ bookUuid, locator, timestamp } = action.payload)
+      // Fork addition: only the reader and the player know the format
+      format =
+        action.payload.format ??
+        (await getPlaceFormat(listenerApi.getState(), bookUuid, locator))
     }
 
     const updatePositionPromise = listenerApi.dispatch(
       localApi.endpoints.updatePosition.initiate(
         {
           bookUuid,
+          format,
           locator,
           timestamp,
           cause: READER_LOCATOR_UPDATE_CAUSES[action.type] ?? "reading",
@@ -118,9 +131,6 @@ startAppListening({
 
     const currentlyPlaying = getCurrentlyPlayingBookUuid(listenerApi.getState())
     if (bookUuid !== currentlyPlaying) return
-
-    const format = getCurrentlyPlayingFormat(listenerApi.getState())
-    if (!format) return
 
     let positions: ReadiumLocator[] | null = null
     if (format !== "audiobook") {
@@ -285,7 +295,13 @@ startAppListening({
     await listenerApi
       .dispatch(
         localApi.endpoints.updatePosition.initiate(
-          { bookUuid, locator, timestamp: Date.now(), cause: "return" },
+          {
+            bookUuid,
+            format: currentlyPlayingFormat,
+            locator,
+            timestamp: Date.now(),
+            cause: "return",
+          },
           { track: false },
         ),
       )
@@ -323,6 +339,7 @@ async function saveCurrentPlaybackPosition(
 
   const payload = {
     bookUuid: currentBookUuid,
+    format,
     locator: locator,
     timestamp: Date.now(),
     cause: "playback" as const,
@@ -390,10 +407,14 @@ startAppListening({
       )
       if (!currentBookUuid) return
 
+      const format = getCurrentlyPlayingFormat(listenerApi.getState())
+      if (!format) return
+
       const locator = clip.locator
 
       const payload = {
         bookUuid: currentBookUuid,
+        format,
         locator: locator,
         timestamp: Date.now(),
         cause: "playback" as const,

@@ -35,7 +35,11 @@ import {
   type ReadiumLink,
   type StorytellerTrack,
 } from "@/modules/readium/src/Readium.types"
-import { playerChapterJumped, playerPositionSeeked } from "@/store/actions"
+import {
+  bookClosed,
+  playerChapterJumped,
+  playerPositionSeeked,
+} from "@/store/actions"
 import { useAppDispatch, useAppSelector } from "@/store/appState"
 import { useGetBookBookmarksQuery, useGetBookQuery } from "@/store/localApi"
 import { type AudioPlace, previousTrackPlace } from "@/store/seekReturn"
@@ -131,7 +135,16 @@ export default function PlayerScreen() {
   }, [dispatch])
 
   useEffect(() => {
-    dispatch(bookshelfSlice.actions.bookOpened({ bookUuid: uuid, format }))
+    dispatch(
+      bookshelfSlice.actions.bookOpened({
+        bookUuid: uuid,
+        format,
+        readerOpen: false,
+      }),
+    )
+    return () => {
+      dispatch(bookClosed({ bookUuid: uuid, format, reader: false }))
+    }
   }, [dispatch, format, uuid])
 
   useReaderOpenForSync(uuid)

@@ -131,9 +131,11 @@ export function Highlights({
           <Button
             testID={`highlight-${highlight.uuid}`}
             onPress={async () => {
+              if (!format) return
               dispatch(
                 bookmarkPressed({
                   bookUuid,
+                  format,
                   locator: highlight.locator,
                   timestamp: Date.now(),
                   currentLocator: book?.position?.locator,

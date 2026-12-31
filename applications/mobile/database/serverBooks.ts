@@ -20,6 +20,7 @@ import {
 import { type CollectionUpdate, type NewCollection } from "./collections"
 import { type NewCreator } from "./creators"
 import { db } from "./db"
+import { getProgressionBookUuids, hasProgressionRecord } from "./progressions"
 import { type NewPosition } from "./positions"
 import { type DB } from "./schema"
 import { type NewSeries } from "./series"
@@ -34,6 +35,7 @@ export async function upsertServerBooks(
   serverBooks: ServerBook[],
   serverUuid: UUID,
   isReadaloudDownloaded?: boolean,
+  { useV3 = false }: { useV3?: boolean } = {},
 ) {
   if (!serverBooks.length) return
 
@@ -89,6 +91,9 @@ export async function upsertServerBooks(
     const existingPositionMap = new Map(
       existingPositions.map((p) => [p.bookUuid, p.timestamp]),
     )
+    const progressionBookUuids = useV3
+      ? new Set(await getProgressionBookUuids(tr))
+      : new Set<UUID>()
 
     const statusMap = new Map(statuses.map((s) => [s.name, s.uuid]))
     const defaultStatus = statuses.find((s) => s.isDefault)!
@@ -142,7 +147,7 @@ export async function upsertServerBooks(
         statusUuid: statusUuid,
       })
 
-      if (serverBook.position) {
+      if (serverBook.position && !progressionBookUuids.has(serverBook.uuid)) {
         const existingPositionTimestamp = existingPositionMap.get(
           serverBook.uuid,
         )
@@ -607,6 +612,7 @@ export async function createBookFromServer(
   serverUuid: UUID,
   serverBook: ServerBook,
   isReadaloudDownloaded?: boolean,
+  { useV3 = false }: { useV3?: boolean } = {},
 ) {
   await db.transaction().execute(async (tr) => {
     const status =
@@ -655,7 +661,10 @@ export async function createBookFromServer(
       })
       .execute()
 
-    if (serverBook.position) {
+    if (
+      serverBook.position &&
+      (!useV3 || !(await hasProgressionRecord(serverBook.uuid, tr)))
+    ) {
       await tr
         .insertInto("position")
         .values({
